@@ -51,6 +51,51 @@ final readonly class FirmwareGenerationService
     }
 
     /**
+     * Fails a queued firmware generation and its persisted attempt atomically.
+     *
+     * Stale messages cannot fail a newer generation attempt.
+     */
+    public function failQueuedGeneration(string $firmwareId, FirmwareGenerationAttemptId $attemptId, string $message,): bool {
+
+        if ($this->attemptRepository === null) {
+            throw new \LogicException('Queued generation failure synchronization is not configured.',);
+        }
+
+        return $this->transaction->transactional(
+
+            function () use ($firmwareId, $attemptId, $message): bool {
+
+                // Preserve the lifecycle lock order: Firmware first, attempt second.
+                $firmware = $this->firmwareRepository->findByIdForUpdate($firmwareId);
+
+                if (!$firmware instanceof Firmware || $firmware->getStatus() !== FirmwareStatus::QUEUED || $firmware->getGenerationAttemptId()?->equals($attemptId) !== true) {
+                    return false;
+                }
+
+                $attempt = $this->attemptRepository->findByIdForUpdate($attemptId->getValue(),);
+
+                if (!$attempt instanceof FirmwareGenerationAttempt || $attempt->getFirmwareId() !== $firmware->getId() || $attempt->getStatus() !== FirmwareGenerationAttemptStatus::QUEUED) {
+                    return false;
+                }
+
+                $safeMessage = trim($message);
+
+                if ($safeMessage === '' || mb_strlen($safeMessage) > 2000) {
+                    throw new \InvalidArgumentException('The queued generation failure message is invalid.',);
+                }
+
+                $attempt->fail($safeMessage);
+                $firmware->failQueuedGeneration($safeMessage);
+
+                $this->attemptRepository->save($attempt);
+                $this->firmwareRepository->save($firmware);
+
+                return true;
+            },
+        );
+    }
+
+    /**
      * Generates firmware using the immutable configuration revision and
      * snapshot belonging to the persisted generation attempt.
      * @throws \Throwable
