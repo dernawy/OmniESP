@@ -27,6 +27,15 @@ class BuildJob
     #[ORM\Column(name: 'firmware_id', type: 'guid')]
     private string $firmwareId;
 
+    #[ORM\Column(name: 'configuration_revision_id', type: 'guid', nullable: true)]
+    private ?string $configurationRevisionId;
+
+    #[ORM\Column(name: 'generation_attempt_id', type: 'guid', nullable: true)]
+    private ?string $generationAttemptId;
+
+    #[ORM\Column(name: 'generation_snapshot_checksum', length: 64, nullable: true)]
+    private ?string $generationSnapshotChecksum;
+
     #[ORM\Column(name: 'project_id', type: 'guid')]
     private string $projectId;
 
@@ -73,23 +82,43 @@ class BuildJob
     #[ORM\Version]
     private int $lockVersion = 1;
 
-    private function __construct(string $id, string $firmwareId, string $projectId, ?string $submittedByUserId, BuildTarget $target, DateTimeImmutable $createdAt,) {
+    private function __construct(string $id, string $firmwareId, string $projectId, ?string $submittedByUserId, BuildTarget $target, DateTimeImmutable $createdAt, ?string $configurationRevisionId = null, ?string $generationAttemptId = null, ?string $generationSnapshotChecksum = null,) {
 
         $this->assertIdentifier($id, 'Build job ID');
         $this->assertIdentifier($firmwareId, 'Firmware ID');
         $this->assertIdentifier($projectId, 'Project ID');
 
+        $hasRevision = $configurationRevisionId !== null;
+        $hasAttempt = $generationAttemptId !== null;
+        $hasChecksum = $generationSnapshotChecksum !== null;
+
+        if ($hasRevision !== $hasAttempt || $hasRevision !== $hasChecksum) {
+            throw new DomainException('Build job generation binding must provide the revision, attempt, and snapshot checksum together.');
+        }
+
+        if ($hasRevision) {
+            $this->assertIdentifier($configurationRevisionId, 'Configuration revision ID');
+            $this->assertIdentifier($generationAttemptId, 'Generation attempt ID');
+
+            if (!preg_match('/^[a-f0-9]{64}$/iD', $generationSnapshotChecksum)) {
+                throw new DomainException('Build job generation snapshot checksum must be a valid SHA-256 checksum.');
+            }
+        }
+
         $this->id = $id;
         $this->firmwareId = $firmwareId;
         $this->projectId = $projectId;
         $this->submittedByUserId = $submittedByUserId;
+        $this->configurationRevisionId = $configurationRevisionId;
+        $this->generationAttemptId = $generationAttemptId;
+        $this->generationSnapshotChecksum = $generationSnapshotChecksum;
         $this->platformCode = $target->platformCode;
         $this->environment = $target->environment;
         $this->status = BuildStatus::QUEUED;
         $this->createdAt = $createdAt;
     }
 
-    public static function create(string $firmwareId, string $projectId, BuildTarget $target, ?string $submittedByUserId = null,): self {
+    public static function create(string $firmwareId, string $projectId, BuildTarget $target, ?string $submittedByUserId = null, ?string $configurationRevisionId = null, ?string $generationAttemptId = null, ?string $generationSnapshotChecksum = null,): self {
 
         return new self(
             id: Uuid::v7()->toRfc4122(),
@@ -98,6 +127,9 @@ class BuildJob
             submittedByUserId: $submittedByUserId,
             target: $target,
             createdAt: new DateTimeImmutable(),
+            configurationRevisionId: $configurationRevisionId,
+            generationAttemptId: $generationAttemptId,
+            generationSnapshotChecksum: $generationSnapshotChecksum,
         );
     }
 
@@ -215,6 +247,21 @@ class BuildJob
     public function getFirmwareId(): string
     {
         return $this->firmwareId;
+    }
+
+    public function getConfigurationRevisionId(): ?string
+    {
+        return $this->configurationRevisionId;
+    }
+
+    public function getGenerationAttemptId(): ?string
+    {
+        return $this->generationAttemptId;
+    }
+
+    public function getGenerationSnapshotChecksum(): ?string
+    {
+        return $this->generationSnapshotChecksum;
     }
 
     public function getProjectId(): string
