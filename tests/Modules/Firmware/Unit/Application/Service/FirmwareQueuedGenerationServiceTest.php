@@ -11,6 +11,7 @@ use App\Modules\Firmware\Application\Contract\FirmwareSourceGeneratorInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareTransactionInterface;
 use App\Modules\Firmware\Application\Service\FirmwareGenerationHeartbeatService;
 use App\Modules\Firmware\Application\Service\FirmwareGenerationService;
+use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
@@ -31,6 +32,9 @@ use Symfony\Component\Uid\Uuid;
 
 final class FirmwareQueuedGenerationServiceTest extends TestCase
 {
+    /**
+     * @throws \Throwable
+     */
     public function testItGeneratesUsingThePersistedAttemptAndImmutableRevision(): void
     {
         [$firmware, $configuration, $snapshot, $revision, $attemptId, $attempt] =
@@ -131,6 +135,9 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
         self::assertCount(1, $result->getSourceFiles());
     }
 
+    /**
+     * @throws \Throwable
+     */
     public function testItRejectsAnUnknownPersistedAttempt(): void
     {
         [$firmware, , , , $attemptId] = $this->createQueuedGeneration();
@@ -207,6 +214,162 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
         );
 
         $service->generateQueued($firmware->getId(), $wrongAttemptId);
+    }
+
+    public function testItFailsQueuedFirmwareAndItsPersistedAttemptAtomically(): void
+    {
+        [$firmware, , , , $attemptId, $attempt] = $this->createQueuedGeneration();
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $lockOrder = [];
+
+        $transaction->expects(self::once())
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $firmwareRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturnCallback(
+                static function () use ($firmware, &$lockOrder): Firmware {
+                    $lockOrder[] = 'firmware';
+
+                    return $firmware;
+                },
+            );
+
+        $attemptRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($attemptId->getValue())
+            ->willReturnCallback(
+                static function () use ($attempt, &$lockOrder): FirmwareGenerationAttempt {
+                    $lockOrder[] = 'attempt';
+
+                    return $attempt;
+                },
+            );
+
+        $firmwareRepository->expects(self::once())
+            ->method('save')
+            ->with($firmware);
+
+        $attemptRepository->expects(self::once())
+            ->method('save')
+            ->with($attempt);
+
+        $service = $this->createService(
+            $firmwareRepository,
+            $attemptRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $result = $service->failQueuedGeneration(
+            $firmware->getId(),
+            $attemptId,
+            'Firmware generation could not start.',
+        );
+
+        self::assertTrue($result);
+        self::assertSame(['firmware', 'attempt'], $lockOrder);
+
+        self::assertSame(FirmwareStatus::INVALID, $firmware->getStatus());
+        self::assertSame(
+            FirmwareGenerationAttemptStatus::FAILED,
+            $attempt->getStatus(),
+        );
+
+        self::assertSame(
+            'Firmware generation could not start.',
+            $attempt->getError(),
+        );
+
+        self::assertNotNull($attempt->getFinishedAt());
+    }
+
+    public function testItDoesNotFailFirmwareForAStaleQueuedAttemptMessage(): void
+    {
+        [$firmware, , , , $currentAttemptId] = $this->createQueuedGeneration();
+
+        $staleAttemptId = FirmwareGenerationAttemptId::generate();
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction->method('transactional')->willReturnCallback(
+            static fn (callable $operation): mixed => $operation(),
+        );
+
+        $firmwareRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        // A stale message must not even load or lock the newer attempt.
+        $attemptRepository->expects(self::never())
+            ->method('findByIdForUpdate');
+
+        $firmwareRepository->expects(self::never())->method('save');
+        $attemptRepository->expects(self::never())->method('save');
+
+        $service = $this->createService(
+            $firmwareRepository,
+            $attemptRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $result = $service->failQueuedGeneration(
+            $firmware->getId(),
+            $staleAttemptId,
+            'Stale worker message.',
+        );
+
+        self::assertFalse($result);
+        self::assertSame(FirmwareStatus::QUEUED, $firmware->getStatus());
+        self::assertSame(
+            $currentAttemptId->getValue(),
+            $firmware->getGenerationAttemptId()?->getValue(),
+        );
+    }
+
+    public function testItDoesNotFailAnAlreadyInactivePersistedAttempt(): void
+    {
+        [$firmware, , , , $attemptId, $attempt] = $this->createQueuedGeneration();
+
+        // Simulate an attempt that has already reached a terminal state.
+        $attempt->fail('Already failed.');
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction->method('transactional')->willReturnCallback(static fn (callable $operation): mixed => $operation(),);
+
+        $firmwareRepository->expects(self::once())->method('findByIdForUpdate')->with($firmware->getId())->willReturn($firmware);
+
+        $attemptRepository->expects(self::once())->method('findByIdForUpdate')->with($attemptId->getValue())->willReturn($attempt);
+
+        $firmwareRepository->expects(self::never())->method('save');
+        $attemptRepository->expects(self::never())->method('save');
+
+        $service = $this->createService($firmwareRepository, $attemptRepository, $revisionRepository, $transaction,);
+
+        $result = $service->failQueuedGeneration($firmware->getId(), $attemptId, 'A later failure message.',);
+
+        self::assertFalse($result);
+        self::assertSame(FirmwareStatus::QUEUED, $firmware->getStatus());
+        self::assertSame(FirmwareGenerationAttemptStatus::FAILED, $attempt->getStatus(),);
+        self::assertSame('Already failed.', $attempt->getError());
     }
 
     /**
