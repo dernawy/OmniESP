@@ -262,12 +262,12 @@ final readonly class FirmwareGenerationService
             $this->assertCurrentAttempt($firmwareId, $attemptId);
             $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, 'Finalizing the firmware artifact manifest.', $persistedAttemptId !== null,);
 
-            return $this->completeAttempt($firmwareId, $attemptId, $generatedFiles,);
+            return $this->completeAttempt($firmwareId, $attemptId, $generatedFiles, $persistedAttemptId !== null,);
 
         }
         catch (\Throwable $exception) {
 
-            $this->recoverFailedAttempt($firmwareId, $attemptId, $exception,);
+            $this->recoverFailedAttempt($firmwareId, $attemptId, $exception, $persistedAttemptId !== null,);
 
             throw $exception;
         }
@@ -294,29 +294,53 @@ final readonly class FirmwareGenerationService
     }
 
     /**
-     * Cleans up a failed generation attempt without affecting newer attempts.
-     */
-    private function recoverFailedAttempt(string $firmwareId, FirmwareGenerationAttemptId $attemptId, \Throwable $originalException): void {$failed = false;
+        * Marks the current firmware and persisted generation attempt as failed.
+        *
+        * Both records are locked and updated in one transaction. A stale worker
+        * must never fail a newer generation attempt.
+    */
+    private function recoverFailedAttempt(string $firmwareId, FirmwareGenerationAttemptId $attemptId, \Throwable $originalException, bool $persistedAttempt,): void {
+
+        $failed = false;
 
         try {
-
             $failed = $this->transaction->transactional(
 
-                function () use ($firmwareId, $attemptId, $originalException): bool {
+                function () use ($firmwareId, $attemptId, $originalException, $persistedAttempt,): bool {
 
-                    $current = $this->firmwareRepository->findByIdForUpdate($firmwareId);
+                    $firmware = $this->firmwareRepository->findByIdForUpdate($firmwareId);
 
-                    if ($current === null || $current->getStatus() !== FirmwareStatus::GENERATING || $current->getGenerationAttemptId()?->equals($attemptId) !== true) {
+                    if (!$firmware instanceof Firmware || $firmware->getStatus() !== FirmwareStatus::GENERATING || $firmware->getGenerationAttemptId()?->equals($attemptId) !== true) {
                         return false;
                     }
 
-                    $safeMessage = $originalException instanceof DomainException ? $originalException->getMessage() : 'Firmware generation failed unexpectedly. Check the application logs.';
-                    $current->failGeneration($attemptId, $safeMessage);
+                    $attempt = null;
 
-                    $this->firmwareRepository->save($current);
+                    if ($persistedAttempt) {
+                        if ($this->attemptRepository === null) {
+                            throw new \LogicException('Persisted generation-attempt synchronization is not configured.',);
+                        }
+
+                        $attempt = $this->attemptRepository->findByIdForUpdate($attemptId->getValue(),);
+
+                        if (!$attempt instanceof FirmwareGenerationAttempt || $attempt->getFirmwareId() !== $firmware->getId() || $attempt->getStatus() !== FirmwareGenerationAttemptStatus::GENERATING) {
+                            throw new DomainException('The persisted generation attempt is missing or is no longer active.',);
+                        }
+                    }
+
+                    $safeMessage = $originalException instanceof DomainException ? $originalException->getMessage() : 'Firmware generation failed unexpectedly. Check the application logs.';
+
+                    $firmware->failGeneration($attemptId, $safeMessage);
+
+                    if ($attempt instanceof FirmwareGenerationAttempt) {
+                        $attempt->fail($safeMessage);
+                        $this->attemptRepository->save($attempt);
+                    }
+
+                    $this->firmwareRepository->save($firmware);
 
                     return true;
-                }
+                },
             );
         }
         catch (\Throwable) {
@@ -332,31 +356,47 @@ final readonly class FirmwareGenerationService
             $this->artifactStorage->delete($firmwareId, $attemptId->getValue());
         }
         catch (\Throwable) {
-            // The attempt is already marked INVALID. Cleanup can be retried
-            // by a separate artifact-cleanup process.
+            // Cleanup can be retried by a separate artifact-cleanup process.
         }
     }
 
     /**
      * Completes generation only if this worker still owns the current attempt.
      *
-     * The row lock and attempt ID check prevent a stale worker from publishing
-     * metadata belonging to an older generation attempt.
+     * Firmware and its persisted generation attempt are completed atomically.
      *
      * @param list<FirmwareSourceFileMetadata> $metadata
      *
      * @throws \DomainException If the attempt is no longer current.
      */
-    private function completeAttempt(string $firmwareId, FirmwareGenerationAttemptId $attemptId, array $metadata): Firmware {
+    private function completeAttempt(string $firmwareId, FirmwareGenerationAttemptId $attemptId, array $metadata, bool $persistedAttempt,): Firmware {
 
         return $this->transaction->transactional(
 
-            function () use ($firmwareId, $attemptId, $metadata): Firmware {
+            function () use ($firmwareId, $attemptId, $metadata, $persistedAttempt,): Firmware {
 
                 $firmware = $this->firmwareRepository->findByIdForUpdate($firmwareId);
 
                 if (!$firmware instanceof Firmware || $firmware->getStatus() !== FirmwareStatus::GENERATING || $firmware->getGenerationAttemptId()?->equals($attemptId) !== true) {
-                    throw new \DomainException('This generation worker no longer owns the current firmware attempt.');
+                    throw new DomainException('This generation worker no longer owns the current firmware attempt.',);
+                }
+
+                $attempt = null;
+
+                if ($persistedAttempt) {
+                    if ($this->attemptRepository === null) {
+                        throw new \LogicException('Persisted generation-attempt synchronization is not configured.',);
+                    }
+
+                    $attempt = $this->attemptRepository->findByIdForUpdate($attemptId->getValue(),);
+
+                    if (!$attempt instanceof FirmwareGenerationAttempt || $attempt->getFirmwareId() !== $firmware->getId() || $attempt->getStatus() !== FirmwareGenerationAttemptStatus::GENERATING) {
+                        throw new DomainException('The persisted generation attempt is missing or is no longer active.',);
+                    }
+
+                    // Validate and finalize the persisted manifest in the same transaction.
+                    $attempt->complete($metadata);
+                    $this->attemptRepository->save($attempt);
                 }
 
                 $firmware->completeGeneration($metadata, $attemptId);
@@ -364,7 +404,7 @@ final readonly class FirmwareGenerationService
                 $this->firmwareRepository->save($firmware);
 
                 return $firmware;
-            }
+            },
         );
     }
 
