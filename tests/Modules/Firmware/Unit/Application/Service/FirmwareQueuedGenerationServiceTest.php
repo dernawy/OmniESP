@@ -37,8 +37,7 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
      */
     public function testItGeneratesUsingThePersistedAttemptAndImmutableRevision(): void
     {
-        [$firmware, $configuration, $snapshot, $revision, $attemptId, $attempt] =
-            $this->createQueuedGeneration();
+        [$firmware, $configuration, $snapshot, $revision, $attemptId, $attempt] = $this->createQueuedGeneration();
 
         $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
         $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
@@ -66,7 +65,7 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
 
         $firmwareRepository->method('save');
 
-        $attemptRepository->expects(self::once())
+        $attemptRepository->expects(self::exactly(8))
             ->method('findByIdForUpdate')
             ->with($attemptId->getValue())
             ->willReturn($attempt);
@@ -108,6 +107,7 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
         $heartbeatService = new FirmwareGenerationHeartbeatService(
             $firmwareRepository,
             $transaction,
+            $attemptRepository,
         );
 
         $service = new FirmwareGenerationService(
@@ -178,6 +178,9 @@ final class FirmwareQueuedGenerationServiceTest extends TestCase
         $service->generateQueued($firmware->getId(), $attemptId);
     }
 
+    /**
+     * @throws \Throwable
+     */
     public function testItRejectsAnAttemptThatDoesNotMatchTheQueuedFirmware(): void
     {
         [$firmware, , , , $attemptId] = $this->createQueuedGeneration();
