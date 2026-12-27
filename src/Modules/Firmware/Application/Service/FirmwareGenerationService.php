@@ -12,6 +12,7 @@ use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
 use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Application\Contract\FirmwareLibrarySourceProviderInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
@@ -196,11 +197,16 @@ final readonly class FirmwareGenerationService
         try {
 
             $snapshot ??= $this->contextProvider->createSnapshot($firmware->getProjectId(), $firmware->getDeviceId());
-            $firmware->startGeneration($configuration, $snapshot, $attemptId);
 
-            $this->firmwareRepository->save($firmware);
+            $this->startGenerationAttempt(
+                $firmwareId,
+                $configuration,
+                $snapshot,
+                $attemptId,
+                $persistedAttemptId !== null,
+            );
 
-            $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, 'Generating firmware source files.');
+            $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, 'Generating firmware source files.', $persistedAttemptId !== null,);
 
             $generatedFiles = [];
             $generatedPaths = [];
@@ -212,7 +218,8 @@ final readonly class FirmwareGenerationService
             ];
 
             foreach ($sourceGroups as $stageMessage => $sourceProvider) {
-                $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, $stageMessage);
+
+                $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, $stageMessage, $persistedAttemptId !== null,);
 
                 foreach ($sourceProvider() as $sourceFile) {
 
@@ -227,7 +234,7 @@ final readonly class FirmwareGenerationService
                     }
 
                     $path = $sourceFile->getPath();
-                    $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, sprintf('Storing generated source file: %s', mb_substr($path, 0, 180)));
+                    $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, sprintf('Storing generated source file: %s', mb_substr($path, 0, 180)), $persistedAttemptId !== null,);
                     $collisionKey = strtolower($path);
 
                     if (isset($generatedPaths[$collisionKey])) {
@@ -253,7 +260,7 @@ final readonly class FirmwareGenerationService
             }
 
             $this->assertCurrentAttempt($firmwareId, $attemptId);
-            $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, 'Finalizing the firmware artifact manifest.');
+            $this->heartbeatService->heartbeat($firmwareId, $attemptId, 120, null, 'Finalizing the firmware artifact manifest.', $persistedAttemptId !== null,);
 
             return $this->completeAttempt($firmwareId, $attemptId, $generatedFiles,);
 
@@ -358,6 +365,124 @@ final readonly class FirmwareGenerationService
 
                 return $firmware;
             }
+        );
+    }
+
+    /**
+     * Starts Firmware and its persisted generation attempt atomically.
+     *
+     * Firmware is always locked before the attempt to preserve the lifecycle
+     * lock order used by heartbeat and terminal transitions.
+     */
+    private function startGenerationAttempt(
+        string $firmwareId,
+        FirmwareGenerationConfiguration $configuration,
+        FirmwareGenerationSnapshot $snapshot,
+        FirmwareGenerationAttemptId $attemptId,
+        bool $persistedAttempt,
+    ): void {
+        $this->transaction->transactional(
+            function () use (
+                $firmwareId,
+                $configuration,
+                $snapshot,
+                $attemptId,
+                $persistedAttempt,
+            ): void {
+                $firmware = $this->firmwareRepository->findByIdForUpdate($firmwareId);
+
+                if (!$firmware instanceof Firmware) {
+                    throw new DomainException(
+                        sprintf('Firmware "%s" was not found.', $firmwareId),
+                    );
+                }
+
+                $attempt = null;
+
+                if ($persistedAttempt) {
+                    if ($this->attemptRepository === null) {
+                        throw new \LogicException(
+                            'Persisted generation-attempt synchronization is not configured.',
+                        );
+                    }
+
+                    if (
+                        $firmware->getStatus() !== FirmwareStatus::QUEUED
+                        || $firmware->getGenerationAttemptId()?->equals($attemptId) !== true
+                    ) {
+                        throw new DomainException(
+                            'The queued firmware no longer belongs to this generation attempt.',
+                        );
+                    }
+
+                    $attempt = $this->attemptRepository->findByIdForUpdate(
+                        $attemptId->getValue(),
+                    );
+
+                    if (
+                        !$attempt instanceof FirmwareGenerationAttempt
+                        || $attempt->getFirmwareId() !== $firmware->getId()
+                        || $attempt->getStatus() !== FirmwareGenerationAttemptStatus::QUEUED
+                    ) {
+                        throw new DomainException(
+                            'The persisted generation attempt is missing, belongs to another firmware, or is no longer queued.',
+                        );
+                    }
+
+                    if (
+                        $firmware->getCurrentConfigurationRevisionId()
+                        !== $attempt->getConfigurationRevisionId()
+                        || $firmware->getGenerationConfiguration()?->toArray()
+                        !== $configuration->toArray()
+                    ) {
+                        throw new DomainException(
+                            'The queued firmware configuration no longer matches its persisted generation attempt.',
+                        );
+                    }
+
+                    $firmwareSnapshot = $firmware->getGenerationSnapshot();
+
+                    if (
+                        $firmwareSnapshot === null
+                        || !hash_equals(
+                            $firmware->getGenerationSnapshotChecksum() ?? '',
+                            $firmwareSnapshot->getChecksum(),
+                        )
+                        || !$snapshot->hasSameContent($firmwareSnapshot)
+                        || !$attempt->getSnapshot()->hasSameContent($snapshot)
+                        || !hash_equals(
+                            $attempt->getSnapshotChecksum(),
+                            $snapshot->getChecksum(),
+                        )
+                    ) {
+                        throw new DomainException(
+                            'The persisted generation snapshot failed its integrity or consistency check.',
+                        );
+                    }
+
+                    $attempt->start(120);
+                } elseif (!$firmware->getStatus()->canStartGeneration()) {
+                    throw new DomainException(
+                        sprintf(
+                            'Firmware "%s" cannot start generation from status "%s".',
+                            $firmwareId,
+                            $firmware->getStatus()->value,
+                        ),
+                    );
+                }
+
+                $firmware->startGeneration(
+                    $configuration,
+                    $snapshot,
+                    $attemptId,
+                );
+
+                if ($attempt instanceof FirmwareGenerationAttempt) {
+                    $this->attemptRepository->save($attempt);
+                }
+
+                $this->firmwareRepository->save($firmware);
+            },
         );
     }
 }
