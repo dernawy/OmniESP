@@ -1,0 +1,53 @@
+{#
+Displays account status actions in the EasyAdmin user listing.
+
+All status changes use POST requests and CSRF protection.
+The domain service validates every requested transition.
+#}
+
+{% set user = entity.instance %}
+{% set status = user.status.value %}
+
+<div class="d-flex flex-wrap gap-1">
+
+    {% if status == 'pending_activation' %}
+
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'active'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-sm btn-success">Activate</button>
+        </form>
+
+    {% elseif status == 'active' %}
+
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'suspended'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-sm btn-warning">Suspend</button>
+        </form>
+
+    {% elseif status == 'suspended' %}
+
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'active'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-sm btn-success">Reactivate</button>
+        </form>
+
+    {% endif %}
+
+    {% if status in ['pending_activation', 'active', 'suspended'] %}
+
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'deactivated'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Are you sure you want to deactivate this account?');">Deactivate</button>
+        </form>
+
+    {% endif %}
+
+</div>

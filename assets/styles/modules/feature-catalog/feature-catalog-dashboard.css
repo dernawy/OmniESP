@@ -1,0 +1,46 @@
+/**
+ * FeatureCatalog administration dashboard.
+ *
+ * Provides responsive presentation for the module landing page.
+ */
+
+.feature-catalog-dashboard {
+    display: grid;
+    gap: 1.5rem;
+    width: 100%;
+}
+
+.feature-catalog-intro,
+.feature-catalog-section {
+    padding: 1.5rem;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--body-bg, #fff);
+}
+
+.feature-catalog-intro h1,
+.feature-catalog-section h2 {
+    margin-top: 0;
+}
+
+.feature-catalog-intro p,
+.feature-catalog-section p {
+    margin-bottom: 0;
+    line-height: 1.6;
+}
+
+.feature-catalog-placeholder {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px dashed var(--border-color, #dee2e6);
+    border-radius: 0.5rem;
+    color: var(--text-color, #495057);
+    background: var(--body-bg, #fff);
+}
+
+@media (max-width: 640px) {
+    .feature-catalog-intro,
+    .feature-catalog-section {
+        padding: 1rem;
+    }
+}

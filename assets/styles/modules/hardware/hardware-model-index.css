@@ -1,0 +1,34 @@
+/*
+ * Hardware Model Administration Listing
+ *
+ * Additional responsive styling for model-specific navigation actions.
+ * Existing hardware-admin styles remain in their shared stylesheet.
+ */
+
+.hardware-model__row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+    min-width: 180px;
+}
+
+.hardware-model__row-actions .hardware-admin__action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+.hardware-model__row-actions .hardware-admin__action:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+@media (max-width: 768px) {
+    .hardware-model__row-actions {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.55rem;
+    }
+}

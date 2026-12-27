@@ -1,0 +1,223 @@
+/* =========================================================
+   OmniESP — Project Workspace
+   Index, feature parameters and device assignments.
+   ========================================================= */
+
+.project-workspace-page {
+    display: grid;
+    gap: 24px;
+    width: min(100% - 40px, 1440px);
+    margin: 0 auto;
+    padding: 32px 0 56px;
+    color: var(--color-text);
+}
+
+.project-workspace-page__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 28px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+}
+
+.project-workspace-page__header h1 {
+    margin: 0;
+    font-size: clamp(24px, 3vw, 32px);
+}
+
+.project-workspace-page__panel {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+    padding: 24px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+}
+
+.project-workspace-page__panel h2,
+.project-workspace-page__panel h3 {
+    margin: 0;
+}
+
+.project-workspace-page__list {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.project-workspace-page__item {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 20px;
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.project-workspace-page__item h2 {
+    margin: 0;
+    font-size: 19px;
+}
+
+.project-workspace-page__item p {
+    margin: 0;
+    color: var(--color-text-secondary);
+}
+
+.project-workspace-page__metadata {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.project-workspace-page__form {
+    display: grid;
+    gap: 16px;
+    max-width: 760px;
+}
+
+.project-workspace-page__field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+}
+
+.project-workspace-page label {
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    font-weight: 650;
+}
+
+.project-workspace-page input:not([type="hidden"]),
+.project-workspace-page select,
+.project-workspace-page textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 10px 13px;
+    color: var(--color-text);
+    background: var(--color-surface-inset);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    font: inherit;
+}
+
+.project-workspace-page textarea {
+    min-height: 130px;
+    resize: vertical;
+}
+
+.project-workspace-page input:focus,
+.project-workspace-page select:focus,
+.project-workspace-page textarea:focus {
+    outline: none;
+    border-color: var(--brand-primary);
+    box-shadow: var(--focus-ring);
+}
+
+.project-workspace-page button,
+.project-workspace-page__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: start;
+    gap: 8px;
+    min-height: 40px;
+    padding: 9px 16px;
+    color: var(--color-text-inverse);
+    background: var(--brand-primary);
+    border: 1px solid var(--brand-primary);
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background var(--transition-fast);
+}
+
+.project-workspace-page button:hover,
+.project-workspace-page__button:hover {
+    color: var(--color-text-inverse);
+    background: var(--brand-primary-hover);
+}
+
+.project-workspace-page button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.project-workspace-page__secondary-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    font-weight: 650;
+}
+
+.project-workspace-page__notice {
+    padding: 14px 16px;
+    color: var(--color-text-secondary);
+    background: var(--color-surface-inset);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    line-height: 1.6;
+}
+
+.project-workspace-page__notice--success {
+    border-color: var(--color-success);
+    background: var(--color-success-soft);
+}
+
+.project-workspace-page__notice--error {
+    border-color: var(--color-danger);
+    background: var(--color-danger-soft);
+}
+
+.project-workspace-page__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-self: start;
+    font-size: var(--font-size-sm);
+    font-weight: 650;
+}
+
+.project-workspace-page hr {
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 700px) {
+    .project-workspace-page {
+        width: calc(100% - 24px);
+        padding-top: 20px;
+    }
+
+    .project-workspace-page__header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 20px;
+    }
+
+    .project-workspace-page__panel {
+        padding: 18px;
+    }
+
+    .project-workspace-page button,
+    .project-workspace-page__button {
+        width: 100%;
+    }
+}

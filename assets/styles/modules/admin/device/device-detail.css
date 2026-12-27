@@ -1,0 +1,116 @@
+/**
+ * Device details and lifecycle administration.
+ *
+ * Provides responsive information panels, rename form and lifecycle
+ * action styling for the Device administration interface.
+ */
+
+.device-admin-details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+
+.device-admin-details-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.25rem;
+}
+
+.device-admin-detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.device-admin-detail-label {
+    color: var(--text-muted, #888);
+    font-size: 0.8rem;
+    font-weight: 650;
+    text-transform: uppercase;
+}
+
+.device-admin-detail-item code {
+    overflow-wrap: anywhere;
+    color: var(--text-color, inherit);
+}
+
+.device-admin-rename-form {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.device-admin-rename-form .device-admin-form-group {
+    flex: 1;
+    min-width: 220px;
+}
+
+.device-admin-lifecycle-description {
+    margin: 0;
+    color: var(--text-muted, #888);
+}
+
+.device-admin-lifecycle-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.device-admin-lifecycle-actions form {
+    margin: 0;
+}
+
+.device-admin-button-success {
+    color: #fff;
+    background: #15803d;
+}
+
+.device-admin-button-warning {
+    color: #fff;
+    background: #b45309;
+}
+
+.device-admin-button-danger {
+    color: #fff;
+    background: #b91c1c;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+.device-admin-archived-message {
+    color: var(--text-muted, #888);
+    font-size: 0.9rem;
+}
+
+@media (max-width: 850px) {
+    .device-admin-details-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .device-admin-rename-form {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .device-admin-rename-form .device-admin-button {
+        width: 100%;
+    }
+
+    .device-admin-lifecycle-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .device-admin-lifecycle-actions form,
+    .device-admin-lifecycle-actions form button {
+        width: 100%;
+    }
+}

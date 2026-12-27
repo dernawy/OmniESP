@@ -1,0 +1,124 @@
+/**
+ * Feature provider administration styles.
+ *
+ * These styles are scoped to the FeatureCatalog provider pages and use
+ * the existing EasyAdmin layout and theme variables where available.
+ */
+
+.feature-provider-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 0.5rem;
+}
+
+.feature-provider-context > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.feature-provider-context span {
+    color: var(--text-color-light, #777);
+    font-size: 0.85rem;
+}
+
+.feature-provider-context small,
+.feature-admin-table td small {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--text-color-light, #777);
+    font-size: 0.85em;
+}
+
+.feature-provider-status {
+    display: inline-block;
+    padding: 0.3rem 0.65rem;
+    border-radius: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.feature-provider-status--enabled {
+    background: #e8f5ec;
+    color: #23683a;
+}
+
+.feature-provider-status--disabled {
+    background: #eeeeee;
+    color: #555555;
+}
+
+.feature-provider-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.25rem;
+    row-gap: 0.25rem;
+}
+
+.feature-provider-form-grid > div {
+    min-width: 0;
+}
+
+.feature-admin-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.feature-admin-table {
+    width: 100%;
+    min-width: 850px;
+    vertical-align: middle;
+}
+
+.feature-admin-actions {
+    white-space: nowrap;
+}
+
+.feature-admin-actions form {
+    display: inline-block;
+    margin-left: 0.25rem;
+}
+
+.feature-admin-empty {
+    padding: 2rem !important;
+    text-align: center;
+    color: var(--text-color-light, #777);
+}
+
+.feature-admin-form-page {
+    max-width: 950px;
+}
+
+.feature-admin-form {
+    padding: 1.5rem;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 0.5rem;
+}
+
+.feature-admin-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+@media (max-width: 700px) {
+    .feature-provider-context {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .feature-provider-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .feature-admin-form {
+        padding: 1rem;
+    }
+}

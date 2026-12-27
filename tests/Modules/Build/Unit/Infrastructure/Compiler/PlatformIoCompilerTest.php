@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Modules\Build\Unit\Infrastructure\Compiler;
+
+use App\Modules\Build\Application\DTO\BuildExecutionRequest;
+use App\Modules\Build\Domain\ValueObject\BuildTarget;
+use App\Modules\Build\Infrastructure\Compiler\PlatformIoCompiler;
+use PHPUnit\Framework\TestCase;
+use Random\RandomException;
+use RuntimeException;
+
+final class PlatformIoCompilerTest extends TestCase
+{
+    public function testItSupportsEsp32TargetsOnly(): void
+    {
+        $compiler = new PlatformIoCompiler();
+
+        self::assertTrue($compiler->supports(new BuildTarget('ESP32', 'esp32dev')));
+        self::assertFalse($compiler->supports(new BuildTarget('STM32', 'genericSTM32F103C8')));
+    }
+
+    public function testItReturnsFailureWhenWorkspaceDoesNotExist(): void
+    {
+        $compiler = new PlatformIoCompiler();
+
+        $result = $compiler->compile(new BuildExecutionRequest(
+            buildJobId: '55555555-5555-4555-8555-555555555555',
+            target: new BuildTarget('ESP32', 'esp32dev'),
+            workspaceDirectory: sys_get_temp_dir() . '/missing-build-workspace-' . bin2hex(random_bytes(5)),
+            timeoutSeconds: 10,
+        ));
+
+        self::assertFalse($result->successful);
+        self::assertStringContainsString('workspace does not exist', $result->standardError);
+    }
+
+    public function testItReturnsFailureWhenPlatformIoConfigurationIsMissing(): void
+    {
+        $workspace = sys_get_temp_dir() . '/omni-platformio-test-' . bin2hex(random_bytes(5));
+        mkdir($workspace, 0700, true);
+
+        try {
+            $compiler = new PlatformIoCompiler();
+
+            $result = $compiler->compile(new BuildExecutionRequest(
+                buildJobId: '55555555-5555-4555-8555-555555555555',
+                target: new BuildTarget('ESP32', 'esp32dev'),
+                workspaceDirectory: $workspace,
+                timeoutSeconds: 10,
+            ));
+
+            self::assertFalse($result->successful);
+            self::assertStringContainsString('platformio.ini', $result->standardError);
+        } catch (RandomException $e) {
+        } finally {
+            @rmdir($workspace);
+        }
+    }
+
+    public function testItRejectsAnEmptyDockerExecutablePath(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        new PlatformIoCompiler(dockerBinaryPath: '   ');
+    }
+
+    public function testItRejectsAnEmptyDockerImage(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        new PlatformIoCompiler(image: '   ');
+    }
+
+    public function testItRejectsAnInvalidCpuLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        new PlatformIoCompiler(cpuLimit: 0);
+    }
+
+    public function testItRejectsAnInvalidMemoryLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        new PlatformIoCompiler(memoryLimit: '2g;docker run');
+    }
+
+    public function testItRejectsAnInvalidProcessLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        new PlatformIoCompiler(processLimit: 1);
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsWorkspacePathsContainingCommas(): void
+    {
+        $workspace = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'omni,platformio-test-'
+            . bin2hex(random_bytes(5));
+
+        mkdir($workspace, 0700, true);
+        file_put_contents($workspace . DIRECTORY_SEPARATOR . 'platformio.ini', '[env:esp32dev]');
+
+        try {
+            $compiler = new PlatformIoCompiler();
+
+            $result = $compiler->compile(new BuildExecutionRequest(
+                buildJobId: '55555555-5555-4555-8555-555555555555',
+                target: new BuildTarget('ESP32', 'esp32dev'),
+                workspaceDirectory: $workspace,
+                timeoutSeconds: 10,
+            ));
+
+            self::assertFalse($result->successful);
+            self::assertStringContainsString('cannot contain commas', $result->standardError);
+        } finally {
+            @unlink($workspace . DIRECTORY_SEPARATOR . 'platformio.ini');
+            @rmdir($workspace);
+        }
+    }
+}

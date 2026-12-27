@@ -1,0 +1,17 @@
+framework:
+    rate_limiter:
+        password_reset:
+            policy: 'fixed_window'
+            limit: 5
+            interval: '15 minutes'
+            #lock_factory: 'lock.factory'
+
+        change_password:
+            policy: 'fixed_window'
+            limit: 5
+            interval: '15 minutes'
+
+        change_email:
+            policy: 'fixed_window'
+            limit: 3
+            interval: '15 minutes'

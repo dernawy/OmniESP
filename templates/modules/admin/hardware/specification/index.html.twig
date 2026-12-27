@@ -1,0 +1,265 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Model Specifications{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link
+        rel="stylesheet"
+        href="{{ asset('styles/modules/hardware/hardware-specification-index.css') }}"
+    >
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-specification-list">
+
+        <header class="hardware-specification-list__header">
+            <div>
+                <p class="hardware-specification-list__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1 class="hardware-specification-list__title">
+                    Technical Specifications
+                </h1>
+
+                <p class="hardware-specification-list__description">
+                    Manage processor, memory, connectivity, electrical
+                    characteristics and hardware capabilities.
+                </p>
+
+                {% if selectedModel %}
+                    <p class="hardware-specification-list__filter">
+                        Filtered by:
+                        <strong>
+                            {{ selectedModel.manufacturer.name }}
+                            {{ selectedModel.name }}
+                        </strong>
+
+                        <a href="{{ path('admin_hardware_specification_index') }}">
+                            Show all specifications
+                        </a>
+                    </p>
+                {% endif %}
+            </div>
+
+            <div class="hardware-specification-list__actions">
+                <a
+                    href="{{ path('admin_hardware_dashboard') }}"
+                    class="hardware-specification-list__button hardware-specification-list__button--secondary"
+                >
+                    Back to Hardware Dashboard
+                </a>
+
+                <a
+                    href="{{ path('admin_hardware_specification_new') }}"
+                    class="hardware-specification-list__button hardware-specification-list__button--primary"
+                >
+                    Add Specification
+                </a>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div
+                class="hardware-specification-list__alert hardware-specification-list__alert--success"
+                role="status"
+            >
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div
+                class="hardware-specification-list__alert hardware-specification-list__alert--danger"
+                role="alert"
+            >
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section
+            class="hardware-specification-list__section"
+            aria-labelledby="hardware-specification-list-heading"
+        >
+            <div class="hardware-specification-list__section-header">
+                <div>
+                    <h2 id="hardware-specification-list-heading">
+                        Registered Specifications
+                    </h2>
+
+                    <p>
+                        Each hardware model can have one technical specification.
+                    </p>
+                </div>
+
+                <span class="hardware-specification-list__count">
+                    {{ specifications|length }}
+                    {{ specifications|length == 1 ? 'specification' : 'specifications' }}
+                </span>
+            </div>
+
+            {% if specifications is not empty %}
+
+                <div class="hardware-specification-list__table-wrapper">
+                    <table class="hardware-specification-list__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Hardware Model</th>
+                            <th scope="col">Architecture</th>
+                            <th scope="col">Processor</th>
+                            <th scope="col">CPU Frequency</th>
+                            <th scope="col">Flash</th>
+                            <th scope="col">RAM</th>
+                            <th scope="col">ROM</th>
+                            <th scope="col">GPIO</th>
+                            <th scope="col">Connectivity</th>
+                            <th scope="col">Operating Voltage</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for specification in specifications %}
+                            {% set operatingVoltage = specification.operatingVoltageRange %}
+
+                            <tr>
+                                <td>
+                                    <div class="hardware-specification-list__model">
+                                        <strong>
+                                            {{ specification.hardwareModel.manufacturer.name }}
+                                            {{ specification.hardwareModel.name }}
+                                        </strong>
+
+                                        <span>
+                                                {{ specification.hardwareModel.modelCode }}
+                                            </span>
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {{ specification.architecture ?? 'Not specified' }}
+                                </td>
+
+                                <td>
+                                    {{ specification.processor ?? 'Not specified' }}
+                                </td>
+
+                                <td>
+                                    {% if specification.cpuFrequencyHz is not null %}
+                                        {{ specification.cpuFrequencyHz|number_format(0, '.', ',') }} Hz
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                Not specified
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if specification.flashMemoryKb is not null %}
+                                        {{ specification.flashMemoryKb|number_format(0, '.', ',') }} KB
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                —
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if specification.ramKb is not null %}
+                                        {{ specification.ramKb|number_format(0, '.', ',') }} KB
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                —
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if specification.romKb is not null %}
+                                        {{ specification.romKb|number_format(0, '.', ',') }} KB
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                —
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if specification.gpioCount is not null %}
+                                        {{ specification.gpioCount }}
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                —
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <div class="hardware-specification-list__connectivity">
+                                        {% for technology in specification.connectivity %}
+                                            <span>
+                                                    {{ technology.label() }}
+                                                </span>
+                                        {% else %}
+                                            <span class="hardware-specification-list__muted">
+                                                    None specified
+                                                </span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {% if operatingVoltage %}
+                                        {{ operatingVoltage.minimumMillivolts }}
+                                        –
+                                        {{ operatingVoltage.maximumMillivolts }}
+                                        mV
+                                    {% else %}
+                                        <span class="hardware-specification-list__muted">
+                                                Not specified
+                                            </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <a
+                                        href="{{ path('admin_hardware_specification_edit', {'id': specification.id}) }}"
+                                        class="hardware-specification-list__action"
+                                    >
+                                        Edit
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="hardware-specification-list__empty">
+                    <h3>No technical specifications found</h3>
+
+                    <p>
+                        {% if selectedModel %}
+                            This hardware model does not have a technical
+                            specification yet.
+                        {% else %}
+                            No hardware model specifications have been registered.
+                        {% endif %}
+                    </p>
+
+                    <a
+                        href="{{ path('admin_hardware_specification_new') }}"
+                        class="hardware-specification-list__button hardware-specification-list__button--primary"
+                    >
+                        Add Specification
+                    </a>
+                </div>
+
+            {% endif %}
+        </section>
+
+    </main>
+{% endblock %}

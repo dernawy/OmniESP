@@ -1,0 +1,86 @@
+# Symfony Security configuration.
+#
+# This file defines password hashing, the application user provider,
+# security firewalls and access-control rules.
+#
+# The custom provider delegates user loading to the User module repository.
+# Authentication forms and authenticators will be configured in a later step.
+
+security:
+    # Use Symfony's automatic password hashing algorithm selection.
+    # The actual password verification is handled by Symfony Security.
+
+    # Global platform role inheritance.
+    #
+    # ROLE_ADMIN inherits standard user permissions.
+    # ROLE_SUPER_ADMIN inherits administrator and standard user permissions.
+    #
+    # Project-specific permissions are managed separately by the Project module.
+    role_hierarchy:
+        ROLE_ADMIN: ROLE_USER
+        ROLE_SUPER_ADMIN: ROLE_ADMIN
+
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+
+    # Register the application user provider.
+    # This provider searches users by email or username through the repository.
+    providers:
+        app_user_provider:
+            id: App\Modules\Security\Infrastructure\Authentication\Provider\PlatformUserProvider
+
+    firewalls:
+        # Disable security for Symfony development tools and static assets.
+        dev:
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
+            security: false
+
+        # Main application firewall.
+        # All future authentication mechanisms will use app_user_provider.
+        main:
+            # Use the configured database-backed user provider.
+            lazy: true
+            provider: app_user_provider
+
+            # Reject accounts that are not allowed to authenticate.
+            user_checker: App\Modules\Security\Infrastructure\Authentication\Checker\UserChecker
+
+            # Authenticate using the login form.
+            form_login:
+                login_path: app_login
+                check_path: app_login
+
+                # These names must match the HTML form fields.
+                username_parameter: identifier
+                password_parameter: password
+
+                # Validate the login form's CSRF token.
+                enable_csrf: true
+                csrf_token_id: authenticate
+
+            # Limit repeated failed login attempts.
+            login_throttling:
+                max_attempts: 5
+                interval: '15 minutes'
+
+            # Configure secure logout.
+            logout:
+                path: /logout
+                target: app_login
+                enable_csrf: true
+                csrf_token_id: logout
+
+    # Access-control rules will be added when the corresponding
+    # authentication and authorization workflows are implemented.
+    access_control:
+        - { path: ^/admin, roles: ROLE_ADMIN }
+
+# Use lighter password hashing parameters during automated tests.
+when@test:
+    security:
+        password_hashers:
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4
+                time_cost: 3
+                memory_cost: 10

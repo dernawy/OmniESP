@@ -1,0 +1,160 @@
+/*
+ * OmniESP — Email Change Page
+ *
+ * Styles for the account email-change form.
+ * This file is intentionally separate from Twig templates.
+ */
+
+.email-change-current {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 16px 18px;
+    margin-bottom: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.035);
+}
+
+.email-change-current span {
+    color: #929ba5;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+}
+
+.email-change-current strong {
+    color: #e8edf2;
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+}
+
+.email-change-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 15px 17px;
+    margin-bottom: 25px;
+    border: 1px solid rgba(239, 145, 55, 0.28);
+    border-left: 3px solid #ef9137;
+    border-radius: 6px;
+    background: rgba(239, 145, 55, 0.07);
+}
+
+.email-change-notice > i {
+    margin-top: 3px;
+    color: #efaa62;
+    font-size: 1.05rem;
+}
+
+.email-change-notice p {
+    margin: 0;
+    color: #c3cbd3;
+    font-size: 0.9rem;
+    line-height: 1.65;
+}
+
+.email-change-form {
+    width: 100%;
+}
+
+.email-change-form .form-error,
+.email-change-form ul {
+    color: #ff7777;
+}
+
+.email-change-form .form-error {
+    margin-top: 7px;
+    font-size: 0.85rem;
+}
+
+.email-change-form .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 25px;
+}
+
+.email-change-form .profile-button,
+.email-change-form .profile-secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 43px;
+    padding: 11px 18px;
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.2s ease;
+}
+
+.email-change-form .profile-button {
+    border: 1px solid #e9822e;
+    background: #e9822e;
+    color: #171717;
+}
+
+.email-change-form .profile-button:hover {
+    border-color: #f49a4d;
+    background: #f49a4d;
+    transform: translateY(-1px);
+}
+
+.email-change-form .profile-secondary-button {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: transparent;
+    color: #cbd2d9;
+}
+
+.email-change-form .profile-secondary-button:hover {
+    border-color: rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+/*
+ * Email verification confirmation page.
+ */
+
+.email-verification-card {
+    max-width: 680px;
+}
+
+.email-verification-card form {
+    width: 100%;
+}
+
+.email-verification-card .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 25px;
+}
+
+@media (max-width: 600px) {
+    .email-verification-card .profile-actions {
+        flex-direction: column;
+    }
+
+    .email-verification-card .profile-actions > * {
+        width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    .email-change-form .profile-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .email-change-form .profile-button,
+    .email-change-form .profile-secondary-button {
+        width: 100%;
+    }
+}

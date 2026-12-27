@@ -1,0 +1,95 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+{{ 'My projects'|trans }} | OmniESP
+{% endblock %}
+
+{% block body %}
+<main class="project-workspace-page">
+
+    <header class="project-workspace-page__header">
+    <div>
+    <h1>{{ 'My projects'|trans }}</h1>
+    <p>{{ 'Manage your embedded-system projects.'|trans }}</p>
+    </div>
+
+    {% if projectCount < 2 %}<a class="project-workspace-page__button"
+    href="{{ path('app_project_new', {'_locale': locale}) }}">
+    <i class="fa fa-plus" aria-hidden="true"></i>
+    {{ 'Create project'|trans }}
+    </a>
+    {% else %}<span class="project-workspace-page__notice">{{ 'Free plan limit: 2 projects per user.'|trans }}</span>{% endif %}
+    </header>
+
+    {% for message in app.flashes('success') %}
+    <p class="project-workspace-page__notice project-workspace-page__notice--success"
+    role="status">
+    {{ message }}
+    </p>
+    {% endfor %}
+
+    {% for message in app.flashes('error') %}
+    <p class="project-workspace-page__notice project-workspace-page__notice--error"
+    role="alert">
+    {{ message }}
+    </p>
+    {% endfor %}
+
+    <section class="project-workspace-page__panel">
+    <h2>{{ 'Your projects'|trans }}</h2>
+
+    {% if projects is empty %}
+    <div class="project-workspace-page__notice">
+    {{ 'You have not created any projects yet.'|trans }}
+    </div>
+    {% else %}
+    <ul class="project-workspace-page__list">
+    {% for project in projects %}
+    <li class="project-workspace-page__item">
+    <h2>
+    <a href="{{ path('app_project_show', {
+                                    '_locale': locale,
+                                    'projectId': project.id
+                                }) }}">
+    {{ project.name }}
+    </a>
+    </h2>
+
+    {% if project.description %}
+    <p>{{ project.description }}</p>
+    {% endif %}
+
+    <div class="project-workspace-page__metadata">
+    <span>
+    {{ 'Status'|trans }}:
+    {{ project.status.value }}
+    </span>
+
+    <span>
+    {{ 'Last updated'|trans }}:
+    {{ project.updatedAt|date('Y-m-d H:i') }}
+    </span>
+    </div>
+
+    <a class="project-workspace-page__secondary-link"
+    href="{{ path('app_project_show', {
+                                   '_locale': locale,
+                                   'projectId': project.id
+                               }) }}">
+    {{ 'Open project'|trans }}
+    <i class="fa fa-arrow-right" aria-hidden="true"></i>
+    </a>
+    </li>
+    {% endfor %}
+    </ul>
+    {% endif %}
+    </section>
+
+    <a class="project-workspace-page__back"
+    href="{{ path('app_home', {'_locale': locale}) }}">
+    <i class="fa fa-arrow-left" aria-hidden="true"></i>
+    {{ 'Back to home'|trans }}
+    </a>
+
+</main>
+{% endblock %}

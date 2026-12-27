@@ -1,0 +1,24 @@
+
+# Services configuration specific to the test environment.
+#
+# The email verification service is exposed publicly here so that
+# integration tests can retrieve the real service from Symfony's
+# test container.
+#
+# This does not change the service visibility in development or production.
+
+# Services configuration specific to the test environment.
+#
+# The test environment keeps the normal Symfony autowiring and
+# autoconfiguration behavior enabled.
+#
+# EmailVerificationService is made public only in this environment
+# so integration tests can retrieve the real service from the container.
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\Modules\User\Application\Service\EmailVerificationService:
+        public: true

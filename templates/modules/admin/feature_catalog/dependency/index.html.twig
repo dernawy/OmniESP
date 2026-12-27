@@ -1,0 +1,75 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}Feature relationships{% endblock %}
+
+{% block main %}
+    <div class="feature-admin-page">
+        <div class="feature-admin-toolbar">
+            <p>
+                Manage required dependencies, incompatibilities and recommendations
+                between catalog features.
+            </p>
+
+            <a href="{{ path('admin_dashboard_feature_dependency_new') }}" class="btn btn-primary"><i class="fa fa-plus" aria-hidden="true"></i> Add relationship</a>
+        </div>
+
+        <div class="feature-admin-table-wrapper">
+            <table class="table feature-admin-table">
+                <thead>
+                <tr>
+                    <th scope="col">Source feature</th>
+                    <th scope="col">Relationship</th>
+                    <th scope="col">Target feature</th>
+                    <th scope="col">Description</th>
+                    <th scope="col">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for dependency in dependencies %}
+                    <tr>
+                        <td>
+                            <strong>{{ dependency.sourceFeature.name }}</strong>
+                            <small>{{ dependency.sourceFeature.code }}</small>
+                        </td>
+                        <td>
+                            {% set type = dependency.type.value %}
+                            <span class="feature-dependency-type feature-dependency-type--{{ type }}">
+                                {% if type == 'required' %}
+                                    Required
+                                {% elseif type == 'incompatible' %}
+                                    Incompatible
+                                {% else %}
+                                    Recommended
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <strong>{{ dependency.targetFeature.name }}</strong>
+                            <small>{{ dependency.targetFeature.code }}</small>
+                        </td>
+                        <td>
+                            {{ dependency.description ?: '—' }}
+                        </td>
+                        <td class="feature-admin-actions">
+                            <a href="{{ path('admin_dashboard_feature_dependency_edit', {id: dependency.id}) }}" class="btn btn-sm btn-secondary">Edit</a>
+
+                            <form method="post" action="{{ path('admin_dashboard_feature_dependency_delete', {id: dependency.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('delete_feature_dependency_' ~ dependency.id) }}">
+                                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="feature-admin-empty">
+                            No feature relationships have been registered.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <a href="{{ path('admin_dashboard_feature_catalog_dashboard') }}" class="btn btn-link">Back to Feature Catalog</a>
+    </div>
+{% endblock %}

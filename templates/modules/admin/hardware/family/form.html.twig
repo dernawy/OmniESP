@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin hardware-admin--form">
+        <header class="hardware-admin__header">
+            <div>
+                <h1>{{ page_title }}</h1>
+                <p>Configure the hardware family catalog entry.</p>
+            </div>
+
+            <a class="hardware-admin__button hardware-admin__button--secondary" href="{{ path('admin_hardware_family_index') }}"><i class="fa fa-solid fa-arrow-left" aria-hidden="true"></i> Back to families</a>
+        </header>
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        {{ form_start(form, {'attr': {'class': 'hardware-admin__form'}}) }}
+
+        {{ form_errors(form) }}
+
+        <div class="hardware-admin__field">
+            {{ form_label(form.code) }}
+            {{ form_widget(form.code) }}
+            {{ form_errors(form.code) }}
+        </div>
+
+        <div class="hardware-admin__field">
+            {{ form_label(form.name) }}
+            {{ form_widget(form.name) }}
+            {{ form_errors(form.name) }}
+        </div>
+
+        <div class="hardware-admin__field">
+            {{ form_label(form.platformType) }}
+            {{ form_widget(form.platformType) }}
+            {{ form_errors(form.platformType) }}
+        </div>
+
+        <div class="hardware-admin__field">
+            {{ form_label(form.description) }}
+            {{ form_widget(form.description) }}
+            {{ form_errors(form.description) }}
+        </div>
+
+        <div class="hardware-admin__field">
+            {{ form_label(form.sortOrder) }}
+            {{ form_widget(form.sortOrder) }}
+            {{ form_errors(form.sortOrder) }}
+        </div>
+
+        <div class="hardware-admin__checkbox">
+            {{ form_widget(form.isActive) }}
+            {{ form_label(form.isActive) }}
+            {{ form_errors(form.isActive) }}
+        </div>
+
+        <div class="hardware-admin__form-actions">
+            <button type="submit" class="hardware-admin__button">
+                <i class="fa fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                {{ is_edit ? 'Save changes' : 'Create family' }}
+            </button>
+        </div>
+
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

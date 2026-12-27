@@ -1,0 +1,81 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block page_title %}
+    Create Device
+{% endblock %}
+
+{% block main %}
+    <div class="device-admin-page">
+
+        <div class="device-admin-header">
+            <div>
+                <h1>Create device</h1>
+                <p>Register a new device under an existing project.</p>
+            </div>
+
+            <a href="{{ path('admin_dashboard_devices_index') }}" class="device-admin-button device-admin-button-secondary"><i class="fa fa-solid fa-arrow-left" aria-hidden="true"></i> Back to devices</a>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="device-admin-alert device-admin-alert-{{ label }}"
+                     role="alert">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="device-admin-form-card">
+
+            {% if projects is empty %}
+                <div class="device-admin-empty">
+                    <i class="fa fa-solid fa-folder-open" aria-hidden="true"></i>
+                    <h2>No projects available</h2>
+                    <p>Create a project before registering a device.</p>
+                </div>
+            {% else %}
+
+                <form method="post" action="{{ path('admin_dashboard_devices_create') }}" class="device-admin-form">
+
+                    <input type="hidden" name="_token" value="{{ csrf_token('device_create_new') }}">
+
+                    <div class="device-admin-form-group">
+                        <label for="device-project">
+                            Project <span aria-hidden="true">*</span>
+                        </label>
+
+                        <select id="device-project" name="project_id" required>
+                            <option value="">Select a project</option>
+
+                            {% for project in projects %}
+                                <option value="{{ project.id }}">{{ project.name.value }}— {{ project.id }}</option>
+                            {% endfor %}
+                        </select>
+
+                        <p class="device-admin-field-help">
+                            Every device must belong to an existing project.
+                        </p>
+                    </div>
+
+                    <div class="device-admin-form-group">
+                        <label for="device-name">
+                            Device name <span aria-hidden="true">*</span>
+                        </label>
+
+                        <input type="text" id="device-name" name="name" maxlength="120" minlength="1" autocomplete="off" required placeholder="Example: Living Room Receiver">
+
+                        <p class="device-admin-field-help">
+                            Enter a name between 1 and 120 characters.
+                        </p>
+                    </div>
+
+                    <div class="device-admin-form-actions">
+                        <a href="{{ path('admin_dashboard_devices_index') }}" class="device-admin-button device-admin-button-secondary">Cancel</a>
+
+                        <button type="submit" class="device-admin-button device-admin-button-primary"><i class="fa fa-solid fa-plus" aria-hidden="true"></i> Create device</button>
+                    </div>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

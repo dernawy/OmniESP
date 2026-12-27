@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}My Profile | OmniESP{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/profile.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="profile-page">
+
+        <div class="profile-container">
+
+            <header class="profile-header">
+                <div class="profile-header-icon">
+                    <i class="fa fa-solid fa-user-gear"></i>
+                </div>
+
+                <div>
+                    <h1>Account Profile</h1>
+                    <p>Manage your personal information and account identity.</p>
+                </div>
+            </header>
+
+            {% for message in app.flashes('success') %}
+                <div class="profile-alert profile-alert-success"><i class="fa fa-solid fa-circle-check"></i>{{ message }}</div>
+            {% endfor %}
+
+            <section class="profile-card">
+
+                <div class="profile-card-header">
+                    <h2>Personal Information</h2>
+                    <p>Update the information associated with your account.</p>
+                </div>
+
+                {{ form_start(profileForm, {attr: {class: 'profile-form'}}) }}
+
+                <div class="profile-field">
+                    {{ form_label(profileForm.firstName) }}
+                    {{ form_widget(profileForm.firstName, {attr: {class: 'profile-input',autocomplete: 'given-name'}}) }}
+                    {{ form_errors(profileForm.firstName) }}
+                </div>
+
+                <div class="profile-field">
+                    {{ form_label(profileForm.lastName) }}
+                    {{ form_widget(profileForm.lastName, {attr: {class: 'profile-input',autocomplete: 'family-name'}}) }}
+                    {{ form_errors(profileForm.lastName) }}
+                </div>
+
+                <div class="profile-field">
+                    {{ form_label(profileForm.username) }}
+                    {{ form_widget(profileForm.username, {attr: {class: 'profile-input',autocomplete: 'username'}}) }}
+                    {{ form_errors(profileForm.username) }}
+                </div>
+
+                <div class="profile-field">
+                    <label for="profile-email">Email address</label>
+
+                    <input id="profile-email" type="email" class="profile-input profile-input-readonly" value="{{ user.email }}" readonly autocomplete="email">
+
+                    <small>
+                        Email changes require a separate verification process.
+                    </small>
+
+                    <a href="{{ path('app_user_change_email', {_locale: app.request.locale}) }}" class="profile-action-link"><i class="fa fa-solid fa-envelope"></i>Change email address</a>
+
+                </div>
+
+                <div class="profile-actions">
+
+                    <button type="submit" class="profile-submit"><i class="fa fa-solid fa-floppy-disk"></i> Save Changes</button>
+                </div>
+
+                {{ form_end(profileForm) }}
+
+            </section>
+
+            <a href="{{ path('app_logout') }}" class="profile-back-link"><i class="fa fa-solid fa-right-from-bracket"></i> Sign out</a>
+
+        </div>
+
+    </div>
+{% endblock %}

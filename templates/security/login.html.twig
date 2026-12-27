@@ -1,0 +1,95 @@
+{% extends 'base.html.twig' %}
+
+{#
+OmniESP login page.
+
+Authentication is handled by Symfony Security's form_login firewall.
+This template only displays the form and authentication feedback.
+
+Expected controller variables:
+- last_username: the identifier submitted during the previous attempt.
+- error: the last authentication error, or null when no error exists.
+#}
+
+{% block title %}Sign in | OmniESP{% endblock %}
+
+{% block body %}
+    <main class="authentication-page">
+        <section class="authentication-card" aria-labelledby="login-title">
+
+            <header class="authentication-header">
+                <div class="authentication-brand">
+                    <span class="authentication-brand-icon" aria-hidden="true">
+                        <svg viewBox="0 0 48 48" role="img">
+                            <path d="M24 4 42 14v20L24 44 6 34V14L24 4Z" fill="none" stroke="currentColor" stroke-width="3"/>
+                            <path d="M16 17h16M16 24h16M16 31h10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                        </svg>
+                    </span>
+
+                    <span class="authentication-brand-name">OmniESP</span>
+                </div>
+
+                <h1 id="login-title">Welcome back</h1>
+
+                <p class="authentication-description">
+                    Sign in to manage your embedded-system projects.
+                </p>
+            </header>
+
+            {% if error %}
+                <div class="authentication-error" role="alert" aria-live="polite">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
+                        <path d="M12 7v6m0 4h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+
+                    <span>
+                        {{ error.messageKey|trans(error.messageData, 'security') }}
+                    </span>
+                </div>
+            {% endif %}
+
+            <form class="authentication-form"
+                  method="post"
+                  action="{{ path('app_login') }}">
+
+                <div class="form-field">
+                    <label for="login-identifier">
+                        Email address or username
+                    </label>
+
+                    <input id="login-identifier" type="text" name="identifier" value="{{ last_username }}" placeholder="Enter your email or username" autocomplete="username" required autofocus>
+                </div>
+
+                <div class="form-field">
+                    <label for="login-password">Password</label>
+
+                    <input id="login-password" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
+                    <div class="auth-forgot-password">
+                        <a href="{{ path('app_forgot_password') }}">Forgot your password?</a>
+                    </div>
+                </div>
+
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+
+                <button class="authentication-submit" type="submit">
+                    Sign in
+
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+            </form>
+
+            <footer class="authentication-footer">
+
+                <a href="{{ path('app_register', {_locale: app.request.locale}) }}" class="auth-secondary-link">Create an account <i class="fa fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </a>
+                <p>
+                    Secure authentication powered by OmniESP.
+                </p>
+            </footer>
+
+        </section>
+    </main>
+{% endblock %}

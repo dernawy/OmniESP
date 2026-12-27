@@ -1,0 +1,79 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block page_title 'Feature Catalog' %}
+
+{% block content_title %}
+    Feature Catalog
+{% endblock %}
+
+{% block main %}
+    <div class="feature-catalog-dashboard">
+        <section class="feature-catalog-intro">
+            <h1>Feature Catalog Administration</h1>
+
+            <p>
+                Manage the reusable functional definitions available
+                to OmniESP projects.
+            </p>
+        </section>
+
+        <section class="feature-catalog-section">
+            <h2>Catalog structure</h2>
+
+            <p>
+                Organize feature definitions into hierarchical
+                categories and manage their lifecycle.
+            </p>
+
+            <div class="feature-catalog-placeholder">
+                <a href="{{ path('admin_dashboard_feature_category_index') }}">Manage feature categories</a>
+
+                <a href="{{ path('admin_dashboard_feature_definition_index') }}">Manage feature definitions</a>
+
+                <a href="{{ path('admin_dashboard_feature_dependency_index') }}"
+                   class="feature-catalog-dashboard-link"><i class="fa fa-project-diagram" aria-hidden="true"></i> <span>Feature dependencies</span></a>
+            </div>
+
+        </section>
+
+        <section class="feature-catalog-section">
+            <h2>Feature configuration</h2>
+
+            <p>
+                Define parameters, data types, default values,
+                validation rules, and configuration requirements.
+            </p>
+
+            <div class="feature-catalog-placeholder">
+                Parameter administration will be available here.
+            </div>
+        </section>
+
+        <section class="feature-catalog-section">
+            <h2>Dependencies and compatibility</h2>
+
+            <p>
+                Define required, incompatible, and recommended
+                relationships between features.
+            </p>
+
+            <div class="feature-catalog-placeholder">
+                Dependency and compatibility administration
+                will be available here.
+            </div>
+        </section>
+
+        <section class="feature-catalog-section">
+            <h2>Implementation providers</h2>
+
+            <p>
+                Maintain provider metadata, target platforms,
+                frameworks, toolchains, and support levels.
+            </p>
+
+            <div class="feature-catalog-placeholder">
+                Provider administration will be available here.
+            </div>
+        </section>
+    </div>
+{% endblock %}

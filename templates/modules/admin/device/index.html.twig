@@ -1,0 +1,115 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block page_title %}
+    Device Administration
+{% endblock %}
+
+{% block main %}
+    <div class="device-admin-page">
+
+        <div class="device-admin-header">
+            <div>
+                <h1>Devices</h1>
+                <p>Manage the devices associated with your projects.</p>
+            </div>
+
+            <a href="{{ path('admin_dashboard_devices_new') }}"
+               class="device-admin-button device-admin-button-primary">
+                <i class="fa fa-solid fa-plus" aria-hidden="true"></i>
+                Create device
+            </a>
+        </div>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="device-admin-alert device-admin-alert-{{ label }}" role="alert">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <div class="device-admin-card">
+            <div class="device-admin-card-header">
+                <h2>Registered devices</h2>
+                <span class="device-admin-count">
+                    {{ devices|length }} displayed
+                </span>
+            </div>
+
+            {% if devices is not empty %}
+                <div class="device-admin-table-wrapper">
+                    <table class="device-admin-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Device</th>
+                            <th scope="col">Project ID</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Created</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for device in devices %}
+                            <tr>
+                                <td>
+                                    <a class="device-admin-name"
+                                       href="{{ path('admin_dashboard_devices_show', {id: device.id}) }}">
+                                        {{ device.name.value }}
+                                    </a>
+
+                                    <span class="device-admin-id">
+                                            {{ device.id }}
+                                        </span>
+                                </td>
+
+                                <td>
+                                        <span class="device-admin-project-id">
+                                            {{ device.projectId }}
+                                        </span>
+                                </td>
+
+                                <td>
+                                        <span class="device-admin-status device-admin-status-{{ device.status.value|lower }}">
+                                            {{ device.status.value|replace({'_': ' '})|title }}
+                                        </span>
+                                </td>
+
+                                <td>
+                                    <time datetime="{{ device.createdAt|date('c') }}">
+                                        {{ device.createdAt|date('Y-m-d H:i') }}
+                                    </time>
+                                </td>
+
+                                <td>
+                                    <a href="{{ path('admin_dashboard_devices_show', {id: device.id}) }}"
+                                       class="device-admin-action-link">
+                                        View details
+                                    </a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if devices|length == page_size %}
+                    <p class="device-admin-pagination-note">
+                        Showing the latest {{ page_size }} devices.
+                    </p>
+                {% endif %}
+            {% else %}
+                <div class="device-admin-empty">
+                    <i class="fa fa-solid fa-microchip" aria-hidden="true"></i>
+                    <h3>No devices found</h3>
+                    <p>There are currently no registered devices.</p>
+
+                    <a href="{{ path('admin_dashboard_devices_new') }}"
+                       class="device-admin-button device-admin-button-primary">
+                        Create the first device
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

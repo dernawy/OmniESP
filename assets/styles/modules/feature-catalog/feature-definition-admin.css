@@ -1,0 +1,237 @@
+
+/* ============================================================
+   Feature Definitions — layout and presentation improvements
+   ============================================================ */
+
+.btn-primary {
+    margin-block-start: var(--ea-prose-spacing);
+}
+
+.feature-catalog-admin {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* Toolbar */
+
+.feature-catalog-admin .feature-catalog-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+.feature-catalog-admin .feature-catalog-toolbar p {
+    flex: 1 1 100%;
+    margin: 0 0 0.25rem;
+    color: var(--text-color, #495057);
+    line-height: 1.6;
+}
+
+.feature-catalog-admin .feature-catalog-toolbar .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 38px;
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.45rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+/* Table container */
+
+.feature-catalog-admin .table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: 0.65rem;
+    background: var(--body-bg, #fff);
+}
+
+/* Main table */
+
+.feature-catalog-admin .feature-catalog-table {
+    width: 100%;
+    min-width: 950px;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+}
+
+.feature-catalog-admin .feature-catalog-table thead th {
+    padding: 0.9rem 0.85rem;
+    background: var(--table-header-bg, #f5f6f8);
+    color: var(--text-color, #343a40);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border-color, #dee2e6);
+}
+
+.feature-catalog-admin .feature-catalog-table tbody td {
+    padding: 1rem 0.85rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-color, #e9ecef);
+    font-size: 0.875rem;
+}
+
+.feature-catalog-admin .feature-catalog-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.feature-catalog-admin .feature-catalog-table tbody tr:hover {
+    background: var(--table-hover-bg, rgba(0, 0, 0, 0.025));
+}
+
+/* Feature name and description */
+
+.feature-catalog-admin .feature-catalog-table td:first-child {
+    min-width: 260px;
+}
+
+.feature-catalog-admin .feature-catalog-table td:first-child strong {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-color, #212529);
+}
+
+.feature-catalog-admin .feature-catalog-muted {
+    max-width: 440px;
+    color: var(--text-muted, #6c757d);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    font-weight: 400;
+}
+
+/* Feature code */
+
+.feature-catalog-admin .feature-catalog-table code {
+    display: inline-block;
+    padding: 0.25rem 0.4rem;
+    border-radius: 0.3rem;
+    background: rgba(108, 117, 125, 0.09);
+    font-size: 0.76rem;
+    white-space: nowrap;
+}
+
+/* Lifecycle and selectable statuses */
+
+.feature-catalog-admin .feature-catalog-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.feature-catalog-admin .feature-catalog-status--draft {
+    color: #856404;
+    background: #fff3cd;
+}
+
+.feature-catalog-admin .feature-catalog-status--active {
+    color: #155724;
+    background: #d4edda;
+}
+
+.feature-catalog-admin .feature-catalog-status--deprecated {
+    color: #664d03;
+    background: #fff3cd;
+}
+
+.feature-catalog-admin .feature-catalog-status--archived,
+.feature-catalog-admin .feature-catalog-status--inactive {
+    color: #495057;
+    background: #e9ecef;
+}
+
+/* Actions: keep buttons aligned horizontally */
+
+.feature-catalog-admin .feature-catalog-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 290px;
+}
+
+.feature-catalog-admin .feature-catalog-row-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 30px;
+    padding: 0.3rem 0.55rem;
+    border-radius: 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* Lifecycle forms and buttons */
+
+.feature-catalog-admin .feature-catalog-row-actions form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.feature-catalog-admin .feature-catalog-row-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 0.3rem 0.55rem;
+    border-radius: 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* Empty state */
+
+.feature-catalog-admin .feature-catalog-empty {
+    padding: 2rem;
+    border: 1px dashed var(--border-color, #dee2e6);
+    border-radius: 0.65rem;
+    text-align: center;
+    background: var(--body-bg, #fff);
+}
+
+.feature-catalog-admin .feature-catalog-empty h2 {
+    margin-bottom: 0.5rem;
+}
+
+.feature-catalog-admin .feature-catalog-empty p {
+    margin: 0;
+    color: var(--text-muted, #6c757d);
+}
+
+/* Smaller screens */
+
+@media (max-width: 768px) {
+    .feature-catalog-admin .feature-catalog-toolbar {
+        align-items: stretch;
+    }
+
+    .feature-catalog-admin .feature-catalog-toolbar .btn {
+        width: 100%;
+    }
+
+    .feature-catalog-admin .feature-catalog-table {
+        min-width: 950px;
+    }
+}

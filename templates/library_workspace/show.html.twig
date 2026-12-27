@@ -1,0 +1,253 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ library.name.value() }}{% endblock %}
+
+{% block body %}
+    <main class="library-workspace">
+        <nav class="library-breadcrumb">
+            <a href="{{ path('app_library_index', {'_locale': app.request.locale}) }}">
+                My Libraries
+            </a>
+            <span>/</span>
+            <span>{{ library.name.value() }}</span>
+        </nav>
+
+        <header class="library-workspace__header">
+            <div>
+                <p class="library-workspace__eyebrow">LIBRARY DETAILS</p>
+                <h1>{{ library.name.value() }}</h1>
+                <p>
+                    {% if library.description %}
+                        {{ library.description.value() }}
+                    {% else %}
+                        No description provided.
+                    {% endif %}
+                </p>
+            </div>
+
+            <span class="library-status library-status--{{ library.status.value|lower }}">
+                {{ library.status.value|replace({'_': ' '})|title }}
+            </span>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="library-alert library-alert--success">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('error') %}
+            <div class="library-alert library-alert--error">{{ message }}</div>
+        {% endfor %}
+
+        <section class="library-panel">
+            <div class="library-panel__heading">
+                <div>
+                    <h2>Library settings</h2>
+                    <p>Manage the name, description and availability of this library.</p>
+                </div>
+            </div>
+
+            {% if library.active %}
+                <form method="post"
+                      action="{{ path('app_library_rename', {'_locale': app.request.locale, 'libraryId': library.id}) }}"
+                      class="library-form">
+                    <input type="hidden" name="_token"
+                           value="{{ csrf_token('rename_library_' ~ library.id) }}">
+
+                    <label for="library-rename">Library name</label>
+                    <input id="library-rename" name="name" type="text"
+                           maxlength="120" required value="{{ library.name.value() }}">
+
+                    <button type="submit" class="library-button library-button--primary">
+                        Save name
+                    </button>
+                </form>
+
+                <form method="post"
+                      action="{{ path('app_library_update_description', {'_locale': app.request.locale, 'libraryId': library.id}) }}"
+                      class="library-form">
+                    <input type="hidden" name="_token"
+                           value="{{ csrf_token('update_library_description_' ~ library.id) }}">
+
+                    <label for="library-description">Description</label>
+                    <textarea id="library-description" name="description" rows="3">{% if library.description %}{{ library.description.value() }}{% endif %}</textarea>
+
+                    <button type="submit" class="library-button">
+                        Save description
+                    </button>
+                </form>
+
+                <form method="post"
+                      action="{{ path('app_library_archive', {'_locale': app.request.locale, 'libraryId': library.id}) }}"
+                      class="library-form"
+                      onsubmit="return confirm('Archive this library? Its versions will be preserved.');">
+                    <input type="hidden" name="_token"
+                           value="{{ csrf_token('archive_library_' ~ library.id) }}">
+
+                    <button type="submit" class="library-button">
+                        Archive library
+                    </button>
+                </form>
+            {% else %}
+                <div class="library-alert library-alert--warning">
+                    This library is archived. Restore it to edit its details,
+                    upload versions, or use its versions in new project selections.
+                </div>
+
+                <form method="post"
+                      action="{{ path('app_library_restore', {'_locale': app.request.locale, 'libraryId': library.id}) }}"
+                      class="library-form">
+                    <input type="hidden" name="_token"
+                           value="{{ csrf_token('restore_library_' ~ library.id) }}">
+
+                    <button type="submit" class="library-button library-button--primary">
+                        Restore library
+                    </button>
+                </form>
+            {% endif %}
+        </section>
+
+        {% if library.active %}
+            <section class="library-panel">
+                <div class="library-panel__heading">
+                    <div>
+                        <h2>Upload a new version</h2>
+                        <p>Upload the ZIP archive containing this version's source files.</p>
+                    </div>
+                </div>
+
+                <form method="post"
+                      enctype="multipart/form-data"
+                      action="{{ path('app_library_upload_version', {'_locale': app.request.locale, 'libraryId': library.id}) }}"
+                      class="library-form">
+                    <input type="hidden" name="_token"
+                           value="{{ csrf_token('upload_library_version_' ~ library.id) }}">
+
+                    <label for="library-version">Version number</label>
+                    <input id="library-version" name="version" type="text"
+                           maxlength="64" required placeholder="2.3.0">
+
+                    <label for="library-archive">ZIP archive</label>
+                    <input id="library-archive" name="archive" type="file"
+                           accept=".zip,application/zip" required>
+
+                    <p class="library-form__hint">
+                        The archive is checked for unsafe paths, symbolic links,
+                        excessive sizes and invalid ZIP structure before storage.
+                    </p>
+
+                    <button type="submit" class="library-button library-button--primary">
+                        Upload and validate
+                    </button>
+                </form>
+            </section>
+        {% endif %}
+
+        <section class="library-section">
+            <div class="library-section__heading">
+                <div>
+                    <h2>Versions and validation</h2>
+                    <p>{{ versions|length }} version(s) displayed</p>
+                </div>
+            </div>
+
+            {% if versions is empty %}
+                <div class="library-empty">
+                    <h3>No versions uploaded</h3>
+                    <p>Upload a ZIP archive to register the first version.</p>
+                </div>
+            {% else %}
+                <div class="library-version-list">
+                    {% for version in versions %}
+                        <article class="library-version-card">
+                            <div class="library-version-card__header">
+                                <div>
+                                    <h3>Version {{ version.version.value() }}</h3>
+                                    <p class="library-version-card__filename">
+                                        {{ version.archive.originalFilename() }}
+                                    </p>
+                                </div>
+
+                                <span class="library-status library-status--{{ version.status.value|lower }}">
+                                    {{ version.status.value|replace({'_': ' '})|title }}
+                                </span>
+                            </div>
+
+                            {% if version.status.value == 'AVAILABLE' %}
+                                <div class="library-validation-message library-validation-message--success">
+                                    <strong>Secure archive validation passed.</strong>
+                                    <p>
+                                        The ZIP structure, extracted paths and configured
+                                        archive safety limits passed validation. This version
+                                        is available for project selection.
+                                    </p>
+                                </div>
+                            {% elseif version.status.value == 'PENDING_VALIDATION' %}
+                                <div class="library-validation-message library-validation-message--pending">
+                                    <strong>Validation pending.</strong>
+                                    <p>
+                                        This version has not yet been marked available.
+                                        It cannot be selected by a project until validation succeeds.
+                                    </p>
+                                </div>
+                            {% elseif version.status.value == 'REJECTED' %}
+                                <div class="library-validation-message library-validation-message--rejected">
+                                    <strong>Validation rejected.</strong>
+                                    <p>
+                                        {{ version.rejectionReason ?: 'No rejection reason was recorded.' }}
+                                    </p>
+                                </div>
+                            {% endif %}
+
+                            <dl class="library-version-metadata">
+                                <div>
+                                    <dt>Uploaded</dt>
+                                    <dd>{{ version.createdAt|date('Y-m-d H:i:s') }}</dd>
+                                </div>
+
+                                <div>
+                                    <dt>Validated</dt>
+                                    <dd>
+                                        {% if version.validatedAt %}
+                                            {{ version.validatedAt|date('Y-m-d H:i:s') }}
+                                        {% else %}
+                                            Not validated
+                                        {% endif %}
+                                    </dd>
+                                </div>
+
+                                <div>
+                                    <dt>Archive size</dt>
+                                    <dd>{{ (version.archive.sizeBytes() / 1024)|number_format(2) }} KB</dd>
+                                </div>
+
+                                <div>
+                                    <dt>SHA-256</dt>
+                                    <dd class="library-version-metadata__checksum">
+                                        <code>{{ version.archive.sha256() }}</code>
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            {% if library.active and version.status.value == 'REJECTED' %}
+                                <form method="post"
+                                      action="{{ path('app_library_retry_version_validation', {
+                                          '_locale': app.request.locale,
+                                          'libraryId': library.id,
+                                          'versionId': version.id
+                                      }) }}"
+                                      onsubmit="return confirm('Return this version to pending validation?');">
+                                    <input type="hidden" name="_token"
+                                           value="{{ csrf_token('retry_library_version_validation_' ~ library.id ~ '_' ~ version.id) }}">
+
+                                    <button type="submit" class="library-button">
+                                        Retry validation
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

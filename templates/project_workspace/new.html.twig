@@ -1,0 +1,132 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ 'Create project'|trans }} | OmniESP{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/project/project-create.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="project-create-page">
+        <div class="project-create-container">
+
+            <header class="project-create-header">
+                <a class="project-create-back" href="{{ path('app_project_index', {'_locale': locale}) }}">
+                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                    <span>{{ 'Back to projects'|trans }}</span>
+                </a>
+
+                <div class="project-create-heading">
+                    <div class="project-create-icon" aria-hidden="true">
+                        <i class="fa-solid fa-folder-plus"></i>
+                    </div>
+
+                    <div>
+                        <span class="project-create-eyebrow">OMNIESP WORKSPACE</span>
+                        <h1>{{ 'Create project'|trans }}</h1>
+                        <p>
+                            Create and configure a new embedded-system project.
+                        </p>
+                    </div>
+                </div>
+            </header>
+
+            {% if error %}
+                <div class="project-create-alert" role="alert">
+                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                    <span>{{ error }}</span>
+                </div>
+            {% endif %}
+
+            <section class="project-create-card">
+                {% if projectLimitReached %}<p role="alert">{{ 'Free plan limit: 2 projects per user.'|trans }}</p>{% endif %}
+                <div class="project-create-card-header">
+                    <div>
+                        <h2>Project information</h2>
+                        <p>Enter the basic information for your new project.</p>
+                    </div>
+
+                    <span class="project-create-required">
+                        * Required fields
+                    </span>
+                </div>
+
+                {% if projectTypes is empty %}
+                    <div class="project-create-empty">
+                        <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                        <h3>No project types available</h3>
+                        <p>
+                            There are currently no selectable project types.
+                            Initialize the project type catalog before creating a project.
+                        </p>
+                    </div>
+                {% else %}
+                    <form method="post" action="{{ path('app_project_new', {'_locale': locale}) }}" class="project-create-form">
+                        <input type="hidden" name="_token" value="{{ csrf_token('create_project') }}">
+
+                        <div class="project-create-field">
+                            <label for="name">
+                                Project name
+                                <span aria-hidden="true">*</span>
+                            </label>
+
+                            <input id="name" name="name" type="text" class="project-create-input" maxlength="120" required autofocus autocomplete="off" placeholder="Enter a project name" value="{{ submittedName }}">
+
+                            <small>
+                                Choose a descriptive name for your embedded project.
+                            </small>
+                        </div>
+
+                        <div class="project-create-field">
+                            <label for="description">
+                                Description
+                            </label>
+
+                            <textarea id="description" name="description" class="project-create-textarea" maxlength="2000" rows="5" placeholder="Describe the purpose of this project...">{{ submittedDescription }}</textarea>
+
+                            <small>
+                                Optional. You can provide more details later.
+                            </small>
+                        </div>
+
+                        <div class="project-create-field">
+                            <label for="type_code">
+                                Project type
+                                <span aria-hidden="true">*</span>
+                            </label>
+
+                            <select id="type_code" name="type_code" class="project-create-select" required>
+                                <option value="">
+                                    {{ 'Select a project type'|trans }}
+                                </option>
+
+                                {% for type in projectTypes %}
+                                    <option value="{{ type.code }}" {% if submittedTypeCode == type.code %}selected{% endif %}>
+                                        {{ type.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+
+                            <small>
+                                The project type determines the available configuration options.
+                            </small>
+                        </div>
+
+                        <div class="project-create-actions">
+                            <a class="project-create-button project-create-button-secondary" href="{{ path('app_project_index', {'_locale': locale}) }}">Cancel</a>
+
+                            <button type="submit" class="project-create-button project-create-button-primary" {% if projectLimitReached %}disabled{% endif %}><i class="fa-solid fa-plus" aria-hidden="true"></i>{{ 'Create project'|trans }}</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </section>
+
+            <footer class="project-create-footer">
+                <span>OMNIESP</span>
+                <span>ENGINEERED FOR EMBEDDED SYSTEMS</span>
+            </footer>
+
+        </div>
+    </main>
+{% endblock %}

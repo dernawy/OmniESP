@@ -1,0 +1,266 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ 'Project firmware'|trans }} - {{ project.name }}
+{% endblock %}
+
+{% block body %}
+    <main class="firmware-page">
+        <h1>{{ 'Firmware for project'|trans }}: {{ project.name }}</h1>
+
+        <p>
+            <a href="{{ path('app_project_show', {
+                '_locale': locale,
+                'projectId': project.id
+            }) }}">
+                {{ 'Back to project'|trans }}
+            </a>
+        </p>
+
+        {% for message in app.flashes('success') %}
+            <p role="status">{{ message|trans }}</p>
+        {% endfor %}
+
+        {% for message in app.flashes('error') %}
+            <p role="alert">{{ message|trans }}</p>
+        {% endfor %}
+
+        <section>
+            <h2>{{ 'Create firmware draft'|trans }}</h2>
+
+            {% if devices is empty %}
+                <p>{{ 'This project has no active devices.'|trans }}</p>
+            {% else %}
+                <form method="post" action="{{ path('app_project_firmware_create', {
+                    '_locale': locale,
+                    'projectId': project.id
+                }) }}" data-progress-form>
+                    <input type="hidden"
+                           name="_token"
+                           value="{{ csrf_token('create_project_firmware_' ~ project.id) }}">
+
+                    <div>
+                        <label for="firmware_device">{{ 'Device'|trans }}</label>
+                        <select id="firmware_device" name="device_id" required>
+                            <option value="">{{ 'Select a device'|trans }}</option>
+                            {% for device in devices %}
+                                <option value="{{ device.id }}" {% if firmwareCountsByDevice[device.id]|default(0) >= 2 %}disabled{% endif %}>{{ device.name }}{% if firmwareCountsByDevice[device.id]|default(0) >= 2 %} — {{ 'Version limit reached'|trans }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="firmware_name">{{ 'Firmware name'|trans }}</label>
+                        <input id="firmware_name"
+                               type="text"
+                               name="name"
+                               maxlength="120"
+                               required>
+                    </div>
+
+                    <div>
+                        <label for="firmware_version">{{ 'Version'|trans }}</label>
+                        <input id="firmware_version"
+                               type="text"
+                               name="version"
+                               placeholder="1.0.0"
+                               pattern="(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?"
+                               required>
+                    </div>
+
+                    <button type="submit">
+                        {{ 'Create firmware draft'|trans }}
+                    </button>
+
+                    <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
+                        <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>
+                        <span data-progress-message></span>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>{{ 'Firmware versions'|trans }}</h2>
+
+            {% if firmwares is empty %}
+                <p>{{ 'No firmware versions have been created yet.'|trans }}</p>
+            {% else %}
+                {% for firmware in firmwares %}
+                    {% set firmwareBuilds = buildsByFirmware[firmware.id]|default([]) %}
+                    {% set latestBuild = firmwareBuilds|first %}
+                    {% set latestSuccessfulBuild = successfulBuildsByFirmware[firmware.id]|default([])|first %}
+                    <article>
+                        <h3>{{ firmware.name }}</h3>
+
+                        <p>
+                            {{ 'Version'|trans }}:
+                            {{ firmware.version.value }}
+                        </p>
+
+                        <p>
+                            {{ 'Status'|trans }}:
+                            <span data-firmware-overall-status>
+                            {% if firmware.deleted %}{{ 'Deleted history'|trans }}
+                            {% elseif latestBuild and latestBuild.status == 'SUCCEEDED' %}{{ 'Generated'|trans }}
+                            {% elseif latestBuild and latestBuild.status == 'FAILED' %}{{ 'Build failed'|trans }}
+                            {% elseif latestBuild and latestBuild.status == 'RUNNING' %}{{ 'Generating'|trans }}
+                            {% elseif latestBuild and latestBuild.status == 'QUEUED' %}{{ 'Queued'|trans }}
+                            {% elseif firmware.status.value == 'generated' %}{{ 'Source generated'|trans }}
+                            {% else %}{{ firmware.status.value|trans }}{% endif %}
+                            </span>
+                        </p>
+
+                        {% if firmware.status.value in ['queued', 'generating'] %}
+                            <div class="firmware-generation-progress"
+                                 data-generation-progress
+                                 data-status-url="{{ path('app_project_firmware_generation_status', {
+                                     '_locale': locale,
+                                     'projectId': project.id,
+                                     'firmwareId': firmware.id
+                                 }) }}"
+                                 role="status"
+                                 aria-live="polite">
+                                <progress max="100" aria-label="{{ 'Firmware generation progress'|trans }}"></progress>
+                                <p data-generation-message>{{ firmware.generationMessage|default('Waiting for a generation worker.')|trans }}</p>
+                                <p data-generation-error role="alert" hidden></p>
+                            </div>
+                        {% elseif firmware.status.value == 'generated' %}
+                            <p role="status">{{ 'Source generation completed. The compiled firmware has not been generated yet.'|trans }}</p>
+                        {% elseif firmware.status.value == 'invalid' and firmware.generationError %}
+                            <p class="firmware-generation-error" role="alert">{{ firmware.generationError|trans }}</p>
+                        {% endif %}
+
+                        {% if latestBuild and latestBuild.status == 'FAILED' and latestBuild.failureMessage %}<p role="alert">{{ latestBuild.failureMessage }}</p>{% endif %}
+
+                        {% if not firmware.deleted and latestSuccessfulBuild %}
+                            <p>{{ 'Latest successful build'|trans }}: {{ latestSuccessfulBuild.target.environment }} · {{ latestSuccessfulBuild.finishedAt|date('Y-m-d H:i') }}</p>
+                            <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download firmware.bin'|trans }}</a>
+                            <a class="firmware-action-button" href="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download build files (.zip)'|trans }}</a>
+                        {% endif %}
+
+                        <p>
+                            <a class="firmware-action-button" href="{{ path('app_project_firmware_show', {
+                                '_locale': locale,
+                                'projectId': project.id,
+                                'firmwareId': firmware.id
+                            }) }}">
+                                {{ 'View firmware'|trans }}
+                            </a>
+                        </p>
+
+                        <p>
+                            <a class="firmware-action-button" href="{{ path('app_project_deployment_index', {
+                                '_locale': locale,
+                                'projectId': project.id,
+                                'firmwareId': firmware.id
+                            }) }}">
+                                {{ 'View deployments'|trans }}
+                            </a>
+                        </p>
+
+                        <p>
+                            {{ 'Firmware ID'|trans }}:
+                            <code>{{ firmware.id }}</code>
+                        </p>
+
+                        {% set savedBuildEnvironment = firmware.generationConfiguration ? firmware.generationConfiguration.options.build_environment|default('') : '' %}
+
+                        {% if not firmware.deleted and firmware.status.value in ['draft', 'invalid'] %}
+                            <section>
+                                <h4>{{ 'Queue firmware build'|trans }}</h4>
+                                <p>{{ 'Queueing creates the source files. You can generate the compiled firmware after source generation completes.'|trans }}</p>
+
+                                <form method="post" action="{{ path('app_project_firmware_build', {
+                                    '_locale': locale,
+                                    'projectId': project.id,
+                                    'firmwareId': firmware.id
+                                }) }}" data-progress-form>
+                                    <input type="hidden"
+                                           name="_token"
+                                           value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
+
+                                    <div>
+                                        <label for="build_environment_{{ firmware.id }}">{{ 'Build environment'|trans }}</label>
+                                        <input id="build_environment_{{ firmware.id }}"
+                                               type="text"
+                                               name="environment"
+                                               value="{{ savedBuildEnvironment|default('esp32') }}"
+                                               maxlength="100"
+                                               required>
+                                    </div>
+
+                                    <button type="submit">
+                                        {{ 'Queue firmware build'|trans }}
+                                    </button>
+
+                                    <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
+                                        <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>
+                                        <span data-progress-message></span>
+                                    </div>
+                                </form>
+                            </section>
+                        {% elseif not firmware.deleted and firmware.status.value == 'generated' and (not latestBuild or latestBuild.status not in ['QUEUED', 'RUNNING']) %}
+                            <section>
+                                <h4>{{ 'Generate firmware'|trans }}</h4>
+
+                                <form method="post" data-build-submission data-firmware-id="{{ firmware.id }}" data-status-url-prefix="{{ path('app_build_monitor_index', {'_locale': locale}) }}" data-download-bin-url="{{ path('app_project_firmware_download_bin', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}" data-download-zip-url="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}" action="{{ path('app_project_firmware_build', {
+                                    '_locale': locale,
+                                    'projectId': project.id,
+                                    'firmwareId': firmware.id
+                                }) }}" data-progress-form>
+                                    <input type="hidden"
+                                           name="_token"
+                                           value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
+
+                                    {% if savedBuildEnvironment %}
+                                        <p>{{ 'Build environment'|trans }}: <code>{{ savedBuildEnvironment }}</code></p>
+                                        <input type="hidden" name="environment" value="{{ savedBuildEnvironment }}">
+                                    {% else %}
+                                        <div>
+                                            <label for="build_environment_{{ firmware.id }}">{{ 'Build environment'|trans }}</label>
+                                            <input id="build_environment_{{ firmware.id }}"
+                                                   type="text"
+                                                   name="environment"
+                                                   value="esp32"
+                                                   maxlength="100"
+                                                   required>
+                                        </div>
+                                    {% endif %}
+
+                                    <button type="submit">
+                                        {{ 'Generate firmware'|trans }}
+                                    </button>
+
+                                    <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
+                                        <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>
+                                        <span data-progress-message></span>
+                                    </div>
+                                </form>
+                            </section>
+                        {% endif %}
+
+                        {% if not firmware.deleted %}
+                            <button type="button" class="firmware-delete-button" data-delete-dialog-open="firmware-delete-{{ firmware.id }}">{{ 'Delete version'|trans }}</button>
+                            <dialog id="firmware-delete-{{ firmware.id }}" class="firmware-delete-dialog">
+                                <h4>{{ 'Delete firmware version?'|trans }}</h4>
+                                <p>{{ 'The database history will remain. Generated source and compiled files will be removed.'|trans }}</p>
+                                {% if latestSuccessfulBuild %}
+                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download .bin first'|trans }}</a>
+                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download ZIP first'|trans }}</a>
+                                {% endif %}
+                                <button type="button" data-delete-dialog-close>{{ 'Cancel'|trans }}</button>
+                                <form method="post" action="{{ path('app_project_firmware_delete', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('delete_project_firmware_' ~ firmware.id) }}">
+                                    <button type="submit">{{ 'Delete anyway'|trans }}</button>
+                                </form>
+                            </dialog>
+                        {% endif %}
+                    </article>
+
+                    <hr>
+                {% endfor %}
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

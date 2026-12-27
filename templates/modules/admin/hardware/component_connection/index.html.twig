@@ -1,0 +1,175 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Component Connections{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-component-connection-index.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-connection-list">
+
+        <header class="hardware-connection-list__header">
+            <div>
+                <p class="hardware-connection-list__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1 class="hardware-connection-list__title">
+                    Component Connections
+                </h1>
+
+                <p class="hardware-connection-list__description">
+                    Manage the connections between hardware components
+                    and hardware models.
+                </p>
+            </div>
+
+            <div class="hardware-connection-list__header-actions">
+                <a href="{{ path('admin_hardware_dashboard') }}" class="hardware-connection-list__button hardware-connection-list__button--secondary">Back to Hardware Dashboard</a>
+
+                <a href="{{ path('admin_hardware_component_connection_new') }}" class="hardware-connection-list__button hardware-connection-list__button--primary">Create Connection</a>
+            </div>
+        </header>
+
+        <section class="hardware-connection-list__section" aria-labelledby="connection-list-heading">
+            <div class="hardware-connection-list__section-header">
+                <div>
+                    <h2 id="connection-list-heading">
+                        Registered Connections
+                    </h2>
+
+                    <p>
+                        All registered connections, including inactive records.
+                    </p>
+                </div>
+
+                <span class="hardware-connection-list__count">
+                    {{ connections|length }}
+                    {{ connections|length == 1 ? 'connection' : 'connections' }}
+                </span>
+            </div>
+
+            {% if connections is not empty %}
+
+                <div class="hardware-connection-list__table-wrapper">
+                    <table class="hardware-connection-list__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Component</th>
+                            <th scope="col">Hardware Model</th>
+                            <th scope="col">Connection Type</th>
+                            <th scope="col">Interface</th>
+                            <th scope="col">Signals</th>
+                            <th scope="col">Physical Pins</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for connection in connections %}
+                            <tr>
+                                <td>
+                                    <div class="hardware-connection-list__component">
+                                        <strong>
+                                            {{ connection.component.name }}
+                                        </strong>
+
+                                        <span>
+                                            {{ connection.component.code }}
+                                        </span>
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-connection-list__identifier">
+                                        {{ connection.hardwareModel.id }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-connection-list__type">
+                                        {{ connection.connectionType.name|replace({'_': ' '})|title }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {% if connection.hardwareInterface %}
+                                        <span class="hardware-connection-list__identifier">
+                                                {{ connection.hardwareInterface.id }}
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-connection-list__muted">
+                                                Not assigned
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if connection.signals is not empty %}
+                                        <span class="hardware-connection-list__signals">
+                                                {{ connection.signals|join(', ') }}
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-connection-list__muted">
+                                                None
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if connection.requiresPhysicalPins %}
+                                        <span class="hardware-connection-list__boolean hardware-connection-list__boolean--yes">
+                                                Required
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-connection-list__boolean hardware-connection-list__boolean--no">
+                                                Not required
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if connection.active %}
+                                        <span class="hardware-connection-list__status hardware-connection-list__status--active">
+                                                Active
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-connection-list__status hardware-connection-list__status--inactive">
+                                                Inactive
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <a href="{{ path('admin_hardware_component_connection_edit', {'id': connection.id}) }}" class="hardware-connection-list__action">Edit</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="hardware-connection-list__empty">
+                    <h3>No component connections found</h3>
+
+                    <p>
+                        No hardware component connections have been registered yet.
+                        Create your first connection to start configuring
+                        component compatibility.
+                    </p>
+
+                    <a href="{{ path('admin_hardware_component_connection_new') }}" class="hardware-connection-list__button hardware-connection-list__button--primary">
+                        Create First Connection
+                    </a>
+                </div>
+
+            {% endif %}
+        </section>
+
+    </main>
+{% endblock %}

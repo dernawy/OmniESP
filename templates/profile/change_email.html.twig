@@ -1,0 +1,68 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Change email address | OmniESP{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/profile.css') }}">
+    <link rel="stylesheet" href="{{ asset('styles/change_email.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="profile-container">
+        <section class="profile-card">
+            <div class="profile-header">
+                <div class="profile-header-icon">
+                    <i class="fa fa-solid fa-envelope"></i>
+                </div>
+
+                <div>
+                    <h1>Change email address</h1>
+                    <p>Request a change to your OmniESP account email.</p>
+                </div>
+            </div>
+
+            <div class="email-change-current">
+                <span>Current email address</span>
+                <strong>{{ user.email }}</strong>
+            </div>
+
+            <div class="email-change-notice">
+                <i class="fa fa-solid fa-circle-info"></i>
+                <p>
+                    Your current email address will remain active until
+                    you verify the new address using the link sent to it.
+                    The verification link expires after 24 hours.
+                </p>
+            </div>
+
+            {{ form_start(form, {
+                attr: {
+                    class: 'profile-form email-change-form',
+                    novalidate: 'novalidate'
+                }
+            }) }}
+
+            {{ form_errors(form) }}
+            {{ form_row(form.email) }}
+
+            <div class="profile-actions">
+                <button type="submit" class="profile-button">
+                    <i class="fa fa-solid fa-paper-plane"></i>
+                    Send verification email
+                </button>
+
+                <a
+                    href="{{ path('app_user_profile', {
+                        _locale: app.request.locale
+                    }) }}"
+                    class="profile-secondary-button"
+                >
+                    Cancel
+                </a>
+            </div>
+
+            {{ form_end(form) }}
+        </section>
+    </main>
+{% endblock %}

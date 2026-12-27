@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware manufacturers{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+        <header class="hardware-admin__header">
+            <div>
+                <h1>Hardware manufacturers</h1>
+                <p>Manage manufacturers available in the hardware catalog.</p>
+            </div>
+
+            <a class="hardware-admin__button" href="{{ path('admin_hardware_manufacturer_new') }}"><i class="fa fa-solid fa-plus" aria-hidden="true"></i> Add manufacturer</a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="status">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        <div class="hardware-admin__table-wrapper">
+            <table class="hardware-admin__table">
+                <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Website</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for manufacturer in manufacturers %}
+                    <tr>
+                        <td>{{ manufacturer.name }}</td>
+                        <td><code>{{ manufacturer.code }}</code></td>
+                        <td>
+                            {% if manufacturer.websiteUrl %}
+                                <a href="{{ manufacturer.websiteUrl }}" target="_blank" rel="noopener noreferrer">Visit website</a>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if manufacturer.active %}
+                                <span class="hardware-admin__status hardware-admin__status--active">Active</span>
+                            {% else %}
+                                <span class="hardware-admin__status hardware-admin__status--inactive">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a class="hardware-admin__action" href="{{ path('admin_hardware_manufacturer_edit', {id: manufacturer.id}) }}"><i class="fa fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="hardware-admin__empty">
+                            No manufacturers have been registered.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="UTF-8">
+        <title>{% block title %}Welcome!{% endblock %}</title>
+        <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>⚫️</text><text y=%221.3em%22 x=%220.2em%22 font-size=%2276%22 fill=%22%23fff%22>sf</text></svg>">
+
+        {# Load the locally installed Font Awesome stylesheets. #}
+        <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.css') }}">
+
+        {% block stylesheets %}
+        {% endblock %}
+
+        {% block javascripts %}
+            {% block importmap %}{{ importmap('app') }}{% endblock %}
+        {% endblock %}
+
+        {% set frankenphp_hot_reload = app.request.server.get('FRANKENPHP_HOT_RELOAD') %}
+        {% if frankenphp_hot_reload %}
+        <meta name="frankenphp-hot-reload:url" content="{{ frankenphp_hot_reload }}">
+        <script src="https://cdn.jsdelivr.net/npm/idiomorph"></script>
+        <script src="https://cdn.jsdelivr.net/npm/frankenphp-hot-reload/+esm" type="module"></script>
+        {% endif %}
+    </head>
+    <body>
+        {% if app.user %}
+            <aside class="build-monitor" data-build-monitor data-list-url="{{ path('app_build_monitor_index', {'_locale': app.request.locale}) }}">
+                <button type="button" class="build-monitor__toggle" data-build-monitor-toggle aria-expanded="false">
+                    <span>{{ 'Firmware builds'|trans }}</span>
+                    <span class="build-monitor__count" data-build-monitor-count>0</span>
+                </button>
+                <section class="build-monitor__panel" data-build-monitor-panel hidden aria-label="{{ 'Firmware build status'|trans }}">
+                    <header><h2>{{ 'Firmware build status'|trans }}</h2><button type="button" data-build-monitor-close aria-label="{{ 'Close status panel'|trans }}">×</button></header>
+                    <div data-build-monitor-jobs aria-live="polite">{{ 'Checking your firmware builds…'|trans }}</div>
+                </section>
+            </aside>
+        {% endif %}
+        {% block body %}{% endblock %}
+    </body>
+</html>

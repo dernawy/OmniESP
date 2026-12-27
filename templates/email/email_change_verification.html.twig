@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{ app.request.locale|default('en') }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify your new email address</title>
+</head>
+<body>
+<h1>OmniESP — Email address change</h1>
+
+<p>Hello {{ recipientName }},</p>
+
+<p>
+    A request was made to change the email address associated with
+    your OmniESP account to:
+</p>
+
+<p><strong>{{ recipientEmail }}</strong></p>
+
+<p>
+    To confirm this change, use the following verification link:
+</p>
+
+<p>
+    <a href="{{ verificationUrl }}">Verify my new email address</a>
+</p>
+
+<p>
+    This link expires after 24 hours.
+</p>
+
+<p>
+    Your current email address will remain unchanged until the
+    verification process has been completed.
+</p>
+
+<p>
+    If you did not request this change, you can ignore this message.
+    Your account email address will not be changed.
+</p>
+
+<p>
+    The OmniESP team
+</p>
+</body>
+</html>

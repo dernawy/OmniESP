@@ -1,0 +1,486 @@
+/*
+ * Hardware Model Specification Administration
+ *
+ * Responsive stylesheet for technical specification listings and forms.
+ * No inline CSS or JavaScript is used in the Twig templates.
+ */
+
+/* ---------------------------------------------------------
+   Specification listing
+   --------------------------------------------------------- */
+
+.hardware-specification-list {
+    width: 100%;
+    max-width: 1650px;
+    margin: 0 auto;
+    padding: 2rem;
+    box-sizing: border-box;
+}
+
+.hardware-specification-list__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.hardware-specification-list__eyebrow,
+.hardware-specification-form__eyebrow {
+    margin: 0 0 0.5rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.hardware-specification-list__title {
+    margin: 0;
+    color: var(--bs-heading-color, inherit);
+    font-size: clamp(1.7rem, 4vw, 2.3rem);
+    font-weight: 700;
+}
+
+.hardware-specification-list__description {
+    max-width: 760px;
+    margin: 0.7rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
+
+.hardware-specification-list__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+}
+
+/* ---------------------------------------------------------
+   Shared buttons
+   --------------------------------------------------------- */
+
+.hardware-specification-list__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.hardware-specification-list__button--primary {
+    border-color: var(--bs-primary, #0d6efd);
+    background: var(--bs-primary, #0d6efd);
+    color: #ffffff;
+}
+
+.hardware-specification-list__button--primary:hover {
+    border-color: var(--bs-primary-text-emphasis, #0a58ca);
+    background: var(--bs-primary-text-emphasis, #0a58ca);
+    color: #ffffff;
+}
+
+.hardware-specification-list__button--secondary {
+    border-color: var(--bs-border-color, #dee2e6);
+    background: var(--bs-body-bg, #ffffff);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-specification-list__button--secondary:hover {
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-specification-list__button:focus-visible {
+    outline: 3px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------
+   Model filter
+   --------------------------------------------------------- */
+
+.hardware-specification-list__filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 1rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.875rem;
+}
+
+.hardware-specification-list__filter strong {
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-specification-list__filter a {
+    margin-left: 0.5rem;
+    color: var(--bs-link-color, #0d6efd);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.hardware-specification-list__filter a:hover {
+    text-decoration: underline;
+}
+
+/* ---------------------------------------------------------
+   Listing section
+   --------------------------------------------------------- */
+
+.hardware-specification-list__section {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, #ffffff);
+}
+
+.hardware-specification-list__section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.hardware-specification-list__section-header h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+}
+
+.hardware-specification-list__section-header p {
+    margin: 0.35rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+}
+
+.hardware-specification-list__count {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 2rem;
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* ---------------------------------------------------------
+   Specification table
+   --------------------------------------------------------- */
+
+.hardware-specification-list__table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.hardware-specification-list__table {
+    width: 100%;
+    min-width: 1250px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.hardware-specification-list__table th,
+.hardware-specification-list__table td {
+    padding: 0.95rem 0.9rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    vertical-align: middle;
+}
+
+.hardware-specification-list__table th {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.hardware-specification-list__table td {
+    font-size: 0.84rem;
+}
+
+.hardware-specification-list__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.hardware-specification-list__table tbody tr:hover {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+.hardware-specification-list__model {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 165px;
+}
+
+.hardware-specification-list__model strong {
+    font-weight: 650;
+}
+
+.hardware-specification-list__model span {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.78rem;
+}
+
+.hardware-specification-list__muted {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+}
+
+/* ---------------------------------------------------------
+   Connectivity
+   --------------------------------------------------------- */
+
+.hardware-specification-list__connectivity {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    min-width: 130px;
+}
+
+.hardware-specification-list__connectivity span:not(.hardware-specification-list__muted) {
+    padding: 0.25rem 0.45rem;
+    border-radius: 0.3rem;
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    font-size: 0.72rem;
+    font-weight: 550;
+}
+
+/* ---------------------------------------------------------
+   Alerts
+   --------------------------------------------------------- */
+
+.hardware-specification-list__alert {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+}
+
+.hardware-specification-list__alert--success {
+    border-color: var(--bs-success-border-subtle, #a3cfbb);
+    background: var(--bs-success-bg-subtle, #d1e7dd);
+    color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.hardware-specification-list__alert--danger {
+    border-color: var(--bs-danger-border-subtle, #f1aeb5);
+    background: var(--bs-danger-bg-subtle, #f8d7da);
+    color: var(--bs-danger-text-emphasis, #58151c);
+}
+
+/* ---------------------------------------------------------
+   Edit action
+   --------------------------------------------------------- */
+
+.hardware-specification-list__action {
+    color: var(--bs-link-color, #0d6efd);
+    font-size: 0.85rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.hardware-specification-list__action:hover {
+    color: var(--bs-link-hover-color, #0a58ca);
+    text-decoration: underline;
+}
+
+.hardware-specification-list__action:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------
+   Empty state
+   --------------------------------------------------------- */
+
+.hardware-specification-list__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3.5rem 1.5rem;
+    text-align: center;
+}
+
+.hardware-specification-list__empty h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 650;
+}
+
+.hardware-specification-list__empty p {
+    max-width: 550px;
+    margin: 0.75rem 0 1.25rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+/* ---------------------------------------------------------
+   Specification form
+   --------------------------------------------------------- */
+
+.hardware-specification-form {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem;
+    box-sizing: border-box;
+}
+
+.hardware-specification-form__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.hardware-specification-form__header h1 {
+    margin: 0;
+    font-size: clamp(1.7rem, 4vw, 2.3rem);
+    font-weight: 700;
+}
+
+.hardware-specification-form__header p:not(.hardware-specification-form__eyebrow) {
+    max-width: 750px;
+    color: var(--bs-secondary-color, #6c757d);
+    line-height: 1.6;
+}
+
+.hardware-specification-form__section {
+    padding: 1.5rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, #ffffff);
+}
+
+.hardware-specification-form__form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.75rem;
+}
+
+.hardware-specification-form__group {
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.hardware-specification-form__group:last-of-type {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.hardware-specification-form__group h2 {
+    margin: 0 0 0.45rem;
+    font-size: 1.1rem;
+    font-weight: 650;
+}
+
+.hardware-specification-form__group > p {
+    margin: 0 0 1rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+}
+
+.hardware-specification-form__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.25rem;
+}
+
+.hardware-specification-form__group .form-check {
+    margin-bottom: 0.45rem;
+}
+
+.hardware-specification-form__group textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+.hardware-specification-form__group .form-text {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+}
+
+.hardware-specification-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+/* ---------------------------------------------------------
+   Responsive layouts
+   --------------------------------------------------------- */
+
+@media (max-width: 900px) {
+    .hardware-specification-list__header,
+    .hardware-specification-form__header {
+        flex-direction: column;
+    }
+
+    .hardware-specification-list__actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 600px) {
+    .hardware-specification-list,
+    .hardware-specification-form {
+        padding: 1rem;
+    }
+
+    .hardware-specification-list__actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hardware-specification-list__button {
+        width: 100%;
+    }
+
+    .hardware-specification-list__section-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 1rem;
+    }
+
+    .hardware-specification-form__section {
+        padding: 1rem;
+    }
+
+    .hardware-specification-form__grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hardware-specification-form__actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hardware-specification-list__button {
+        transition: none;
+    }
+}

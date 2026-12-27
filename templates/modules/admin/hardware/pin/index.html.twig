@@ -1,0 +1,224 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Pins{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-pin-index.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-pin-list">
+
+        <header class="hardware-pin-list__header">
+            <div>
+                <p class="hardware-pin-list__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1 class="hardware-pin-list__title">
+                    Hardware Pins
+                </h1>
+
+                <p class="hardware-pin-list__description">
+                    Manage model-specific pins, electrical capabilities,
+                    voltage limits, boot-strapping constraints and reservations.
+                </p>
+
+                {% if selectedModel %}
+                    <p class="hardware-pin-list__filter">
+                        Filtered by:
+                        <strong>
+                            {{ selectedModel.manufacturer.name }}
+                            {{ selectedModel.name }}
+                        </strong>
+
+                        <a href="{{ path('admin_hardware_pin_index') }}">
+                            Show all pins
+                        </a>
+                    </p>
+                {% endif %}
+            </div>
+
+            <div class="hardware-pin-list__actions">
+                <a href="{{ path('admin_hardware_dashboard') }}" class="hardware-pin-list__button hardware-pin-list__button--secondary">Back to Hardware Dashboard</a>
+
+                <a href="{{ path('admin_hardware_pin_new') }}" class="hardware-pin-list__button hardware-pin-list__button--primary">Create Pin</a>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-pin-list__alert hardware-pin-list__alert--success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-pin-list__alert hardware-pin-list__alert--danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-pin-list__section" aria-labelledby="hardware-pin-list-heading">
+            <div class="hardware-pin-list__section-header">
+                <div>
+                    <h2 id="hardware-pin-list-heading">
+                        Registered Pins
+                    </h2>
+
+                    <p>
+                        All hardware pins, including inactive records.
+                    </p>
+                </div>
+
+                <span class="hardware-pin-list__count">
+                    {{ pins|length }}
+                    {{ pins|length == 1 ? 'pin' : 'pins' }}
+                </span>
+            </div>
+
+            {% if pins is not empty %}
+
+                <div class="hardware-pin-list__table-wrapper">
+                    <table class="hardware-pin-list__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Hardware Model</th>
+                            <th scope="col">Identifier</th>
+                            <th scope="col">Label</th>
+                            <th scope="col">Physical Number</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Capabilities</th>
+                            <th scope="col">Maximum Voltage</th>
+                            <th scope="col">Boot-Strapping</th>
+                            <th scope="col">Reserved</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for pin in pins %}
+                            <tr>
+                                <td>
+                                    <div class="hardware-pin-list__model">
+                                        <strong>
+                                            {{ pin.hardwareModel.manufacturer.name }}
+                                            {{ pin.hardwareModel.name }}
+                                        </strong>
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-pin-list__identifier">
+                                        {{ pin.identifier }}
+                                    </span>
+                                </td>
+
+                                <td>{{ pin.label }}</td>
+
+                                <td>
+                                    {% if pin.physicalNumber is not null %}
+                                        {{ pin.physicalNumber }}
+                                    {% else %}
+                                        <span class="hardware-pin-list__muted">
+                                            Not specified
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>{{ pin.type.label() }}</td>
+
+                                <td>
+                                    <div class="hardware-pin-list__capabilities">
+                                        {% if pin.capabilities is not empty %}
+                                            {% for capability in pin.capabilities %}
+                                                <span class="hardware-pin-list__capability">
+                                                    {{ capability.label() }}
+                                                </span>
+                                            {% endfor %}
+                                        {% else %}
+                                            <span class="hardware-pin-list__muted">
+                                                None
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {% if pin.maximumVoltageMillivolts is not null %}
+                                        {{ pin.maximumVoltageMillivolts|number_format(0, '.', ',') }}
+                                        mV
+                                    {% else %}
+                                        <span class="hardware-pin-list__muted">
+                                            Not specified
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if pin.isBootStrapping() %}
+                                        <span class="hardware-pin-list__indicator hardware-pin-list__indicator--warning">
+                                            Yes
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-pin-list__indicator hardware-pin-list__indicator--no">
+                                            No
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if pin.isReserved() %}
+                                        <span class="hardware-pin-list__indicator hardware-pin-list__indicator--warning">
+                                            Reserved
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-pin-list__indicator hardware-pin-list__indicator--no">
+                                            Available
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if pin.isActive() %}
+                                        <span class="hardware-pin-list__status hardware-pin-list__status--active">
+                                            Active
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-pin-list__status hardware-pin-list__status--inactive">
+                                            Inactive
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <a href="{{ path('admin_hardware_pin_edit', {'id': pin.id}) }}" class="hardware-pin-list__action">Edit</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="hardware-pin-list__empty">
+                    <h3>No hardware pins found</h3>
+
+                    <p>
+                        {% if selectedModel %}
+                            This hardware model has no registered pins yet.
+                        {% else %}
+                            No pins have been registered yet.
+                        {% endif %}
+                    </p>
+
+                    <a href="{{ path('admin_hardware_pin_new') }}" class="hardware-pin-list__button hardware-pin-list__button--primary">Create Pin</a>
+                </div>
+
+            {% endif %}
+        </section>
+
+    </main>
+{% endblock %}

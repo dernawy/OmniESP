@@ -1,0 +1,109 @@
+/**
+ * FeatureCatalog category administration styles.
+ *
+ * All category administration pages share these responsive styles.
+ */
+
+.feature-catalog-admin {
+    display: grid;
+    gap: 1.25rem;
+    width: 100%;
+}
+
+.feature-catalog-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.feature-catalog-toolbar p,
+.feature-catalog-form-intro p {
+    margin: 0;
+    line-height: 1.6;
+}
+
+.feature-catalog-table {
+    min-width: 760px;
+    vertical-align: middle;
+}
+
+.feature-catalog-table th,
+.feature-catalog-table td {
+    padding: 0.85rem;
+}
+
+.feature-catalog-muted {
+    margin-top: 0.25rem;
+    color: var(--text-muted, #6c757d);
+    font-size: 0.875rem;
+}
+
+.feature-catalog-status {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.feature-catalog-status--active {
+    color: #146c43;
+    background: #d1e7dd;
+}
+
+.feature-catalog-status--inactive {
+    color: #41464b;
+    background: #e2e3e5;
+}
+
+.feature-catalog-empty {
+    padding: 2rem;
+    border: 1px dashed var(--border-color, #dee2e6);
+    border-radius: 0.75rem;
+    text-align: center;
+}
+
+.feature-catalog-empty p {
+    margin-bottom: 0;
+}
+
+.feature-catalog-form-container {
+    max-width: 850px;
+}
+
+.feature-catalog-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.feature-catalog-form-field {
+    min-width: 0;
+}
+
+.feature-catalog-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-top: 0.5rem;
+}
+
+@media (max-width: 640px) {
+    .feature-catalog-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .feature-catalog-toolbar .btn {
+        width: 100%;
+    }
+
+    .feature-catalog-form-actions {
+        flex-direction: column;
+    }
+
+    .feature-catalog-form-actions .btn {
+        width: 100%;
+    }
+}

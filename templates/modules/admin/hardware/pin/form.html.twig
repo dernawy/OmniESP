@@ -1,0 +1,59 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-component-admin.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+
+        <header class="hardware-admin__header">
+            <div>
+                <h1>{{ page_title }}</h1>
+
+                <p>
+                    Configure the hardware model, pin identifier,
+                    physical location, electrical capabilities,
+                    voltage limits and reservation settings.
+                </p>
+            </div>
+
+            <a href="{{ path('admin_hardware_pin_index') }}" class="hardware-admin__button hardware-admin__button--secondary">Back to pins</a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        <section class="hardware-admin__form-container">
+
+            {{ form_start(form, {attr: {class: 'hardware-admin__form'}}) }}
+
+            {{ form_errors(form) }}
+
+            {#
+            Renders the remaining fields, including CSRF protection.
+            The form controls which properties are editable.
+            #}
+            {{ form_rest(form) }}
+
+            <div class="hardware-admin__form-actions">
+
+                <button type="submit" class="hardware-admin__button">{{ is_edit ? 'Save changes' : 'Create pin' }}</button>
+
+                <a href="{{ path('admin_hardware_pin_index') }}" class="hardware-admin__button hardware-admin__button--secondary">Cancel</a>
+
+            </div>
+
+            {{ form_end(form) }}
+
+        </section>
+    </div>
+{% endblock %}

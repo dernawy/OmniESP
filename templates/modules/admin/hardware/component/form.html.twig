@@ -1,0 +1,125 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ page_title }} | OmniESP
+{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link
+        rel="stylesheet"
+        href="{{ asset('styles/modules/hardware/hardware-component-admin.css') }}"
+    >
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-admin">
+        <header class="hardware-admin__header">
+            <div class="hardware-admin__heading">
+                <h1>{{ page_title }}</h1>
+                <p>
+                    Define the component information and its catalog status.
+                </p>
+            </div>
+
+            <a
+                href="{{ path('admin_hardware_component_index') }}"
+                class="hardware-admin__button hardware-admin__button--secondary"
+            >
+                Back to components
+            </a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-admin__form-panel">
+            {{ form_start(form, {
+                attr: {
+                    class: 'hardware-admin__form'
+                }
+            }) }}
+
+            {{ form_errors(form) }}
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Component identity</legend>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.code) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.name) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.category) }}
+                </div>
+            </fieldset>
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Manufacturer information</legend>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.manufacturerName) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.modelReference) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.datasheetUrl) }}
+                </div>
+            </fieldset>
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Technical information</legend>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.description) }}
+                </div>
+
+                <div class="hardware-admin__field hardware-admin__field--checkbox">
+                    {{ form_row(form.integratedComponent) }}
+                </div>
+            </fieldset>
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Catalog status</legend>
+
+                <div class="hardware-admin__field hardware-admin__field--checkbox">
+                    {{ form_row(form.active) }}
+                </div>
+            </fieldset>
+
+            <div class="hardware-admin__form-actions">
+                <button
+                    type="submit"
+                    class="hardware-admin__button hardware-admin__button--primary"
+                >
+                    {{ is_edit ? 'Save changes' : 'Create component' }}
+                </button>
+
+                <a
+                    href="{{ path('admin_hardware_component_index') }}"
+                    class="hardware-admin__button hardware-admin__button--secondary"
+                >
+                    Cancel
+                </a>
+            </div>
+
+            {{ form_end(form) }}
+        </section>
+    </main>
+{% endblock %}

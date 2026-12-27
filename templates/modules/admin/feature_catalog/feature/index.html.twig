@@ -1,0 +1,168 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block page_title 'Feature Definitions' %}
+
+{% block content_title %}
+    Feature Definitions
+{% endblock %}
+
+{% block main %}
+    <div class="feature-catalog-admin">
+        <div class="feature-catalog-toolbar">
+            <p>
+                Manage reusable functional definitions and their lifecycle.
+            </p>
+
+            <a href="{{ path('admin_dashboard_feature_dependency_index') }}"
+               class="btn btn-secondary">
+                <i class="fa fa-project-diagram" aria-hidden="true"></i>
+                Manage dependencies
+            </a>
+
+            <a href="{{ path('admin_dashboard_feature_definition_new') }}"
+               class="btn btn-primary">
+                <i class="fa fa-plus" aria-hidden="true"></i>
+                Create feature
+            </a>
+        </div>
+
+        {% for message in app.flashes('success') %}
+            <div class="alert alert-success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="alert alert-danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% if features is empty %}
+            <div class="feature-catalog-empty">
+                <h2>No feature definitions yet</h2>
+                <p>Create a feature definition to populate the catalog.</p>
+            </div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table feature-catalog-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Feature</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Lifecycle</th>
+                        <th scope="col">Selectable</th>
+                        <th scope="col">Schema version</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+                    {% for feature in features %}
+                        {% set status = feature.lifecycleStatus.value %}
+
+                        <tr>
+                            <td>
+                                <strong>{{ feature.name }}</strong>
+
+                                {% if feature.description %}
+                                    <div class="feature-catalog-muted">
+                                        {{ feature.description|slice(0, 120) }}{% if feature.description|length > 120 %}…{% endif %}
+                                    </div>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <code>{{ feature.code }}</code>
+                            </td>
+
+                            <td>{{ feature.category.name }}</td>
+
+                            <td>
+                                    <span class="feature-catalog-status feature-catalog-status--{{ status }}">
+                                        {{ status|capitalize }}
+                                    </span>
+                            </td>
+
+                            <td>
+                                {% if feature.selectable %}
+                                    <span class="feature-catalog-status feature-catalog-status--active">
+                                            Yes
+                                        </span>
+                                {% else %}
+                                    <span class="feature-catalog-status feature-catalog-status--inactive">
+                                            No
+                                        </span>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ feature.configurationSchemaVersion }}</td>
+
+                            <td>
+                                <div class="feature-catalog-row-actions">
+                                    <a
+                                        class="btn btn-sm btn-secondary"
+                                        href="{{ path('admin_dashboard_feature_definition_edit', {id: feature.id}) }}"
+                                    >
+                                        Edit
+                                    </a>
+
+                                    <a
+                                        class="btn btn-sm btn-secondary"
+                                        href="{{ path('admin_dashboard_feature_parameter_index', {featureId: feature.id}) }}"
+                                    >
+                                        <i class="fa fa-sliders" aria-hidden="true"></i>
+                                        Parameters
+                                    </a>
+
+                                    <a
+                                        class="btn btn-sm btn-secondary"
+                                        href="{{ path('admin_dashboard_feature_provider_index', {featureId: feature.id}) }}"
+                                    >
+                                        <i class="fa fa-plug" aria-hidden="true"></i>
+                                        Providers
+                                    </a>
+
+                                    {% if status != 'archived' %}
+                                        {% if status == 'draft' or status == 'deprecated' %}
+                                            {{ include('modules/admin/feature_catalog/feature/_lifecycle_action.html.twig', {
+                                                feature: feature,
+                                                transition: 'activate',
+                                                label: 'Activate'
+                                            }) }}
+                                        {% endif %}
+
+                                        {% if status == 'active' %}
+                                            {{ include('modules/admin/feature_catalog/feature/_lifecycle_action.html.twig', {
+                                                feature: feature,
+                                                transition: 'deprecate',
+                                                label: 'Deprecate'
+                                            }) }}
+                                        {% endif %}
+
+                                        {% if status != 'draft' %}
+                                            {{ include('modules/admin/feature_catalog/feature/_lifecycle_action.html.twig', {
+                                                feature: feature,
+                                                transition: 'return-to-draft',
+                                                label: 'Return to draft'
+                                            }) }}
+                                        {% endif %}
+
+                                        {{ include('modules/admin/feature_catalog/feature/_lifecycle_action.html.twig', {
+                                            feature: feature,
+                                            transition: 'archive',
+                                            label: 'Archive',
+                                            destructive: true
+                                        }) }}
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    {{ page_title }} — {{ feature.name }}
+{% endblock %}
+
+{% block main %}
+    <div class="feature-parameter-admin">
+        <div class="feature-parameter-form-container">
+            <p class="feature-parameter-description">
+                Define the parameter's type, validation rules, default value,
+                and presentation settings.
+            </p>
+
+            {{ form_start(form, {attr: {class: 'feature-parameter-form'}}) }}
+
+            {{ form_errors(form) }}
+
+            <div class="feature-parameter-form-grid">
+                <div class="feature-parameter-field">
+                    {{ form_row(form.code) }}
+                </div>
+
+                <div class="feature-parameter-field">
+                    {{ form_row(form.name) }}
+                </div>
+
+                <div class="feature-parameter-field">
+                    {{ form_row(form.dataType) }}
+                </div>
+
+                <div class="feature-parameter-field">
+                    {{ form_row(form.unit) }}
+                </div>
+
+                <div class="feature-parameter-field feature-parameter-field-full">
+                    {{ form_row(form.description) }}
+                </div>
+
+                <div class="feature-parameter-field feature-parameter-field-full">
+                    {{ form_row(form.defaultValueJson) }}
+                </div>
+
+                <div class="feature-parameter-field feature-parameter-field-full">
+                    {{ form_row(form.validationRulesJson) }}
+                </div>
+
+                <div class="feature-parameter-field feature-parameter-field-full">
+                    {{ form_row(form.allowedValuesJson) }}
+                </div>
+
+                <div class="feature-parameter-field">
+                    {{ form_row(form.position) }}
+                </div>
+
+                <div class="feature-parameter-field feature-parameter-checkboxes">
+                    {{ form_row(form.isRequired) }}
+                    {{ form_row(form.isAdvanced) }}
+                </div>
+            </div>
+
+            <div class="feature-parameter-form-actions">
+                <button type="submit" class="btn btn-primary"><i class="fa fa-save" aria-hidden="true"></i> Save parameter</button>
+
+                <a href="{{ path('admin_dashboard_feature_parameter_index', {featureId: feature.id}) }}" class="btn btn-secondary">Cancel</a>
+            </div>
+
+            {{ form_end(form) }}
+        </div>
+    </div>
+{% endblock %}

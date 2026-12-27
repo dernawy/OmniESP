@@ -1,0 +1,401 @@
+/*
+ * Hardware Pin Administration Listing
+ *
+ * Responsive stylesheet for the hardware pin catalog.
+ * All styling is maintained separately from Twig templates.
+ */
+
+/* Main layout */
+
+.hardware-pin-list {
+    width: 100%;
+    max-width: 1700px;
+    margin: 0 auto;
+    padding: 2rem;
+    box-sizing: border-box;
+}
+
+/* Page header */
+
+.hardware-pin-list__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.hardware-pin-list__eyebrow {
+    margin: 0 0 0.5rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.hardware-pin-list__title {
+    margin: 0;
+    color: var(--bs-heading-color, inherit);
+    font-size: clamp(1.7rem, 4vw, 2.3rem);
+    font-weight: 700;
+}
+
+.hardware-pin-list__description {
+    max-width: 780px;
+    margin: 0.7rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
+
+/* Header actions */
+
+.hardware-pin-list__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+}
+
+/* Buttons */
+
+.hardware-pin-list__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.hardware-pin-list__button--primary {
+    border-color: var(--bs-primary, #0d6efd);
+    background: var(--bs-primary, #0d6efd);
+    color: #ffffff;
+}
+
+.hardware-pin-list__button--primary:hover {
+    border-color: var(--bs-primary-text-emphasis, #0a58ca);
+    background: var(--bs-primary-text-emphasis, #0a58ca);
+    color: #ffffff;
+}
+
+.hardware-pin-list__button--secondary {
+    border-color: var(--bs-border-color, #dee2e6);
+    background: var(--bs-body-bg, #ffffff);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-pin-list__button--secondary:hover {
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-pin-list__button:focus-visible {
+    outline: 3px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* Listing section */
+
+.hardware-pin-list__section {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, #ffffff);
+}
+
+.hardware-pin-list__section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.hardware-pin-list__section-header h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+}
+
+.hardware-pin-list__section-header p {
+    margin: 0.35rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+}
+
+.hardware-pin-list__count {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 2rem;
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* Pin table */
+
+.hardware-pin-list__table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.hardware-pin-list__table {
+    width: 100%;
+    min-width: 1450px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.hardware-pin-list__table th,
+.hardware-pin-list__table td {
+    padding: 0.9rem 0.85rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    vertical-align: middle;
+}
+
+.hardware-pin-list__table th {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.hardware-pin-list__table td {
+    font-size: 0.84rem;
+}
+
+.hardware-pin-list__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.hardware-pin-list__table tbody tr:hover {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+/* Model and identifier */
+
+.hardware-pin-list__model {
+    min-width: 145px;
+    font-weight: 600;
+}
+
+.hardware-pin-list__identifier {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.hardware-pin-list__muted {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+}
+
+/* Capabilities */
+
+.hardware-pin-list__capabilities {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    min-width: 150px;
+}
+
+.hardware-pin-list__capability {
+    display: inline-flex;
+    padding: 0.25rem 0.45rem;
+    border-radius: 0.3rem;
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-body-color, #212529);
+    font-size: 0.72rem;
+    font-weight: 550;
+}
+
+/* Boot-strapping and reservation indicators */
+
+.hardware-pin-list__indicator {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.5rem;
+    border-radius: 0.35rem;
+    font-size: 0.73rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.hardware-pin-list__indicator--warning {
+    background: var(--bs-warning-bg-subtle, #fff3cd);
+    color: var(--bs-warning-text-emphasis, #664d03);
+}
+
+.hardware-pin-list__indicator--no {
+    background: var(--bs-secondary-bg, #e9ecef);
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+/* Activation status */
+
+.hardware-pin-list__status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.5rem;
+    border-radius: 0.35rem;
+    font-size: 0.73rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.hardware-pin-list__status--active {
+    background: var(--bs-success-bg-subtle, #d1e7dd);
+    color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.hardware-pin-list__status--inactive {
+    background: var(--bs-secondary-bg, #e9ecef);
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+/* Row actions */
+
+.hardware-pin-list__action {
+    color: var(--bs-link-color, #0d6efd);
+    font-size: 0.85rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.hardware-pin-list__action:hover {
+    color: var(--bs-link-hover-color, #0a58ca);
+    text-decoration: underline;
+}
+
+.hardware-pin-list__action:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* Empty state */
+
+.hardware-pin-list__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3.5rem 1.5rem;
+    text-align: center;
+}
+
+.hardware-pin-list__empty h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 650;
+}
+
+.hardware-pin-list__empty p {
+    max-width: 550px;
+    margin: 0.75rem 0 1.25rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+/* Model-specific filtering */
+
+.hardware-pin-list__filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 1rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.875rem;
+}
+
+.hardware-pin-list__filter strong {
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-pin-list__filter a {
+    margin-left: 0.5rem;
+    color: var(--bs-link-color, #0d6efd);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.hardware-pin-list__filter a:hover {
+    text-decoration: underline;
+}
+
+/* Listing feedback */
+
+.hardware-pin-list__alert {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+}
+
+.hardware-pin-list__alert--success {
+    border-color: var(--bs-success-border-subtle, #a3cfbb);
+    background: var(--bs-success-bg-subtle, #d1e7dd);
+    color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.hardware-pin-list__alert--danger {
+    border-color: var(--bs-danger-border-subtle, #f1aeb5);
+    background: var(--bs-danger-bg-subtle, #f8d7da);
+    color: var(--bs-danger-text-emphasis, #58151c);
+}
+
+/* Responsive layouts */
+
+@media (max-width: 900px) {
+    .hardware-pin-list__header {
+        flex-direction: column;
+    }
+
+    .hardware-pin-list__actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 600px) {
+    .hardware-pin-list {
+        padding: 1rem;
+    }
+
+    .hardware-pin-list__actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hardware-pin-list__button {
+        width: 100%;
+    }
+
+    .hardware-pin-list__section-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hardware-pin-list__button {
+        transition: none;
+    }
+}

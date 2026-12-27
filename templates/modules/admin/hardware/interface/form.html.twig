@@ -1,0 +1,58 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-component-admin.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+
+        <header class="hardware-admin__header">
+            <div>
+                <h1>{{ page_title }}</h1>
+
+                <p>
+                    Configure the interface type, hardware peripheral,
+                    frequency and device-sharing capabilities.
+                </p>
+            </div>
+
+            <a href="{{ path('admin_hardware_interface_index') }}" class="hardware-admin__button hardware-admin__button--secondary"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to interfaces</a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        <section class="hardware-admin__form-container">
+
+            {{ form_start(form, {attr: {class: 'hardware-admin__form'}}) }}
+
+            {{ form_errors(form) }}
+
+            {#
+            Renders all form fields that have not already been
+            rendered, including the CSRF token.
+            #}
+            {{ form_rest(form) }}
+
+            <div class="hardware-admin__form-actions">
+
+                <button type="submit" class="hardware-admin__button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{ is_edit ? 'Save changes' : 'Create interface' }}</button>
+
+                <a href="{{ path('admin_hardware_interface_index') }}" class="hardware-admin__button hardware-admin__button--secondary">Cancel</a>
+
+            </div>
+
+            {{ form_end(form) }}
+
+        </section>
+    </div>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block page_title page_title %}
+
+{% block content_title %}
+    {{ page_title }}
+{% endblock %}
+
+{% block main %}
+    <div class="feature-catalog-admin feature-catalog-form-container">
+        <div class="feature-catalog-form-intro">
+            <p>
+                Configure the category details and its position
+                in the feature catalog hierarchy.
+            </p>
+        </div>
+
+        {{ form_start(form, {attr: {class: 'feature-catalog-form'}}) }}
+
+        {{ form_errors(form) }}
+
+        {% if form.code is defined %}
+            <div class="feature-catalog-form-field">
+                {{ form_row(form.code) }}
+            </div>
+        {% endif %}
+
+        <div class="feature-catalog-form-field">
+            {{ form_row(form.name) }}
+        </div>
+
+        <div class="feature-catalog-form-field">
+            {{ form_row(form.description) }}
+        </div>
+
+        <div class="feature-catalog-form-field">
+            {{ form_row(form.parent) }}
+        </div>
+
+        <div class="feature-catalog-form-field">
+            {{ form_row(form.position) }}
+        </div>
+
+        <div class="feature-catalog-form-field">
+            {{ form_row(form.isActive) }}
+        </div>
+
+        <div class="feature-catalog-form-actions">
+            <button type="submit" class="btn btn-primary">
+                {{ submit_label }}
+            </button>
+
+            <a class="btn btn-secondary" href="{{ path('admin_dashboard_feature_category_index') }}">Cancel</a>
+        </div>
+
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

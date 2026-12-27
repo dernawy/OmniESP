@@ -1,0 +1,414 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+# This file is the entry point to configure your own services.
+# Files in the packages/ subdirectory configure your dependencies.
+# See also https://symfony.com/doc/current/service_container/import.html
+
+# Put parameters here that don't need to change on each machine where the app is deployed
+# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
+parameters:
+    locale: 'en'
+    app.admin_email: 'akram.latrash@gmail.com'
+    env(CONFIG_PATH): '%kernel.project_dir%/config.json'
+    config_file_path: '%env(resolve:CONFIG_PATH)%'
+    db_user: '%env(string:key:DB_USER:json:file:resolve:CONFIG_PATH)%'
+    db_pass: '%env(string:key:DB_PASSWORD:json:file:resolve:CONFIG_PATH)%'
+    db_host: '%env(string:key:DB_HOST:json:file:resolve:CONFIG_PATH)%'
+    db_name: '%env(string:key:DB_NAME:json:file:resolve:CONFIG_PATH)%'
+    db_port: '%env(int:key:DB_PORT:json:file:resolve:CONFIG_PATH)%'
+    db_version: '%env(string:key:SRV_VER:json:file:resolve:CONFIG_PATH)%'
+    db_default_charset: '%env(string:key:DEFAULT_CHARSET:json:file:resolve:CONFIG_PATH)%'
+    db_default_collation: '%env(string:key:DEFAULT_COLLATION:json:file:resolve:CONFIG_PATH)%'
+
+    build_docker_binary: 'docker'
+    build_platformio_image: 'omniesp-platformio:latest'
+    build_docker_cpu_limit: 2.0
+    build_docker_memory_limit: '2g'
+    build_docker_process_limit: 512
+
+    app.build.source_root: '%kernel.project_dir%/var/build-sources'
+    app.build.platformio_cache_root: '%kernel.project_dir%/var/build/platformio-cache'
+
+    app.build.recovery.stale_after_seconds: 900
+    app.build.recovery.batch_size: 50
+
+    app.monitoring.offline_threshold_seconds: 120
+    app.monitoring.maximum_future_clock_skew_seconds: 300
+
+    app.library.storage_root: '%kernel.project_dir%/var/library-storage'
+
+    app.library.archive.max_size_bytes: 52428800
+    app.library.archive.max_entries: 1000
+    app.library.archive.max_entry_size_bytes: 26214400
+    app.library.archive.max_extracted_size_bytes: 104857600
+    app.library.archive.max_compression_ratio: 100
+    app.library.archive.max_path_length: 512
+
+    app.supported_locales: en|ar|fr
+
+services:
+    # default configuration for services in *this* file
+    _defaults:
+        autowire: true      # Automatically injects dependencies in your services.
+        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+
+    _instanceof:
+        App\Modules\Firmware\Application\Contract\FirmwareTargetSourceGeneratorInterface:
+            tags: [ 'app.firmware_target_source_generator' ]
+
+        App\Modules\Firmware\Application\Contract\FirmwareFeatureSourceGeneratorInterface:
+            tags: [ 'app.firmware_feature_source_generator' ]
+
+
+
+    App\Modules\Firmware\Application\Contract\FirmwareSourceGeneratorInterface:
+        alias: App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareSourceGeneratorRouter
+
+
+
+
+    # makes classes in src/ available to be used as services
+    # this creates a service per class whose id is the fully-qualified class name
+    App\:
+        resource: '../src/'
+
+    # Explicit firmware feature generator router configuration.
+    App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareFeatureSourceGeneratorRouter:
+        arguments:
+            $generators: !tagged_iterator app.firmware_feature_source_generator
+
+    App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareSourceGeneratorRouter:
+        arguments:
+            $generators: !tagged_iterator app.firmware_target_source_generator
+            $featureGeneratorRouter: '@App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareFeatureSourceGeneratorRouter'
+
+    # add more service definitions when explicit configuration is needed
+    # please note that last definitions always *replace* previous ones
+
+    # Bind the User domain repository interface to its Doctrine implementation.
+    #
+    # This keeps the Domain layer independent of Doctrine while allowing
+    # Symfony's dependency injection container to provide the persistence
+    # implementation whenever the interface is requested.
+    App\Modules\User\Domain\Repository\UserRepositoryInterface:
+        alias: App\Modules\User\Infrastructure\Persistence\Doctrine\DoctrineUserRepository
+
+    App\Modules\User\Domain\Repository\EmailVerificationTokenRepositoryInterface:
+        alias: App\Modules\User\Infrastructure\Persistence\Doctrine\DoctrineEmailVerificationTokenRepository
+
+    App\Modules\User\Domain\Repository\PasswordResetTokenRepositoryInterface:
+        alias: App\Modules\User\Infrastructure\Persistence\Doctrine\DoctrinePasswordResetTokenRepository
+
+    App\Modules\User\Domain\Repository\EmailChangeTokenRepositoryInterface:
+        alias: App\Modules\User\Infrastructure\Persistence\Doctrine\DoctrineEmailChangeTokenRepository
+
+    App\Modules\ProjectConfiguration\Domain\Repository\ProjectFeatureConfigurationRepositoryInterface:
+        alias: App\Modules\ProjectConfiguration\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectFeatureConfigurationRepository
+
+    # ProjectConfiguration template repository.
+    App\Modules\ProjectConfiguration\Domain\Repository\ConfigurationTemplateRepositoryInterface:
+        alias: App\Modules\ProjectConfiguration\Infrastructure\Persistence\Doctrine\Repository\DoctrineConfigurationTemplateRepository
+
+    App\Modules\Hardware\Domain\Repository\HardwareFamilyRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareFamilyRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareManufacturerRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareManufacturerRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareModelRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareModelRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareComponentRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareComponentRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareResourceRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareResourceRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareModelSpecificationRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareModelSpecificationRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwarePinRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwarePinRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareInterfaceRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareInterfaceRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareInterfacePinAssignmentRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareInterfacePinAssignmentRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareComponentConnectionRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareComponentConnectionRepository
+        public: false
+
+    App\Modules\Hardware\Domain\Repository\HardwareResourceAllocationRepositoryInterface:
+        alias: App\Modules\Hardware\Infrastructure\Persistence\Doctrine\Repository\DoctrineHardwareResourceAllocationRepository
+        public: false
+
+    # FeatureCatalog repository bindings.
+    #
+    # Domain and application services depend on repository interfaces.
+    # Symfony injects the corresponding Doctrine implementation.
+
+    App\Modules\FeatureCatalog\Domain\Repository\FeatureCategoryRepositoryInterface:
+        alias: App\Modules\FeatureCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineFeatureCategoryRepository
+        public: false
+
+    App\Modules\FeatureCatalog\Domain\Repository\FeatureDefinitionRepositoryInterface:
+        alias: App\Modules\FeatureCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineFeatureDefinitionRepository
+        public: false
+
+    App\Modules\FeatureCatalog\Domain\Repository\FeatureParameterDefinitionRepositoryInterface:
+        alias: App\Modules\FeatureCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineFeatureParameterDefinitionRepository
+        public: false
+
+    App\Modules\FeatureCatalog\Domain\Repository\FeatureDependencyRepositoryInterface:
+        alias: App\Modules\FeatureCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineFeatureDependencyRepository
+        public: false
+
+    App\Modules\FeatureCatalog\Domain\Repository\FeatureProviderRepositoryInterface:
+        alias: App\Modules\FeatureCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrineFeatureProviderRepository
+        public: false
+
+    App\Modules\Project\Domain\Repository\ProjectRepositoryInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectRepository
+
+    App\Modules\Project\Domain\Repository\ProjectRevisionRepositoryInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectRevisionRepository
+
+    App\Modules\Project\Domain\Repository\ProjectRevisionChangeRepositoryInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectRevisionChangeRepository
+
+    App\Modules\Project\Application\Contract\ProjectTransactionInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Transaction\DoctrineProjectTransaction
+
+    App\Modules\Project\Application\Contract\ProjectConfigurationSnapshotProviderInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\ProjectConfiguration\ProjectConfigurationSnapshotProvider
+
+    App\Modules\ProjectConfiguration\Domain\Repository\ProjectReferenceValidatorInterface:
+        alias: App\Modules\ProjectConfiguration\Infrastructure\Integration\Project\ProjectReferenceValidator
+
+    App\Modules\Project\Application\Contract\ProjectConfigurationPublicationGuardInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\ProjectConfiguration\ProjectConfigurationPublicationGuard
+
+    App\Modules\Project\Domain\Repository\ProjectMemberRepositoryInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectMemberRepository
+
+    App\Modules\Project\Domain\Repository\ProjectInvitationRepositoryInterface:
+        alias: App\Modules\Project\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectInvitationRepository
+
+    App\Modules\ProjectType\Domain\Repository\ProjectTypeRepositoryInterface:
+        alias: App\Modules\ProjectType\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectTypeRepository
+
+    App\Modules\Project\Application\Contract\ProjectTypeReferenceValidatorInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\ProjectType\ProjectTypeReferenceValidator
+
+    App\Modules\Device\Domain\Repository\DeviceRepositoryInterface:
+        alias: App\Modules\Device\Infrastructure\Persistence\Doctrine\Repository\DoctrineDeviceRepository
+
+    App\Modules\Device\Application\Contract\ProjectReferenceValidatorInterface:
+        alias: App\Modules\Device\Infrastructure\Integration\Project\ProjectReferenceValidator
+
+    App\Modules\ProjectConfiguration\Application\Contract\DeviceReferenceValidatorInterface:
+        alias: App\Modules\Device\Infrastructure\Integration\ProjectConfiguration\DeviceReferenceValidator
+
+    App\Modules\ProjectConfiguration\Application\Contract\ProjectReferenceValidatorInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\Project\ProjectReferenceValidator
+
+    App\Modules\Project\Application\Contract\ProjectInvitationAccountValidatorInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\User\ProjectInvitationAccountValidator
+
+    App\Modules\Project\Application\Contract\ProjectMemberReferenceValidatorInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\User\ProjectMemberReferenceValidator
+
+    App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareArtifactStorage:
+        arguments:
+            $storageDirectory: '%kernel.project_dir%/var/firmware-artifacts'
+
+    App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface:
+        alias: App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareArtifactStorage
+
+    App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface:
+        alias: App\Modules\Firmware\Infrastructure\Persistence\Doctrine\Repository\DoctrineFirmwareRepository
+
+    App\Modules\Firmware\Application\Contract\FirmwareTransactionInterface:
+        alias: App\Modules\Firmware\Infrastructure\Persistence\Doctrine\Transaction\DoctrineFirmwareTransaction
+
+    App\Modules\Project\Application\Contract\FeatureDefinitionCodeResolverInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\FeatureCatalog\FeatureDefinitionCodeResolver
+
+    App\Modules\Project\Application\Contract\FeatureParameterCodeResolverInterface:
+        alias: App\Modules\Project\Infrastructure\Integration\FeatureCatalog\FeatureParameterCodeResolver
+
+    App\Modules\Firmware\Application\Contract\FirmwareGenerationContextProviderInterface:
+        alias: App\Modules\Firmware\Infrastructure\Integration\ProjectConfiguration\FirmwareGenerationContextProvider
+        public: false
+
+    App\Modules\PlatformCatalog\Domain\Repository\PlatformDefinitionRepositoryInterface:
+        alias: App\Modules\PlatformCatalog\Infrastructure\Persistence\Doctrine\Repository\DoctrinePlatformDefinitionRepository
+        public: false
+
+    App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface:
+        alias: App\Modules\PlatformCatalog\Application\Service\PlatformLookup
+        public: false
+
+    App\Modules\Build\Infrastructure\Compiler\PlatformIoCompiler:
+        arguments:
+            $dockerBinaryPath: '%env(default:build_docker_binary:BUILD_DOCKER_BINARY)%'
+            $image: '%env(default:build_platformio_image:BUILD_PLATFORMIO_IMAGE)%'
+            $cpuLimit: '%env(default:build_docker_cpu_limit:float:BUILD_DOCKER_CPU_LIMIT)%'
+            $memoryLimit: '%env(default:build_docker_memory_limit:BUILD_DOCKER_MEMORY_LIMIT)%'
+            $processLimit: '%env(default:build_docker_process_limit:int:BUILD_DOCKER_PROCESS_LIMIT)%'
+            $cacheDirectory: '%app.build.platformio_cache_root%'
+
+    App\Modules\Build\Infrastructure\Workspace\FilesystemBuildWorkspace:
+        arguments:
+            $workspaceRoot: '%kernel.project_dir%/var/build/workspaces'
+
+    App\Modules\Build\Infrastructure\Storage\FilesystemBuildArtifactStorage:
+        arguments:
+            $artifactRoot: '%kernel.project_dir%/var/build/artifacts'
+
+    App\Modules\Build\Application\Service\BuildJobProcessor:
+        arguments:
+            $buildTimeoutSeconds: 3600
+
+    App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface:
+        alias: App\Modules\Build\Infrastructure\Persistence\Doctrine\Repository\DoctrineBuildJobRepository
+
+    App\Modules\Build\Application\Contract\BuildJobDispatcherInterface:
+        alias: App\Modules\Build\Infrastructure\Messaging\MessengerBuildJobDispatcher
+
+    App\Modules\Build\Application\Contract\BuildSourceProviderInterface:
+        alias: App\Modules\Build\Infrastructure\Source\FirmwareBuildSourceProvider
+
+    App\Modules\Build\Infrastructure\Source\FirmwareBuildSourceProvider:
+        arguments:
+            $sourceRoot: '%app.build.source_root%'
+
+    App\Modules\Build\Application\Service\BuildJobRecoveryService:
+        arguments:
+            $staleAfterSeconds: '%app.build.recovery.stale_after_seconds%'
+            $batchSize: '%app.build.recovery.batch_size%'
+
+    App\Modules\Deployment\Application\Contract\DeploymentJobDispatcherInterface:
+        alias: App\Modules\Deployment\Infrastructure\Messaging\MessengerDeploymentJobDispatcher
+
+    App\Modules\Deployment\Application\Contract\DeploymentStrategyResolverInterface:
+        alias: App\Modules\Deployment\Application\Service\DeploymentExecutorResolver
+
+    App\Modules\Deployment\Domain\Repository\DeploymentJobRepositoryInterface:
+        alias: App\Modules\Deployment\Infrastructure\Persistence\Doctrine\Repository\DoctrineDeploymentJobRepository
+
+    App\Modules\Deployment\Infrastructure\Integration\Build\BuildDeploymentArtifactProvider:
+        arguments:
+            $artifactRoot: '%kernel.project_dir%/var/build/artifacts'
+
+    App\Modules\Deployment\Application\Contract\DeploymentArtifactProviderInterface:
+        alias: App\Modules\Deployment\Infrastructure\Integration\Build\BuildDeploymentArtifactProvider
+
+    # Deployment transport bindings.
+    App\Modules\Deployment\Application\Contract\OtaDeploymentTransportInterface:
+        alias: App\Modules\Deployment\Infrastructure\Transport\UnavailableOtaDeploymentTransport
+
+    App\Modules\Deployment\Application\Contract\UsbSerialDeploymentTransportInterface:
+        alias: App\Modules\Deployment\Infrastructure\Transport\UnavailableUsbSerialDeploymentTransport
+
+    App\Modules\Deployment\Infrastructure\Integration\Reference\DeploymentReferenceValidator:
+        autowire: true
+        autoconfigure: true
+
+    App\Modules\Deployment\Application\Contract\DeploymentReferenceValidatorInterface:
+        alias: App\Modules\Deployment\Infrastructure\Integration\Reference\DeploymentReferenceValidator
+
+    App\Modules\Deployment\Infrastructure\Executor\OtaDeploymentExecutor:
+        autowire: true
+        autoconfigure: true
+        tags:
+            - { name: 'app.deployment_executor' }
+
+    App\Modules\Deployment\Infrastructure\Executor\UsbSerialDeploymentExecutor:
+        autowire: true
+        autoconfigure: true
+        tags:
+            - { name: 'app.deployment_executor' }
+
+    App\Modules\Deployment\Application\Contract\DeploymentRecoveryServiceInterface:
+        alias: App\Modules\Deployment\Application\Service\DeploymentRecoveryService
+
+    App\Modules\Monitoring\Application\Service\DeviceConnectionMonitoringService:
+        arguments:
+            $offlineThresholdSeconds: '%app.monitoring.offline_threshold_seconds%'
+
+    App\Modules\Monitoring\Application\Service\TelemetryIngestionService:
+        arguments:
+            $maximumFutureClockSkewSeconds: '%app.monitoring.maximum_future_clock_skew_seconds%'
+
+    App\Modules\Monitoring\Domain\Repository\DeviceConnectionRepositoryInterface:
+        alias: App\Modules\Monitoring\Infrastructure\Persistence\Doctrine\Repository\DoctrineDeviceConnectionRepository
+
+    App\Modules\Monitoring\Domain\Repository\DeviceTelemetryReadingRepositoryInterface:
+        alias: App\Modules\Monitoring\Infrastructure\Persistence\Doctrine\Repository\DoctrineDeviceTelemetryReadingRepository
+
+    App\Modules\Monitoring\Domain\Repository\DeviceDiagnosticEventRepositoryInterface:
+        alias: App\Modules\Monitoring\Infrastructure\Persistence\Doctrine\Repository\DoctrineDeviceDiagnosticEventRepository
+
+    App\Modules\Project\Infrastructure\Validation\ProjectOwnerReferenceValidator:
+        autowire: true
+        autoconfigure: true
+
+    App\Modules\Project\Application\Contract\ProjectOwnerReferenceValidatorInterface:
+        alias: App\Modules\Project\Infrastructure\Validation\ProjectOwnerReferenceValidator
+
+    # Library repository bindings.
+    App\Modules\Library\Domain\Repository\UserLibraryRepositoryInterface:
+        alias: App\Modules\Library\Infrastructure\Persistence\Doctrine\Repository\DoctrineUserLibraryRepository
+        public: false
+
+    App\Modules\Library\Domain\Repository\UserLibraryVersionRepositoryInterface:
+        alias: App\Modules\Library\Infrastructure\Persistence\Doctrine\Repository\DoctrineUserLibraryVersionRepository
+        public: false
+
+    App\Modules\Library\Infrastructure\Archive\SecureZipLibraryArchiveProcessor:
+        arguments:
+            $storageRoot: '%app.library.storage_root%'
+            $maxArchiveBytes: '%app.library.archive.max_size_bytes%'
+            $maxEntries: '%app.library.archive.max_entries%'
+            $maxEntryBytes: '%app.library.archive.max_entry_size_bytes%'
+            $maxTotalExtractedBytes: '%app.library.archive.max_extracted_size_bytes%'
+            $maxCompressionRatio: '%app.library.archive.max_compression_ratio%'
+            $maxPathLength: '%app.library.archive.max_path_length%'
+
+    App\Modules\Library\Application\Contract\LibraryArchiveProcessorInterface:
+        alias: App\Modules\Library\Infrastructure\Archive\SecureZipLibraryArchiveProcessor
+
+    # Project library selection persistence.
+    App\Modules\Library\Domain\Repository\ProjectLibrarySelectionRepositoryInterface:
+        alias: App\Modules\Library\Infrastructure\Persistence\Doctrine\Repository\DoctrineProjectLibrarySelectionRepository
+
+    # Firmware integration for project-selected uploaded libraries.
+    App\Modules\Firmware\Application\Contract\FirmwareSelectedLibrarySnapshotProviderInterface:
+        alias: App\Modules\Library\Infrastructure\Integration\Firmware\SelectedLibraryFirmwareSnapshotProvider
+
+    App\Modules\Firmware\Application\Contract\FirmwareGenerationDispatcherInterface:
+        alias: App\Modules\Firmware\Infrastructure\Messaging\MessengerFirmwareGenerationDispatcher
+
+    App\Modules\Firmware\Application\Contract\FirmwareLibrarySourceProviderInterface:
+        alias: App\Modules\Library\Infrastructure\Integration\Firmware\FirmwareLibrarySourceProvider
+
+    App\Modules\Library\Infrastructure\Integration\Firmware\SelectedLibraryFirmwareSnapshotProvider:
+        arguments:
+            $storageRoot: '%app.library.storage_root%'
+
+    App\Modules\Library\Infrastructure\Integration\Firmware\FirmwareLibrarySourceProvider:
+        arguments:
+            $storageRoot: '%app.library.storage_root%'
+

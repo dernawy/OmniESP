@@ -1,0 +1,154 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ firmware.name }} - {{ 'Firmware details'|trans }}
+{% endblock %}
+
+{% block body %}
+    <main class="firmware-page">
+        <h1>{{ firmware.name }}</h1>
+
+        <p>
+            <a href="{{ path('app_project_firmware_index', {
+                '_locale': locale,
+                'projectId': project.id
+            }) }}">
+                {{ 'Back to firmware versions'|trans }}
+            </a>
+        </p>
+
+        <section>
+            <h2>{{ 'Firmware information'|trans }}</h2>
+
+            <dl>
+                <dt>{{ 'Project'|trans }}</dt>
+                <dd>{{ project.name }}</dd>
+
+                <dt>{{ 'Version'|trans }}</dt>
+                <dd>{{ firmware.version.value }}</dd>
+
+                <dt>{{ 'Status'|trans }}</dt>
+                <dd>{{ firmware.status.value }}</dd>
+
+                <dt>{{ 'Firmware ID'|trans }}</dt>
+                <dd><code>{{ firmware.id }}</code></dd>
+
+                <dt>{{ 'Generation attempt'|trans }}</dt>
+                <dd><code>{{ attemptId }}</code></dd>
+
+                <dt>{{ 'Generated at'|trans }}</dt>
+                <dd>
+                    {% if attemptId is not null %}
+                        <code>{{ attemptId }}</code>
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+
+                <dt>{{ 'Manifest checksum'|trans }}</dt>
+                <dd>
+                    {% if firmware.manifestChecksum is not null %}
+                        <code>{{ firmware.manifestChecksum }}</code>
+                    {% else %}
+                        —
+                    {% endif %}
+                </dd>
+            </dl>
+        </section>
+
+        {% if firmware.status.value == 'invalid' %}
+            <section>
+                <h2>{{ 'Generation failed'|trans }}</h2>
+
+                <p role="alert">
+                    {{ 'Firmware generation did not complete successfully. No generated source files are available for this attempt.'|trans }}
+                </p>
+
+                {% if attemptId is not null %}
+                    <p>
+                        {{ 'Generation attempt'|trans }}:
+                        <code>{{ attemptId }}</code>
+                    </p>
+                {% endif %}
+
+                <p>
+                    {{ 'Check the application logs and Messenger failed messages for the generation error.'|trans }}
+                </p>
+            </section>
+        {% elseif firmware.status.value == 'generating' %}
+            <section>
+                <h2>{{ 'Generation in progress'|trans }}</h2>
+                <p>{{ 'Firmware source generation has not completed yet.'|trans }}</p>
+            </section>
+        {% elseif firmware.status.value == 'draft' %}
+            <section>
+                <h2>{{ 'Draft firmware'|trans }}</h2>
+                <p>{{ 'Source files have not been generated yet.'|trans }}</p>
+            </section>
+        {% endif %}
+
+        <section>
+            <h2>{{ 'Generated source files'|trans }}</h2>
+
+            {% if files is empty %}
+                <p>{{ 'No generated files were found for this generation attempt.'|trans }}</p>
+            {% else %}
+                <table>
+                    <thead>
+                    <tr>
+                        <th>{{ 'Path'|trans }}</th>
+                        <th>{{ 'Size'|trans }}</th>
+                        <th>SHA-256</th>
+                        <th>{{ 'Action'|trans }}</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for file in files %}
+                        <tr>
+                            <td><code>{{ file.path }}</code></td>
+                            <td>{{ file.size|number_format(0, '.', ',') }} bytes</td>
+                            <td><code>{{ file.checksum }}</code></td>
+                            <td>
+                                {% if file.size <= 1048576 %}
+                                    <a href="{{ path('app_project_firmware_source', {
+                                        '_locale': locale,
+                                        'projectId': project.id,
+                                        'firmwareId': firmware.id,
+                                        'path': file.path
+                                    }) }}">
+                                        {{ 'View text file'|trans }}
+                                    </a>
+                                {% else %}
+                                    {{ 'Preview unavailable (file too large)'|trans }}
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>{{ 'Libraries included in this generation'|trans }}</h2>
+
+            {% if manifest is null %}
+                <p role="alert">
+                    {{ 'The firmware manifest is missing or invalid.'|trans }}
+                </p>
+            {% elseif manifest.libraries is not defined or manifest.libraries is empty %}
+                <p role="alert">
+                    {{ 'No custom libraries are recorded in this firmware manifest.'|trans }}
+                </p>
+            {% else %}
+                {% for library in manifest.libraries %}
+                    <article>
+                        <h3>{{ library.library_name|default(library.name|default('Custom library')) }}</h3>
+
+                        <pre>{{ library|json_encode(constant('JSON_PRETTY_PRINT')) }}</pre>
+                    </article>
+                {% endfor %}
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

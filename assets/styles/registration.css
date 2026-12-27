@@ -1,0 +1,442 @@
+
+/*
+ * ================================================================
+ * OmniESP — Registration Interface
+ * ================================================================
+ *
+ * Purpose:
+ * Provides the complete visual design for account registration
+ * and registration confirmation pages.
+ *
+ * Design:
+ * Industrial engineering interface using graphite backgrounds,
+ * metallic borders and orange accent colors.
+ *
+ * Responsive:
+ * Supports desktop, tablet and mobile layouts.
+ */
+
+/* ================================================================
+   1. PAGE LAYOUT
+   ================================================================ */
+
+.registration-page {
+    min-height: 100vh;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 45px 20px;
+    background:
+        radial-gradient(
+            ellipse at 50% 0%,
+            rgba(242, 140, 40, 0.07),
+            transparent 55%
+        ),
+        #111820;
+    color: #e8edf2;
+    font-family: inherit;
+}
+
+.registration-container {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+}
+
+/* ================================================================
+   2. BRAND HEADER
+   ================================================================ */
+
+.registration-page .auth-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.registration-page .auth-brand-icon {
+    width: 58px;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    border: 1px solid rgba(242, 140, 40, 0.5);
+    border-radius: 14px;
+    background: rgba(242, 140, 40, 0.09);
+    color: #f28c28;
+    font-size: 25px;
+}
+
+.registration-page .auth-brand-name {
+    color: #f1f4f7;
+    font-size: 1.65rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+}
+
+.registration-page .auth-brand-description {
+    margin: 7px 0 0;
+    color: #8996a5;
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+}
+
+/* ================================================================
+   3. REGISTRATION CARD
+   ================================================================ */
+
+.registration-page .auth-card {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 38px;
+    border: 1px solid #303b47;
+    border-radius: 12px;
+    background: #19232e;
+    box-shadow: 0 18px 55px rgba(0, 0, 0, 0.32);
+}
+
+.registration-page .auth-card-header {
+    margin-bottom: 30px;
+}
+
+.registration-page .auth-eyebrow {
+    display: inline-block;
+    margin-bottom: 10px;
+    color: #f28c28;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.15em;
+}
+
+.registration-page .auth-card-header h1,
+.registration-page .registration-success-card h1 {
+    margin: 0;
+    color: #f1f4f7;
+    font-size: 1.75rem;
+    font-weight: 750;
+    line-height: 1.3;
+}
+
+.registration-page .auth-card-header p {
+    margin: 10px 0 0;
+    color: #9aa6b4;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+/* ================================================================
+   4. REGISTRATION FORM
+   ================================================================ */
+
+.registration-page .registration-form {
+    width: 100%;
+}
+
+.registration-page .registration-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 20px;
+}
+
+.registration-page .registration-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 9px;
+}
+
+.registration-page .registration-field label {
+    color: #c3ccd6;
+    font-size: 0.82rem;
+    font-weight: 650;
+}
+
+.registration-page .registration-field input {
+    width: 100%;
+    min-height: 45px;
+    box-sizing: border-box;
+    padding: 11px 13px;
+    border: 1px solid #3b4856;
+    border-radius: 6px;
+    outline: none;
+    background: #111a23;
+    color: #edf1f5;
+    font-family: inherit;
+    font-size: 0.88rem;
+    transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        background 0.2s ease;
+}
+
+.registration-page .registration-field input::placeholder {
+    color: #687686;
+}
+
+.registration-page .registration-field input:hover {
+    border-color: #647386;
+}
+
+.registration-page .registration-field input:focus {
+    border-color: #f28c28;
+    background: #141f2a;
+    box-shadow: 0 0 0 3px rgba(242, 140, 40, 0.12);
+}
+
+/* Browser autofill appearance */
+
+.registration-page .registration-field input:-webkit-autofill,
+.registration-page .registration-field input:-webkit-autofill:hover,
+.registration-page .registration-field input:-webkit-autofill:focus {
+    -webkit-text-fill-color: #edf1f5;
+    transition: background-color 9999s ease-in-out 0s;
+}
+
+/* ================================================================
+   5. VALIDATION ERRORS
+   ================================================================ */
+
+.registration-page .registration-field ul {
+    margin: 0;
+    padding-left: 18px;
+    color: #ff8585;
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.registration-page .form-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 15px;
+    margin-bottom: 20px;
+    border-radius: 7px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+}
+
+.registration-page .form-alert-error {
+    border: 1px solid rgba(235, 85, 85, 0.4);
+    background: rgba(180, 45, 45, 0.12);
+    color: #ffaaaa;
+}
+
+.registration-page .form-alert i {
+    margin-top: 2px;
+    color: #ff7777;
+}
+
+/* ================================================================
+   6. PASSWORD INFORMATION
+   ================================================================ */
+
+.registration-page .registration-password-hint {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 22px;
+    color: #8996a5;
+    font-size: 0.78rem;
+}
+
+.registration-page .registration-password-hint i {
+    color: #f28c28;
+}
+
+/* ================================================================
+   7. PRIMARY BUTTON
+   ================================================================ */
+
+.registration-page .auth-submit {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-sizing: border-box;
+    margin-top: 27px;
+    padding: 12px 20px;
+    border: 1px solid #f28c28;
+    border-radius: 6px;
+    background: #f28c28;
+    color: #171b20;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 750;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.registration-page .auth-submit:hover {
+    border-color: #ffad55;
+    background: #ffad55;
+    box-shadow: 0 5px 20px rgba(242, 140, 40, 0.18);
+    transform: translateY(-1px);
+}
+
+.registration-page .auth-submit:focus-visible {
+    outline: 3px solid rgba(242, 140, 40, 0.4);
+    outline-offset: 3px;
+}
+
+/* ================================================================
+   8. LOGIN LINK
+   ================================================================ */
+
+.registration-page .auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 28px 0 20px;
+    color: #748293;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.registration-page .auth-divider::before,
+.registration-page .auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #35414e;
+}
+
+.registration-page .auth-secondary-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #f28c28;
+    font-size: 0.87rem;
+    font-weight: 650;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.registration-page .auth-secondary-link:hover {
+    color: #ffb66b;
+}
+
+/* ================================================================
+   9. REGISTRATION SUCCESS PAGE
+   ================================================================ */
+
+.registration-page .registration-success-card {
+    max-width: 600px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.registration-page .success-icon {
+    width: 76px;
+    height: 76px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 25px;
+    border: 1px solid rgba(242, 140, 40, 0.4);
+    border-radius: 50%;
+    background: rgba(242, 140, 40, 0.08);
+    color: #f28c28;
+    font-size: 2rem;
+}
+
+.registration-page .registration-success-card > p {
+    color: #9aa6b4;
+    line-height: 1.7;
+}
+
+.registration-page .success-information {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 18px;
+    margin: 25px 0;
+    border: 1px solid #35414e;
+    border-radius: 8px;
+    background: #141e28;
+    text-align: left;
+}
+
+.registration-page .success-information i {
+    margin-top: 3px;
+    color: #f28c28;
+}
+
+.registration-page .success-information p {
+    margin: 0;
+    color: #aab5c1;
+    font-size: 0.86rem;
+    line-height: 1.7;
+}
+
+.registration-page .auth-submit-link {
+    margin-top: 25px;
+}
+
+/* ================================================================
+   10. FOOTER
+   ================================================================ */
+
+.registration-page .auth-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-top: 24px;
+    color: #748293;
+    font-size: 0.66rem;
+    font-weight: 650;
+    letter-spacing: 0.09em;
+}
+
+/* ================================================================
+   11. RESPONSIVE DESIGN
+   ================================================================ */
+
+@media (max-width: 650px) {
+    .registration-page {
+        align-items: flex-start;
+        padding: 28px 15px;
+    }
+
+    .registration-page .auth-card {
+        padding: 27px 22px;
+    }
+
+    .registration-page .registration-fields {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+    }
+
+    .registration-page .auth-card-header h1 {
+        font-size: 1.5rem;
+    }
+
+    .registration-page .auth-footer {
+        flex-direction: column;
+        text-align: center;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 360px) {
+    .registration-page .auth-card {
+        padding: 22px 16px;
+    }
+
+    .registration-page .auth-brand-name {
+        font-size: 1.4rem;
+    }
+}

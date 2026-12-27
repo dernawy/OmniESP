@@ -1,0 +1,509 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Firmware\Presentation\Controller;
+
+use App\Modules\Build\Application\Service\BuildJobSubmissionService;
+use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
+use App\Modules\Build\Application\Contract\BuildArtifactStorageInterface;
+use App\Modules\Build\Domain\Enum\BuildArtifactType;
+use App\Modules\Build\Domain\ValueObject\BuildTarget;
+use App\Modules\Device\Application\Service\DeviceManagementService;
+use App\Modules\Device\Domain\Repository\DeviceRepositoryInterface;
+use App\Modules\Firmware\Domain\Entity\Firmware;
+use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
+use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
+use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
+use App\Modules\Firmware\Application\Service\FirmwareGenerationSubmissionService;
+use App\Modules\Firmware\Application\Service\FirmwareDeletionService;
+use App\Modules\Firmware\Application\Contract\FirmwareTransactionInterface;
+use App\Modules\Project\Application\Service\ProjectAccessAuthorizationService;
+use App\Modules\Project\Domain\Entity\Project;
+use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
+use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
+use App\Modules\User\Domain\Entity\User;
+use DomainException;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Throwable;
+use Psr\Log\LoggerInterface;
+
+#[Route('/{_locale<%app.supported_locales%>}/projects/{projectId}/firmware', name: 'app_project_firmware_')]
+final class ProjectFirmwareController extends AbstractController
+{
+    public function __construct(
+        private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly ProjectAccessAuthorizationService $projectAuthorization,
+        private readonly DeviceManagementService $deviceManagement,
+        private readonly FirmwareRepositoryInterface $firmwareRepository,
+        private readonly FirmwareGenerationSubmissionService $firmwareGenerationSubmission,
+        private readonly BuildJobSubmissionService $buildSubmission,
+        private readonly BuildJobRepositoryInterface $buildJobs,
+        private readonly BuildArtifactStorageInterface $buildArtifactStorage,
+        private readonly FirmwareDeletionService $firmwareDeletion,
+        private readonly FirmwareTransactionInterface $firmwareTransaction,
+        private readonly DeviceRepositoryInterface $deviceRepository,
+        private readonly FirmwareArtifactStorageInterface $artifactStorage,
+        private readonly LoggerInterface $logger,
+    ) {
+    }
+
+    #[Route('', name: 'index', methods: ['GET'])]
+    public function index(string $_locale, string $projectId): Response
+    {
+        $project = $this->getEditableProject($projectId);
+        $devices = $this->deviceManagement->listActiveByProject($projectId);
+        $firmwares = $this->firmwareRepository->findByProject($projectId);
+        $firmwareCountsByDevice = [];
+        foreach ($devices as $device) $firmwareCountsByDevice[$device->getId()] = $this->firmwareRepository->countActiveByProjectAndDevice($projectId, $device->getId());
+        $buildsByFirmware = [];
+        $successfulBuildsByFirmware = [];
+        foreach ($firmwares as $firmware) {
+            $buildsByFirmware[$firmware->getId()] = $this->buildJobs->findRecentByProjectAndFirmware($projectId, $firmware->getId());
+            $successfulBuildsByFirmware[$firmware->getId()] = $this->buildJobs->findSuccessfulByProjectAndFirmware($projectId, $firmware->getId(), 1);
+        }
+
+        return $this->render('firmware/project_index.html.twig', [
+            'locale' => $_locale,
+            'project' => $project,
+            'devices' => $devices,
+            'firmwares' => $firmwares,
+            'buildsByFirmware' => $buildsByFirmware,
+            'successfulBuildsByFirmware' => $successfulBuildsByFirmware,
+            'firmwareCountsByDevice' => $firmwareCountsByDevice,
+            'targetTypes' => FirmwareTargetType::cases(),
+        ]);
+    }
+
+    #[Route('/{firmwareId}', name: 'show', methods: ['GET'])]
+    public function show(
+        string $_locale,
+        string $projectId,
+        string $firmwareId,
+    ): Response {
+        $project = $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
+
+        $attempt = $firmware->getGenerationAttemptId();
+        $attemptId = $attempt?->getValue();
+
+        $files = [];
+        $manifest = null;
+
+        // Only expose source artifacts after successful generation.
+        if (
+            $firmware->getStatus() === FirmwareStatus::GENERATED
+            && $attemptId !== null
+        ) {
+            $files = $this->artifactStorage->listFiles(
+                $firmware->getId(),
+                $attemptId,
+            );
+
+            foreach ($files as $file) {
+                if ($file->getPath() !== 'omni-firmware-manifest.json') {
+                    continue;
+                }
+
+                try {
+                    $decoded = json_decode(
+                        $file->getContent(),
+                        true,
+                        512,
+                        JSON_THROW_ON_ERROR,
+                    );
+
+                    if (is_array($decoded)) {
+                        $manifest = $decoded;
+                    }
+                } catch (JsonException $exception) {
+                    $this->logger->warning(
+                        'The generated firmware manifest is not valid JSON.',
+                        [
+                            'firmware_id' => $firmwareId,
+                            'attempt_id' => $attemptId,
+                            'exception' => $exception,
+                        ],
+                    );
+                }
+
+                break;
+            }
+        }
+
+        return $this->render('firmware/show.html.twig', [
+            'locale' => $_locale,
+            'project' => $project,
+            'firmware' => $firmware,
+            'attemptId' => $attemptId,
+            'files' => $files,
+            'manifest' => $manifest,
+        ]);
+    }
+
+    /**
+     * Displays one generated text source file.
+     *
+     * Binary files and files larger than 1 MiB are not rendered in the browser.
+     */
+    #[Route('/{firmwareId}/source', name: 'source', methods: ['GET'],)]
+    public function source(Request $request, string $projectId, string $firmwareId,): Response {
+
+        $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
+
+        if ($firmware->getStatus() !== FirmwareStatus::GENERATED) {
+            throw $this->createNotFoundException('Generated firmware not found.');
+        }
+
+        $attemptId = $firmware->getGenerationAttemptId();
+
+        if ($attemptId === null) {
+            throw $this->createNotFoundException('The firmware has no generation attempt.',);
+        }
+
+        $path = (string) $request->query->get('path', '');
+
+        // The path must match a file recorded in this firmware's metadata.
+        $knownFile = null;
+
+        foreach ($firmware->getSourceFiles() as $file) {
+            if ($file->getPath() === $path) {
+                $knownFile = $file;
+                break;
+            }
+        }
+
+        if ($knownFile === null) {
+            throw $this->createNotFoundException('Source file not found.');
+        }
+
+        if ($knownFile->getSize() > 1024 * 1024) {
+            throw $this->createAccessDeniedException('Files larger than 1 MiB cannot be previewed.',);
+        }
+
+        $content = $this->artifactStorage->read($firmware->getId(), $attemptId->getValue(), $knownFile->getPath(),);
+
+        if ($content === null || str_contains($content, "\0") || !mb_check_encoding($content, 'UTF-8')) {
+            throw $this->createNotFoundException('The requested file is unavailable as text.',);
+        }
+
+        if (!hash_equals($knownFile->getChecksum(), hash('sha256', $content))) {
+            $this->logger->critical(
+                'A generated firmware source file failed its checksum verification.',
+                ['firmware_id' => $firmwareId, 'attempt_id' => $attemptId->getValue(), 'path' => $knownFile->getPath(),],
+            );
+
+            throw $this->createNotFoundException('The source file failed integrity verification.',);
+        }
+
+        return new Response(
+            $content,
+            Response::HTTP_OK,
+            [
+                'Content-Type' => 'text/plain; charset=UTF-8',
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; sandbox",
+                'Cache-Control' => 'private, no-store',
+            ],
+        );
+    }
+
+    #[Route('/create', name: 'create', methods: ['POST'])]
+    public function create(Request $request, string $_locale, string $projectId,): Response {
+
+        $this->getEditableProject($projectId);
+
+        if (!$this->isCsrfTokenValid('create_project_firmware_' . $projectId, (string) $request->request->get('_token'),)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        try {
+
+            $deviceId = trim((string) $request->request->get('device_id'));
+            $name = trim((string) $request->request->get('name'));
+            $version = new FirmwareVersion((string) $request->request->get('version'),);
+
+            $firmware = $this->firmwareTransaction->transactional(function () use ($projectId, $deviceId, $name, $version): Firmware {
+                $this->assertActiveProjectDevice($deviceId, $projectId);
+                $device = $this->deviceRepository->findByIdForUpdate($deviceId);
+                if ($device === null || $device->getProjectId() !== $projectId) throw new DomainException('The selected device is unavailable.');
+                if ($this->firmwareRepository->countActiveByProjectAndDevice($projectId, $deviceId) >= 2) {
+                    throw new DomainException('The Free plan allows up to 2 firmware versions per device.');
+                }
+                if ($this->firmwareRepository->findByProjectDeviceAndVersion($projectId, $deviceId, $version->getValue()) !== null) {
+                    throw new DomainException('A firmware with this version already exists for this device.');
+                }
+                $firmware = Firmware::create($projectId, $deviceId, $name, $version);
+                $this->firmwareRepository->save($firmware);
+                return $firmware;
+            });
+
+            $this->addFlash('success', 'Firmware draft created.');
+        }
+        catch (DomainException | \InvalidArgumentException | JsonException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+        catch (Throwable) {
+            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.',);
+        }
+
+        return $this->redirectToRoute('app_project_firmware_index', [
+            '_locale' => $_locale,
+            'projectId' => $projectId,
+        ]);
+    }
+
+    #[Route('/{firmwareId}/generation-status', name: 'generation_status', methods: ['GET'])]
+    public function generationStatus(string $_locale, string $projectId, string $firmwareId): JsonResponse
+    {
+        $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        return new JsonResponse([
+            'status' => $firmware->getStatus()->value,
+            'progress' => $firmware->getGenerationProgress(),
+            'message' => $firmware->getGenerationMessage(),
+            'error' => $firmware->getGenerationError(),
+        ], Response::HTTP_OK, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/{firmwareId}/download/bin', name: 'download_bin', methods: ['GET'])]
+    public function downloadBinary(string $projectId, string $firmwareId): Response
+    {
+        $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
+        $build = $this->buildJobs->findSuccessfulByProjectAndFirmware($projectId, $firmwareId, 1)[0] ?? null;
+        $artifact = $this->findArtifact($build, 'firmware.bin');
+        if ($artifact === null) throw $this->createNotFoundException('A successful firmware.bin is not available.');
+        $contents = $this->buildArtifactStorage->read($artifact);
+        if ($contents === null) throw $this->createNotFoundException('The stored firmware binary is unavailable.');
+        return new Response($contents, Response::HTTP_OK, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware.bin'),
+            'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/{firmwareId}/download/zip', name: 'download_zip', methods: ['GET'])]
+    public function downloadBuildFiles(string $projectId, string $firmwareId): Response
+    {
+        $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
+        if (!class_exists(\ZipArchive::class)) throw new ServiceUnavailableHttpException(null, 'ZIP support is unavailable.');
+        $build = $this->buildJobs->findSuccessfulByProjectAndFirmware($projectId, $firmwareId, 1)[0] ?? null;
+        if (!$build instanceof \App\Modules\Build\Domain\Entity\BuildJob) throw $this->createNotFoundException('A successful build is not available.');
+        $result = $build->getResult();
+        $files = [];
+        foreach ($result?->getArtifacts() ?? [] as $artifact) {
+            if (in_array($artifact->fileName, ['firmware.bin', 'firmware.elf', 'firmware.map', 'partitions.bin', 'bootloader.bin'], true)) $files[] = $artifact;
+        }
+        if ($files === []) throw $this->createNotFoundException('No downloadable build files were found.');
+        $temporary = tempnam(sys_get_temp_dir(), 'omniesp-build-');
+        if ($temporary === false) throw new \RuntimeException('Unable to prepare the build archive.');
+        try {
+            $zip = new \ZipArchive();
+            if ($zip->open($temporary, \ZipArchive::OVERWRITE) !== true) throw new \RuntimeException('Unable to create the build archive.');
+            foreach ($files as $artifact) {
+                $contents = $this->buildArtifactStorage->read($artifact);
+                if ($contents === null || !$zip->addFromString($artifact->fileName, $contents)) throw new \RuntimeException('A build artifact could not be added to the archive.');
+            }
+            if (!$zip->close()) throw new \RuntimeException('Unable to finalize the build archive.');
+            $contents = file_get_contents($temporary);
+            if ($contents === false) throw new \RuntimeException('Unable to read the completed build archive.');
+            return new Response($contents, Response::HTTP_OK, [
+                'Content-Type' => 'application/zip',
+                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-build-' . $firmware->getVersion()->getValue() . '.zip'),
+                'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } finally {
+            if (is_file($temporary)) @unlink($temporary);
+        }
+    }
+
+    private function findArtifact(?\App\Modules\Build\Domain\Entity\BuildJob $build, string $fileName): ?\App\Modules\Build\Domain\ValueObject\BuildArtifact
+    {
+        foreach ($build?->getResult()?->getArtifacts() ?? [] as $artifact) {
+            if ($artifact->fileName === $fileName && $artifact->type === BuildArtifactType::FIRMWARE_BINARY) return $artifact;
+        }
+        return null;
+    }
+    #[Route('/{firmwareId}/build', name: 'build', methods: ['POST'])]
+    public function build(Request $request, string $_locale, string $projectId, string $firmwareId): Response
+    {
+        $this->getEditableProject($projectId);
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
+
+        if (!$this->isCsrfTokenValid('submit_project_firmware_build_' . $firmwareId, (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        try {
+            $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId);
+            $environment = trim((string) $request->request->get('environment', ''));
+
+            if ($firmware->getStatus()->canStartGeneration()) {
+                $target = new BuildTarget('ESP32', $environment);
+                $configuration = new FirmwareGenerationConfiguration(
+                    FirmwareTargetType::MCU,
+                    'esp32',
+                    'esp32',
+                    'platformio',
+                    'arduino',
+                    [
+                        'board' => 'esp32dev',
+                        'build_environment' => $target->environment,
+                    ],
+                );
+
+                $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration);
+
+                if ($queued->getStatus() !== FirmwareStatus::QUEUED) {
+                    throw new DomainException('Firmware source generation was not queued successfully.');
+                }
+
+                $this->addFlash('success', 'Firmware source generation was queued. Generate firmware will be available when source generation completes.');
+            } elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
+                $configuration = $firmware->getGenerationConfiguration();
+
+                if ($configuration === null) {
+                    throw new DomainException('The firmware has no saved generation configuration.');
+                }
+
+                $savedEnvironment = $configuration->options['build_environment'] ?? null;
+                $environment = is_string($savedEnvironment) && $savedEnvironment !== ''
+                    ? $savedEnvironment
+                    : $environment;
+                $target = new BuildTarget(strtoupper($configuration->platformCode), $environment);
+                $user = $this->getUser();
+                if (!$user instanceof User) {
+                    throw $this->createAccessDeniedException('Authentication is required.');
+                }
+                $job = $this->buildSubmission->submit($firmware->getId(), $projectId, $target, $user->getId());
+
+                if ($request->isXmlHttpRequest()) {
+                    return new JsonResponse(['jobId' => $job->getId(), 'status' => $job->getStatus()->value]);
+                }
+
+                $this->addFlash('success', sprintf('Build job "%s" is QUEUED.', $job->getId()));
+            } else {
+                throw new DomainException('Firmware must be a draft or generated source before this action can continue.');
+            }
+        } catch (DomainException | \InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            $this->logger->error('Firmware build workflow could not be submitted.', [
+                'exception' => $exception,
+                'firmware_id' => $firmwareId,
+                'project_id' => $projectId,
+            ]);
+            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.');
+        }
+
+        return $this->redirectToRoute('app_project_firmware_index', [
+            '_locale' => $_locale,
+            'projectId' => $projectId,
+        ]);
+    }
+
+    #[Route('/{firmwareId}/delete', name: 'delete', methods: ['POST'])]
+    public function delete(Request $request, string $_locale, string $projectId, string $firmwareId): Response
+    {
+        $this->getEditableProject($projectId);
+        $this->getProjectFirmware($firmwareId, $projectId);
+        if (!$this->isCsrfTokenValid('delete_project_firmware_' . $firmwareId, (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+        try {
+            $this->firmwareDeletion->delete($projectId, $firmwareId);
+            $this->addFlash('success', 'Firmware version deleted. Its history remains available.');
+        } catch (DomainException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            $this->logger->error('Firmware files could not be fully removed.', ['firmware_id' => $firmwareId, 'exception' => $exception]);
+            $this->addFlash('error', 'The version was marked for deletion, but file cleanup needs attention.');
+        }
+        return $this->redirectToRoute('app_project_firmware_index', ['_locale' => $_locale, 'projectId' => $projectId]);
+    }
+    private function getEditableProject(string $projectId): Project
+    {
+        $user = $this->getUser();
+
+        if (!$user instanceof User) {
+            throw $this->createAccessDeniedException(
+                'Authentication is required.',
+            );
+        }
+
+        $this->projectAuthorization->assertCanEdit(
+            $projectId,
+            $user->getId(),
+        );
+
+        $project = $this->projectRepository->findById($projectId);
+
+        if (!$project instanceof Project) {
+            throw $this->createNotFoundException('Project not found.');
+        }
+
+        return $project;
+    }
+
+    private function getProjectFirmware(
+        string $firmwareId,
+        string $projectId,
+    ): Firmware {
+        $firmware = $this->firmwareRepository->findById($firmwareId);
+
+        if (!$firmware instanceof Firmware
+            || $firmware->getProjectId() !== $projectId
+        ) {
+            throw $this->createNotFoundException('Firmware not found.');
+        }
+
+        return $firmware;
+    }
+
+    private function assertActiveProjectDevice(
+        string $deviceId,
+        string $projectId,
+    ): void {
+        $activeDevices = $this->deviceManagement->listActiveByProject(
+            $projectId,
+        );
+
+        foreach ($activeDevices as $device) {
+            if ($device->getId() === $deviceId) {
+                // Also verify the device/project relationship through
+                // the dedicated Device application service.
+                $this->deviceManagement->getByIdAndProject(
+                    $deviceId,
+                    $projectId,
+                );
+
+                return;
+            }
+        }
+
+        throw new DomainException(
+            'The selected device is not active in this project.',
+        );
+    }
+}

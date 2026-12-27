@@ -1,0 +1,432 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Communications — {{ project.name.value }}
+{% endblock %}
+
+{% block main %}
+    <div class="communication-admin">
+        <nav class="communication-admin__breadcrumb">
+            <a href="{{ path('admin_dashboard_communications_index') }}">
+                Project communications
+            </a>
+            <span>/</span>
+            <span>{{ project.name.value }}</span>
+        </nav>
+
+        <header class="communication-admin__header">
+            <div>
+                <h2>{{ project.name.value }}</h2>
+                <p>Configure UART communication between devices belonging to this project.</p>
+                <small>Project ID: {{ project.id }}</small>
+            </div>
+
+            <a
+                class="communication-admin__button communication-admin__button--secondary"
+                href="{{ path('admin_dashboard_communications_index') }}"
+            >
+                Back to projects
+            </a>
+        </header>
+
+        {% for label, messages in app.flashes %}
+            {% for message in messages %}
+                <div class="communication-admin__flash communication-admin__flash--{{ label }}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endfor %}
+
+        <section class="communication-admin__section">
+            <div class="communication-admin__section-header">
+                <div>
+                    <h3>Create UART connection</h3>
+                    <p>
+                        Configure a full-duplex UART link between two active devices.
+                    </p>
+                </div>
+            </div>
+
+            {% if active_devices|length < 2 %}
+                <div class="communication-admin__notice">
+                    At least two active devices are required to create a communication connection.
+                    Activate the required devices before continuing.
+                </div>
+            {% else %}
+                <form
+                    method="post"
+                    action="{{ path('admin_dashboard_communications_create', {
+                        projectId: project.id
+                    }) }}"
+                    class="communication-admin__form"
+                >
+                    <input
+                        type="hidden"
+                        name="_token"
+                        value="{{ csrf_token('communication_create_' ~ project.id) }}"
+                    >
+
+                    <div class="communication-admin__grid">
+                        <div class="communication-admin__field">
+                            <label for="source_device_id">Source device</label>
+                            <select id="source_device_id" name="source_device_id" required>
+                                <option value="">Select source device</option>
+                                {% for device in active_devices %}
+                                    <option value="{{ device.id }}">
+                                        {{ device.id }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="target_device_id">Target device</label>
+                            <select id="target_device_id" name="target_device_id" required>
+                                <option value="">Select target device</option>
+                                {% for device in active_devices %}
+                                    <option value="{{ device.id }}">
+                                        {{ device.id }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="source_tx_pin">Source TX pin</label>
+                            <input
+                                id="source_tx_pin"
+                                name="source_tx_pin"
+                                type="text"
+                                maxlength="64"
+                                placeholder="GPIO17"
+                                required
+                            >
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="source_rx_pin">Source RX pin</label>
+                            <input
+                                id="source_rx_pin"
+                                name="source_rx_pin"
+                                type="text"
+                                maxlength="64"
+                                placeholder="GPIO16"
+                                required
+                            >
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="target_tx_pin">Target TX pin</label>
+                            <input
+                                id="target_tx_pin"
+                                name="target_tx_pin"
+                                type="text"
+                                maxlength="64"
+                                placeholder="GPIO16"
+                                required
+                            >
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="target_rx_pin">Target RX pin</label>
+                            <input
+                                id="target_rx_pin"
+                                name="target_rx_pin"
+                                type="text"
+                                maxlength="64"
+                                placeholder="GPIO17"
+                                required
+                            >
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="baud_rate">Baud rate</label>
+                            <input
+                                id="baud_rate"
+                                name="baud_rate"
+                                type="number"
+                                min="1"
+                                max="10000000"
+                                value="2000000"
+                                required
+                            >
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="data_bits">Data bits</label>
+                            <select id="data_bits" name="data_bits" required>
+                                <option value="8" selected>8</option>
+                                <option value="7">7</option>
+                                <option value="6">6</option>
+                                <option value="5">5</option>
+                            </select>
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="parity">Parity</label>
+                            <select id="parity" name="parity" required>
+                                {% for parity in parity_options %}
+                                    <option value="{{ parity.value }}"
+                                            {% if parity.value == 'none' %}selected{% endif %}
+                                    >
+                                        {{ parity.label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="communication-admin__field">
+                            <label for="stop_bits">Stop bits</label>
+                            <select id="stop_bits" name="stop_bits" required>
+                                <option value="1" selected>1</option>
+                                <option value="2">2</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="communication-admin__button">
+                        Create UART connection
+                    </button>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="communication-admin__section">
+            <div class="communication-admin__section-header">
+                <div>
+                    <h3>Existing communication connections</h3>
+                    <p>
+                        {{ connections|length }} connection(s) configured for this project.
+                    </p>
+                </div>
+            </div>
+
+            {% if connections is empty %}
+                <div class="communication-admin__empty">
+                    <h3>No communication connections</h3>
+                    <p>Create a UART connection to link two project devices.</p>
+                </div>
+            {% else %}
+                {% for connection in connections %}
+                    <article class="communication-admin__connection">
+                        <div class="communication-admin__connection-header">
+                            <div>
+                                <h4>UART connection</h4>
+                                <small>{{ connection.id }}</small>
+                            </div>
+
+                            <span class="communication-admin__status
+                                {% if connection.active %}
+                                    communication-admin__status--active
+                                {% else %}
+                                    communication-admin__status--inactive
+                                {% endif %}
+                            ">
+                                {{ connection.active ? 'Active' : 'Inactive' }}
+                            </span>
+                        </div>
+
+                        <div class="communication-admin__connection-details">
+                            <p>
+                                <strong>Source device:</strong>
+                                {{ connection.sourceDeviceId }}
+                            </p>
+                            <p>
+                                <strong>Target device:</strong>
+                                {{ connection.targetDeviceId }}
+                            </p>
+                            <p>
+                                <strong>Protocol:</strong>
+                                {{ connection.protocol.value|upper }}
+                            </p>
+                            <p>
+                                <strong>Mode:</strong>
+                                {{ connection.communicationMode.value|replace({'_': ' '})|title }}
+                            </p>
+                        </div>
+
+                        <form
+                            method="post"
+                            action="{{ path('admin_dashboard_communications_update', {
+                                projectId: project.id,
+                                connectionId: connection.id
+                            }) }}"
+                            class="communication-admin__form"
+                        >
+                            <input
+                                type="hidden"
+                                name="_token"
+                                value="{{ csrf_token('communication_update_' ~ connection.id) }}"
+                            >
+
+                            <h5>UART configuration</h5>
+
+                            <div class="communication-admin__grid">
+                                <div class="communication-admin__field">
+                                    <label>Source TX pin</label>
+                                    <input
+                                        name="source_tx_pin"
+                                        type="text"
+                                        maxlength="64"
+                                        value="{{ connection.sourceTxPin }}"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Source RX pin</label>
+                                    <input
+                                        name="source_rx_pin"
+                                        type="text"
+                                        maxlength="64"
+                                        value="{{ connection.sourceRxPin }}"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Target TX pin</label>
+                                    <input
+                                        name="target_tx_pin"
+                                        type="text"
+                                        maxlength="64"
+                                        value="{{ connection.targetTxPin }}"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Target RX pin</label>
+                                    <input
+                                        name="target_rx_pin"
+                                        type="text"
+                                        maxlength="64"
+                                        value="{{ connection.targetRxPin }}"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Baud rate</label>
+                                    <input
+                                        name="baud_rate"
+                                        type="number"
+                                        min="1"
+                                        max="10000000"
+                                        value="{{ connection.baudRate }}"
+                                        required
+                                    >
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Data bits</label>
+                                    <select name="data_bits" required>
+                                        {% for bits in [5, 6, 7, 8] %}
+                                            <option value="{{ bits }}"
+                                                    {% if connection.dataBits == bits %}selected{% endif %}
+                                            >
+                                                {{ bits }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Parity</label>
+                                    <select name="parity" required>
+                                        {% for parity in parity_options %}
+                                            <option value="{{ parity.value }}"
+                                                    {% if connection.parity.value == parity.value %}selected{% endif %}
+                                            >
+                                                {{ parity.label }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div class="communication-admin__field">
+                                    <label>Stop bits</label>
+                                    <select name="stop_bits" required>
+                                        {% for bits in [1, 2] %}
+                                            <option value="{{ bits }}"
+                                                    {% if connection.stopBits == bits %}selected{% endif %}
+                                            >
+                                                {{ bits }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="communication-admin__button">
+                                Update connection
+                            </button>
+                        </form>
+
+                        <div class="communication-admin__actions">
+                            {% if connection.active %}
+                                <form
+                                    method="post"
+                                    action="{{ path('admin_dashboard_communications_deactivate', {
+                                        projectId: project.id,
+                                        connectionId: connection.id
+                                    }) }}"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="_token"
+                                        value="{{ csrf_token('communication_deactivate_' ~ connection.id) }}"
+                                    >
+                                    <button
+                                        type="submit"
+                                        class="communication-admin__button communication-admin__button--secondary"
+                                    >
+                                        Deactivate
+                                    </button>
+                                </form>
+                            {% else %}
+                                <form
+                                    method="post"
+                                    action="{{ path('admin_dashboard_communications_activate', {
+                                        projectId: project.id,
+                                        connectionId: connection.id
+                                    }) }}"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="_token"
+                                        value="{{ csrf_token('communication_activate_' ~ connection.id) }}"
+                                    >
+                                    <button type="submit" class="communication-admin__button">
+                                        Activate
+                                    </button>
+                                </form>
+                            {% endif %}
+
+                            <form
+                                method="post"
+                                action="{{ path('admin_dashboard_communications_remove', {
+                                    projectId: project.id,
+                                    connectionId: connection.id
+                                }) }}"
+                                onsubmit="return confirm('Remove this communication connection?');"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="_token"
+                                    value="{{ csrf_token('communication_remove_' ~ connection.id) }}"
+                                >
+                                <button
+                                    type="submit"
+                                    class="communication-admin__button communication-admin__button--danger"
+                                >
+                                    Remove
+                                </button>
+                            </form>
+                        </div>
+                    </article>
+                {% endfor %}
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

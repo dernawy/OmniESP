@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ 'Firmware deployment'|trans }} - {{ firmware.name }}</title>
+</head>
+<body>
+<main>
+    <h1>{{ 'Firmware deployment'|trans }}</h1>
+
+    <p>
+        {{ 'Project'|trans }}: {{ project.name }}
+    </p>
+
+    <p>
+        {{ 'Firmware'|trans }}: {{ firmware.name }}
+    </p>
+
+    <p>
+        {{ 'Version'|trans }}: {{ firmware.version }}
+    </p>
+
+    <p>
+        <a href="{{ path('app_project_firmware_index', {
+            '_locale': locale,
+            'projectId': project.id
+        }) }}">
+            {{ 'Back to firmware versions'|trans }}
+        </a>
+    </p>
+
+    {% for message in app.flashes('success') %}
+        <p role="status">{{ message|trans }}</p>
+    {% endfor %}
+
+    {% for message in app.flashes('error') %}
+        <p role="alert">{{ message|trans }}</p>
+    {% endfor %}
+
+    <section>
+        <h2>{{ 'Successful builds available for deployment'|trans }}</h2>
+
+        {% if availableBuilds is empty %}
+            <p>
+                {{ 'No successful builds are available for this firmware.'|trans }}
+            </p>
+        {% else %}
+            {% for build in availableBuilds %}
+                <article>
+                    <h3>
+                        {{ 'Build'|trans }}:
+                        <code>{{ build.id }}</code>
+                    </h3>
+
+                    <p>
+                        {{ 'Status'|trans }}:
+                        {{ build.status.value }}
+                    </p>
+
+                    <p>
+                        {{ 'Created at'|trans }}:
+                        {{ build.createdAt|date('Y-m-d H:i:s') }}
+                    </p>
+
+                    {% if build.finishedAt %}
+                        <p>
+                            {{ 'Finished at'|trans }}:
+                            {{ build.finishedAt|date('Y-m-d H:i:s') }}
+                        </p>
+                    {% endif %}
+
+                    {% if canDeploy %}
+                        <form method="post" action="{{ path('app_project_deployment_submit', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('submit_deployment_' ~ firmware.id) }}">
+
+                            <input type="hidden" name="build_job_id" value="{{ build.id }}">
+
+                            <label for="strategy_{{ build.id }}">
+                                {{ 'Deployment strategy'|trans }}
+                            </label>
+
+                            <select id="strategy_{{ build.id }}" name="strategy" required>
+                                {% for strategy in strategies %}
+                                    <option value="{{ strategy.value }}">
+                                        {% if strategy == constant('App\\Modules\\Deployment\\Domain\\Enum\\DeploymentStrategy::OTA') %}
+                                            {{ 'Over-the-air (OTA)'|trans }}
+                                        {% else %}
+                                            {{ 'USB / Serial connection'|trans }}
+                                        {% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+
+                            <button type="submit">
+                                {{ 'Submit deployment'|trans }}
+                            </button>
+                        </form>
+                    {% endif %}
+                </article>
+                <hr>
+            {% endfor %}
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>{{ 'Deployment history'|trans }}</h2>
+
+        {% if deploymentHistory is empty %}
+            <p>{{ 'No deployment jobs have been submitted yet.'|trans }}</p>
+        {% else %}
+            {% for deployment in deploymentHistory %}
+                <article>
+                    <h3>
+                        {{ 'Deployment'|trans }}:
+                        <code>{{ deployment.id }}</code>
+                    </h3>
+
+                    <p>
+                        {{ 'Strategy'|trans }}:
+                        {{ deployment.strategy.value }}
+                    </p>
+
+                    <p>
+                        {{ 'Status'|trans }}:
+                        {{ deployment.status.value }}
+                    </p>
+
+                    <p>
+                        {{ 'Attempts'|trans }}:
+                        {{ deployment.attemptCount }}
+                    </p>
+
+                    <p>
+                        {{ 'Created at'|trans }}:
+                        {{ deployment.createdAt|date('Y-m-d H:i:s') }}
+                    </p>
+
+                    {% if deployment.startedAt %}
+                        <p>
+                            {{ 'Started at'|trans }}:
+                            {{ deployment.startedAt|date('Y-m-d H:i:s') }}
+                        </p>
+                    {% endif %}
+
+                    {% if deployment.finishedAt %}
+                        <p>
+                            {{ 'Finished at'|trans }}:
+                            {{ deployment.finishedAt|date('Y-m-d H:i:s') }}
+                        </p>
+                    {% endif %}
+
+                    {% if deployment.failureMessage %}
+                        <p role="alert">
+                            {{ 'Failure reason'|trans }}:
+                            {{ deployment.failureMessage }}
+                        </p>
+                    {% endif %}
+                </article>
+                <hr>
+            {% endfor %}
+        {% endif %}
+    </section>
+</main>
+</body>
+</html>

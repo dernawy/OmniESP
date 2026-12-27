@@ -1,0 +1,161 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ page_title }} | OmniESP
+{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link
+        rel="stylesheet"
+        href="{{ asset('styles/modules/hardware/hardware-component-admin.css') }}"
+    >
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    <script
+        src="{{ asset('scripts/modules/hardware/hardware-component-connection-admin.js') }}"
+        defer
+    ></script>
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-admin">
+        <header class="hardware-admin__header">
+            <div class="hardware-admin__heading">
+                <h1>{{ page_title }}</h1>
+                <p>
+                    Configure how a hardware component connects to a hardware model.
+                </p>
+            </div>
+
+            <a
+                href="{{ path('admin_hardware_component_index') }}"
+                class="hardware-admin__button hardware-admin__button--secondary"
+            >
+                Back to hardware administration
+            </a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-admin__form-panel">
+            {{ form_start(form, {
+                attr: {
+                    class: 'hardware-admin__form'
+                }
+            }) }}
+
+            {{ form_errors(form) }}
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Component and hardware model</legend>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.component) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.hardwareModel) }}
+                </div>
+            </fieldset>
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Connection configuration</legend>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.connectionType) }}
+                </div>
+
+                <div class="hardware-admin__field">
+                    {{ form_row(form.hardwareInterface) }}
+                </div>
+
+                <div class="hardware-admin__field hardware-admin__field--checkbox">
+                    {{ form_row(form.requiresPhysicalPins) }}
+                </div>
+
+                <div
+                    class="hardware-admin__field hardware-admin__field--full"
+                    data-hardware-signals
+                    data-prototype="{{ form_widget(form.signals.vars.prototype)|e('html_attr') }}"
+                    data-index="{{ form.signals|length }}"
+                >
+                    {{ form_label(form.signals) }}
+                    {{ form_errors(form.signals) }}
+
+                    <div
+                        class="hardware-admin__collection"
+                        data-hardware-signals-list
+                    >
+                        {% for signal in form.signals %}
+                            <div class="hardware-admin__collection-item">
+                                {{ form_widget(signal) }}
+                                <button
+                                    type="button"
+                                    class="hardware-admin__button hardware-admin__button--small hardware-admin__button--secondary"
+                                    data-remove-signal
+                                    aria-label="Remove signal"
+                                >
+                                    Remove
+                                </button>
+                                {{ form_errors(signal) }}
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <button
+                        type="button"
+                        class="hardware-admin__button hardware-admin__button--secondary hardware-admin__button--small"
+                        data-add-signal
+                    >
+                        Add signal
+                    </button>
+
+                    {{ form_help(form.signals) }}
+                </div>
+            </fieldset>
+
+            <fieldset class="hardware-admin__fieldset">
+                <legend>Additional information</legend>
+
+                <div class="hardware-admin__field hardware-admin__field--full">
+                    {{ form_row(form.notes) }}
+                </div>
+
+                <div class="hardware-admin__field hardware-admin__field--checkbox">
+                    {{ form_row(form.active) }}
+                </div>
+            </fieldset>
+
+            <div class="hardware-admin__form-actions">
+                <button
+                    type="submit"
+                    class="hardware-admin__button hardware-admin__button--primary"
+                >
+                    {{ is_edit ? 'Save changes' : 'Create connection' }}
+                </button>
+
+                <a
+                    href="{{ path('admin_hardware_component_index') }}"
+                    class="hardware-admin__button hardware-admin__button--secondary"
+                >
+                    Cancel
+                </a>
+            </div>
+
+            {{ form_end(form) }}
+        </section>
+    </main>
+{% endblock %}

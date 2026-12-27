@@ -1,0 +1,91 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Project administration
+{% endblock %}
+
+{% block main %}
+    <section class="project-admin">
+        <header class="project-admin__header">
+            <div>
+                <h1 class="project-admin__title">Projects</h1>
+                <p class="project-admin__description">
+                    Review projects registered on the OmniESP platform.
+                </p>
+            </div>
+
+            <div class="project-admin__count">
+                <span class="project-admin__count-value">
+                    {{ projects|length }}
+                </span>
+                <span class="project-admin__count-label">
+                    Displayed projects
+                </span>
+            </div>
+        </header>
+
+        {% if projects is empty %}
+            <div class="project-admin__empty">
+                <i class="fa fa-solid fa-folder-open" aria-hidden="true"></i>
+                <h2>No projects found</h2>
+                <p>
+                    Projects will appear here when users create them.
+                </p>
+            </div>
+        {% else %}
+            <div class="project-admin__table-wrapper">
+                <table class="project-admin__table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Project ID</th>
+                        <th scope="col">Owner ID</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Revision</th>
+                        <th scope="col">Created</th>
+                        <th scope="col">Last updated</th>
+                    </tr>
+                    </thead>
+
+                    <tbody>
+                    {% for project in projects %}
+                        <tr>
+                            <td class="project-admin__id">
+                                <a href="{{ path('admin_dashboard_projects_show', {id: project.id}) }}">{{ project.id }}</a>
+                            </td>
+
+                            <td class="project-admin__id">
+                                {{ project.ownerId }}
+                            </td>
+
+                            <td>
+                                <span class="project-admin__status
+                                    project-admin__status--{{ project.status.value|lower }}">
+                                    {{ project.status.value|replace({'_': ' '})|title }}
+                                </span>
+                            </td>
+
+                            <td>
+                                {{ project.revisionNumber }}
+                            </td>
+
+                            <td>
+                                {{ project.createdAt|date('Y-m-d H:i') }}
+                            </td>
+
+                            <td>
+                                {{ project.updatedAt|date('Y-m-d H:i') }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if projects|length == page_size %}
+                <p class="project-admin__limit-notice">
+                    Showing the latest {{ page_size }} projects.
+                </p>
+            {% endif %}
+        {% endif %}
+    </section>
+{% endblock %}

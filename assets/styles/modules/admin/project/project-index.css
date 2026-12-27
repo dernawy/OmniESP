@@ -1,0 +1,153 @@
+.project-admin {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+}
+
+.project-admin__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.project-admin__title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.project-admin__description {
+    margin: 0.5rem 0 0;
+    color: var(--text-color, #6b7280);
+}
+
+.project-admin__count {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.2rem;
+}
+
+.project-admin__count-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.project-admin__count-label {
+    color: var(--text-color, #6b7280);
+    font-size: 0.8rem;
+}
+
+.project-admin__table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color, #d1d5db);
+    border-radius: 0.5rem;
+}
+
+.project-admin__table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+
+.project-admin__table th,
+.project-admin__table td {
+    padding: 0.85rem 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color, #d1d5db);
+}
+
+.project-admin__table th {
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--table-header-bg, #f3f4f6);
+}
+
+.project-admin__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.project-admin__table tbody tr:hover {
+    background: var(--table-hover-bg, rgba(127, 127, 127, 0.07));
+}
+
+.project-admin__id {
+    font-family: monospace;
+    font-size: 0.8rem;
+}
+
+.project-admin__status {
+    display: inline-block;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    background: var(--badge-bg, #e5e7eb);
+}
+
+.project-admin__status--active {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.project-admin__status--draft {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.project-admin__status--archived {
+    background: #e5e7eb;
+    color: #374151;
+}
+
+.project-admin__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 4rem 1rem;
+    text-align: center;
+    border: 1px dashed var(--border-color, #d1d5db);
+    border-radius: 0.5rem;
+}
+
+.project-admin__empty > i {
+    font-size: 2rem;
+    opacity: 0.65;
+}
+
+.project-admin__empty h2,
+.project-admin__empty p {
+    margin: 0;
+}
+
+.project-admin__empty p,
+.project-admin__limit-notice {
+    color: var(--text-color, #6b7280);
+}
+
+.project-admin__limit-notice {
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+    .project-admin__header {
+        align-items: stretch;
+    }
+
+    .project-admin__count {
+        align-items: flex-start;
+    }
+
+    .project-admin__table th,
+    .project-admin__table td {
+        padding: 0.7rem;
+    }
+}

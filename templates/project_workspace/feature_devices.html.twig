@@ -1,0 +1,111 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ 'Feature device assignments'|trans }} | OmniESP
+{% endblock %}
+
+{% block body %}
+    <main class="project-workspace-page">
+
+        <header class="project-workspace-page__header">
+            <div>
+                <h1>{{ 'Feature device assignments'|trans }}</h1>
+                <p>
+                    {{ 'Configuration'|trans }}:
+                    <code>{{ configuration.id }}</code>
+                </p>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <p class="project-workspace-page__notice project-workspace-page__notice--success"
+               role="status">
+                {{ message }}
+            </p>
+        {% endfor %}
+
+        {% if error %}
+            <p class="project-workspace-page__notice project-workspace-page__notice--error"
+               role="alert">
+                {{ error }}
+            </p>
+        {% endif %}
+
+        <section class="project-workspace-page__panel">
+            <h2>{{ 'Assigned devices'|trans }}</h2>
+
+            {% if configuration.deviceAssignments is empty %}
+                <p class="project-workspace-page__notice">
+                    {{ 'No devices are assigned to this feature.'|trans }}
+                </p>
+            {% else %}
+                <ul class="project-workspace-page__list">
+                    {% for assignment in configuration.deviceAssignments %}
+                        <li class="project-workspace-page__item">
+                            <div class="project-workspace-page__metadata">
+                            <span>
+                                {{ 'Device ID'|trans }}:
+                                <code>{{ assignment.deviceId }}</code>
+                            </span>
+                                <span>
+                                {{ 'Role'|trans }}:
+                                {{ assignment.role.value }}
+                            </span>
+                                <span>
+                                {{ 'Active'|trans }}:
+                                {{ assignment.active ? 'Yes'|trans : 'No'|trans }}
+                            </span>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        </section>
+
+        <section class="project-workspace-page__panel">
+            <h2>{{ 'Assign an active project device'|trans }}</h2>
+
+            {% if devices is empty %}
+                <p class="project-workspace-page__notice">
+                    {{ 'There are no active devices available in this project.'|trans }}
+                </p>
+            {% else %}
+                <form method="post" class="project-workspace-page__form">
+                    <input type="hidden"
+                           name="_token"
+                           value="{{ csrf_token('assign_feature_device_' ~ configuration.id) }}">
+
+                    <div class="project-workspace-page__field">
+                        <label for="device_id">{{ 'Device'|trans }}</label>
+
+                        <select id="device_id" name="device_id" required>
+                            <option value="">{{ 'Select a device'|trans }}</option>
+
+                            {% for device in devices %}
+                                <option value="{{ device.id }}">
+                                    {{ device.name.value }}
+                                    ({{ device.id }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <button type="submit">
+                        <i class="fa fa-link" aria-hidden="true"></i>
+                        {{ 'Assign device'|trans }}
+                    </button>
+                </form>
+            {% endif %}
+        </section>
+
+        <a class="project-workspace-page__back"
+           href="{{ path('app_project_show', {
+               '_locale': locale,
+               'projectId': projectId
+           }) }}">
+            <i class="fa fa-arrow-left" aria-hidden="true"></i>
+            {{ 'Back to project'|trans }}
+        </a>
+
+    </main>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Parameters — {{ feature.name }}
+{% endblock %}
+
+{% block main %}
+    <div class="feature-parameter-admin">
+        <div class="feature-parameter-toolbar">
+            <div>
+                <p class="feature-parameter-description">
+                    Manage the configuration parameters defined by this feature.
+                </p>
+            </div>
+
+            <a href="{{ path('admin_dashboard_feature_parameter_new', {featureId: feature.id}) }}" class="btn btn-primary"><i class="fa fa-plus" aria-hidden="true"></i> Add parameter</a>
+        </div>
+
+        {% if parameters is empty %}
+            <div class="feature-parameter-empty">
+                <i class="fa fa-sliders" aria-hidden="true"></i>
+                <h2>No parameters defined</h2>
+                <p>This feature does not have any configuration parameters yet.</p>
+            </div>
+        {% else %}
+            <div class="feature-parameter-table-wrapper">
+                <table class="table feature-parameter-table">
+                    <thead>
+                    <tr>
+                        <th>Position</th>
+                        <th>Code</th>
+                        <th>Name</th>
+                        <th>Type</th>
+                        <th>Required</th>
+                        <th>Advanced</th>
+                        <th>Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for parameter in parameters %}
+                        <tr>
+                            <td>{{ parameter.position }}</td>
+                            <td><code>{{ parameter.code }}</code></td>
+                            <td>
+                                <strong>{{ parameter.name }}</strong>
+                                {% if parameter.description %}
+                                    <small>{{ parameter.description }}</small>
+                                {% endif %}
+                            </td>
+                            <td>{{ parameter.dataType.value }}</td>
+                            <td>
+                                {{ parameter.required ? 'Yes' : 'No' }}
+                            </td>
+                            <td>
+                                {{ parameter.advanced ? 'Yes' : 'No' }}
+                            </td>
+                            <td>
+                                <div class="feature-parameter-actions">
+                                    <a href="{{ path('admin_dashboard_feature_parameter_edit', {featureId: feature.id,parameterId: parameter.id}) }}" class="btn btn-sm btn-secondary"><i class="fa fa-pen" aria-hidden="true"></i> Edit</a>
+
+                                    <form method="post" action="{{ path('admin_dashboard_feature_parameter_delete', {featureId: feature.id,parameterId: parameter.id}) }}" onsubmit="return confirm('Delete this parameter definition?');">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('delete_feature_parameter_' ~ parameter.id) }}">
+                                        <button type="submit" class="btn btn-sm btn-danger"><i class="fa fa-trash" aria-hidden="true"></i> Delete</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+
+        <div class="feature-parameter-footer">
+            <a href="{{ path('admin_dashboard_feature_catalog_dashboard') }}" class="btn btn-secondary">Back to Feature Catalog</a>
+        </div>
+    </div>
+{% endblock %}

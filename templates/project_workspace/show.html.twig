@@ -1,0 +1,418 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ project.name }} — {{ 'Project configuration'|trans }}
+{% endblock %}
+
+{% block body %}
+    <main class="project-detail project-workspace-detail">
+
+        <nav class="project-detail__breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ path('app_project_index', {'_locale': locale}) }}">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i>
+                {{ 'My projects'|trans }}
+            </a>
+            <span aria-hidden="true">/</span>
+            <span>{{ project.name }}</span>
+        </nav>
+
+        <header class="project-detail__header project-workspace-detail__header">
+            <div>
+                <h1>{{ project.name }}</h1>
+
+                {% if project.description.value() %}
+                    <p class="project-workspace-detail__description">
+                        {{ project.description.value() }}
+                    </p>
+                {% endif %}
+
+                <div class="project-workspace-detail__metadata">
+                    <span>
+                        <i class="fa fa-microchip" aria-hidden="true"></i>
+                        {{ 'Project type'|trans }}:
+                        <strong>{{ project.typeCode }}</strong>
+                    </span>
+                    <span>
+                        <i class="fa fa-calendar" aria-hidden="true"></i>
+                        {{ 'Last updated'|trans }}:
+                        <strong>{{ project.updatedAt|date('Y-m-d H:i') }}</strong>
+                    </span>
+                </div>
+            </div>
+
+            <span class="project-detail__status project-workspace-detail__status">
+                {{ project.status.value|replace({'_': ' '})|title }}
+            </span>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="project-workspace-detail__alert project-workspace-detail__alert--success" role="status">
+                <i class="fa fa-check-circle" aria-hidden="true"></i>
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('error') %}
+            <div class="project-workspace-detail__alert project-workspace-detail__alert--error" role="alert">
+                <i class="fa fa-exclamation-circle" aria-hidden="true"></i>
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="project-detail__section project-library-selection">
+            <div class="project-workspace-detail__section-heading">
+                <div>
+                    <h2>{{ 'Custom libraries'|trans }}</h2>
+                    <p>
+                        {{ 'Select the exact uploaded library versions that should be included in the generated firmware.'|trans }}
+                    </p>
+                </div>
+
+                <i class="fa fa-book project-workspace-detail__section-icon" aria-hidden="true"></i>
+            </div>
+
+            {% if selectedLibrarySelections is empty %}
+                <div class="project-detail__empty">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                    {{ 'No custom libraries have been selected for this project.'|trans }}
+                </div>
+            {% else %}
+                <div class="project-library-selection__selected">
+                    {% for item in selectedLibrarySelections %}
+                        <article class="project-library-selection__item">
+                            <div class="project-library-selection__information">
+                                {% if item.library %}
+                                    <h3>{{ item.library.name.value() }}</h3>
+                                {% else %}
+                                    <h3>{{ 'Unavailable library'|trans }}</h3>
+                                {% endif %}
+
+                                {% if item.version %}
+                                    <p>
+                                        {{ 'Selected version'|trans }}:
+                                        <strong>{{ item.version.version.value() }}</strong>
+                                    </p>
+                                    <span class="project-library-selection__status">
+                                {{ item.version.status.value|replace({'_': ' '})|title }}
+                            </span>
+                                {% else %}
+                                    <p class="project-library-selection__warning">
+                                        {{ 'The selected library version is no longer available.'|trans }}
+                                    </p>
+                                {% endif %}
+                            </div>
+
+                            {% if canEdit and item.library %}
+                                <form method="post" action="{{ path('app_project_library_remove', {'_locale': locale,'projectId': project.id,'libraryId': item.selection.libraryId}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('remove_project_library_' ~ project.id ~ '_' ~ item.selection.libraryId) }}">
+
+                                    <button type="submit" class="project-detail__action-button project-detail__action-button--danger">
+                                        <i class="fa fa-trash" aria-hidden="true"></i>
+                                        {{ 'Remove library'|trans }}
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if canEdit %}
+                <div class="project-library-selection__form-container">
+                    <h3>{{ 'Select or change a library version'|trans }}</h3>
+
+                    {% if availableLibraries is empty %}
+                        <p class="project-detail__empty">
+                            {{ 'You do not have any active custom libraries. Upload a library and validate at least one version before selecting it here.'|trans }}
+                        </p>
+                    {% else %}
+                        {% set librariesWithVersions = 0 %}
+
+                        {% for item in availableLibraries %}
+                            {% if item.versions is not empty %}
+                                {% set librariesWithVersions = librariesWithVersions + 1 %}
+                            {% endif %}
+                        {% endfor %}
+
+                        {% if librariesWithVersions == 0 %}
+                            <p class="project-detail__empty">
+                                {{ 'Your active libraries do not have any available validated versions yet.'|trans }}
+                            </p>
+                        {% else %}
+                            {% for item in availableLibraries %}
+                                {% if item.versions is not empty %}
+                                    <form class="project-library-selection__form" method="post" action="{{ path('app_project_library_select', {'_locale': locale,'projectId': project.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('select_project_library_' ~ project.id) }}">
+
+                                        <input type="hidden" name="library_id" value="{{ item.library.id }}">
+
+                                        <div class="project-library-selection__form-field">
+                                            <label for="library_version_{{ item.library.id }}">
+                                                {{ item.library.name.value() }}
+                                            </label>
+
+                                            <select id="library_version_{{ item.library.id }}" name="version_id" required>
+                                                <option value="">
+                                                    {{ 'Select a version'|trans }}
+                                                </option>
+
+                                                {% for version in item.versions %}
+                                                    <option value="{{ version.id }}" {% if item.selectedVersionId == version.id %}selected{% endif %}>
+                                                        {{ version.version.value() }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+
+                                        <button type="submit" class="project-detail__action-button project-detail__action-button--primary">
+                                            <i class="fa fa-check" aria-hidden="true"></i>
+                                            {% if item.selectedVersionId %}
+                                                {{ 'Update selection'|trans }}
+                                            {% else %}
+                                                {{ 'Select library'|trans }}
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="project-detail__section">
+            <div class="project-workspace-detail__section-heading">
+                <div>
+                    <h2>{{ 'Selected features'|trans }}</h2>
+                    <p>{{ 'Functionalities currently included in this project.'|trans }}</p>
+                </div>
+
+                <span class="project-workspace-detail__count">
+                    {{ selectedFeatures|length }}
+                </span>
+            </div>
+
+            {% if selectedFeatures is empty %}
+                <div class="project-detail__empty project-workspace-detail__empty">
+                    <i class="fa fa-puzzle-piece" aria-hidden="true"></i>
+                    <h3>{{ 'No features selected'|trans }}</h3>
+                    <p>{{ 'No features have been selected for this project.'|trans }}</p>
+                </div>
+            {% else %}
+                <div class="project-workspace-detail__feature-list">
+                    {% for item in selectedFeatures %}
+                        <article class="project-workspace-detail__feature">
+                            <div class="project-workspace-detail__feature-info">
+                                <div class="project-workspace-detail__feature-icon">
+                                    <i class="fa fa-puzzle-piece" aria-hidden="true"></i>
+                                </div>
+
+                                <div>
+                                    {% if item.feature %}
+                                        <h3>{{ item.feature.name }}</h3>
+                                        <code>{{ item.feature.code }}</code>
+                                    {% else %}
+                                        <h3>{{ 'Unavailable feature definition'|trans }}</h3>
+                                    {% endif %}
+
+                                    <p>
+                                        {{ 'Configuration status'|trans }}:
+                                        <span class="project-workspace-detail__configuration-status">
+                                            {{ item.configuration.status.value|replace({'_': ' '})|title }}
+                                        </span>
+                                    </p>
+                                </div>
+                            </div>
+
+                            {% if canEdit %}
+                                <div class="project-workspace-detail__feature-actions">
+                                    <a class="project-detail__action-button" href="{{ path('app_project_feature_parameters', {'_locale': locale,'projectId': project.id,'configurationId': item.configuration.id}) }}">
+                                        <i class="fa fa-sliders" aria-hidden="true"></i>
+                                        {{ 'Configure parameters'|trans }}
+                                    </a>
+
+                                    <a class="project-detail__action-button" href="{{ path('app_project_feature_devices', {'_locale': locale,'projectId': project.id,'configurationId': item.configuration.id}) }}">
+                                        <i class="fa fa-microchip" aria-hidden="true"></i>
+                                        {{ 'Manage assigned devices'|trans }}
+                                    </a>
+
+                                    <form method="post" action="{{ path('app_project_feature_remove', {'_locale': locale,'projectId': project.id,'configurationId': item.configuration.id}) }}" onsubmit="return confirm('{{ 'Remove this feature from the project?'|trans|e('js') }}');">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('remove_project_feature_' ~ item.configuration.id) }}">
+
+                                        <button type="submit" class="project-detail__action-button project-detail__action-button--danger">
+                                            <i class="fa fa-trash" aria-hidden="true"></i>
+                                            {{ 'Remove feature'|trans }}
+                                        </button>
+                                    </form>
+                                </div>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+
+        {% if canEdit %}
+
+            <section class="project-detail__section">
+                <div class="project-workspace-detail__section-heading">
+                    <div>
+                        <h2>{{ 'Add a feature'|trans }}</h2>
+                        <p>{{ 'Extend your project with additional functionality.'|trans }}</p>
+                    </div>
+                    <i class="fa fa-plus-circle project-workspace-detail__section-icon" aria-hidden="true"></i>
+                </div>
+
+                {% if availableFeatures is empty %}
+                    <p class="project-detail__empty">
+                        {{ 'No selectable features are currently available.'|trans }}
+                    </p>
+                {% else %}
+                    <form class="project-workspace-detail__add-form" method="post" action="{{ path('app_project_feature_add', {'_locale': locale,'projectId': project.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('add_project_feature_' ~ project.id) }}">
+
+                        <div class="project-workspace-detail__form-field">
+                            <label for="feature_id">
+                                {{ 'Feature'|trans }}
+                            </label>
+
+                            <select id="feature_id" name="feature_id" required>
+                                <option value="">
+                                    {{ 'Select a feature'|trans }}
+                                </option>
+
+                                {% for feature in availableFeatures %}
+                                    {% set alreadySelected = false %}
+
+                                    {% for item in selectedFeatures %}
+                                        {% if item.configuration.featureDefinitionId == feature.id %}
+                                            {% set alreadySelected = true %}
+                                        {% endif %}
+                                    {% endfor %}
+
+                                    {% if not alreadySelected %}
+                                        <option value="{{ feature.id }}">
+                                            {{ feature.name }} ({{ feature.code }})
+                                        </option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <button type="submit" class="project-detail__action-button project-detail__action-button--primary">
+                            <i class="fa fa-plus" aria-hidden="true"></i>
+                            {{ 'Add feature'|trans }}
+                        </button>
+                    </form>
+                {% endif %}
+            </section>
+
+            <section class="project-detail__section">
+                <div class="project-workspace-detail__section-heading">
+                    <div>
+                        <h2>{{ 'Configuration validation'|trans }}</h2>
+                        <p>{{ 'Check whether your project configuration is complete and valid.'|trans }}</p>
+                    </div>
+
+                    <i class="fa fa-shield-alt project-workspace-detail__section-icon" aria-hidden="true"></i>
+                </div>
+
+                {% if configurationState.hasValidationResult() %}
+                    {% if configurationState.isValid() %}
+                        <div class="project-workspace-detail__validation project-workspace-detail__validation--success">
+                            <i class="fa fa-check-circle" aria-hidden="true"></i>
+                            {{ 'The latest configuration validation passed.'|trans }}
+                        </div>
+                    {% else %}
+                        <div class="project-workspace-detail__validation project-workspace-detail__validation--error">
+                            <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+                            {{ 'The latest configuration validation found issues.'|trans }}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="project-workspace-detail__validation project-workspace-detail__validation--pending">
+                        <i class="fa fa-info-circle" aria-hidden="true"></i>
+                        {{ 'The configuration has not been validated yet.'|trans }}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{{ path('app_project_configuration_validate', {'_locale': locale,'projectId': project.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('validate_project_configuration_' ~ project.id) }}">
+
+                    <button type="submit" class="project-detail__action-button project-detail__action-button--primary">
+                        <i class="fa fa-check-double" aria-hidden="true"></i>
+                        {{ 'Validate configuration'|trans }}
+                    </button>
+                </form>
+            </section>
+
+            <section class="project-detail__section">
+                <div class="project-workspace-detail__section-heading">
+                    <div>
+                        <h2>{{ 'Feature configuration lifecycle'|trans }}</h2>
+                        <p>{{ 'Manage the readiness of each selected feature.'|trans }}</p>
+                    </div>
+                </div>
+
+                {% if selectedFeatures is empty %}
+                    <p class="project-detail__empty">
+                        {{ 'There are no feature configurations to manage.'|trans }}
+                    </p>
+                {% else %}
+                    <div class="project-workspace-detail__lifecycle-list">
+                        {% for item in selectedFeatures %}
+                            <article class="project-workspace-detail__lifecycle-item">
+                                <div>
+                                    {% if item.feature %}
+                                        <h3>{{ item.feature.name }}</h3>
+                                    {% else %}
+                                        <h3>{{ 'Unavailable feature definition'|trans }}</h3>
+                                    {% endif %}
+
+                                    <span class="project-workspace-detail__configuration-status">
+                                        {{ item.configuration.status.value|replace({'_': ' '})|title }}
+                                    </span>
+                                </div>
+
+                                {% if item.configuration.status.value == 'READY' %}
+                                    <form method="post" action="{{ path('app_project_feature_configuration_reopen', {'_locale': locale,'projectId': project.id,'configurationId': item.configuration.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('reopen_configuration_' ~ item.configuration.id) }}">
+
+                                        <button type="submit" class="project-detail__action-button">
+                                            <i class="fa fa-edit" aria-hidden="true"></i>
+                                            {{ 'Reopen configuration'|trans }}
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <form method="post" action="{{ path('app_project_feature_configuration_ready', {'_locale': locale,'projectId': project.id,'configurationId': item.configuration.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('mark_configuration_ready_' ~ item.configuration.id) }}">
+
+                                        <button type="submit" class="project-detail__action-button project-detail__action-button--primary">
+                                            <i class="fa fa-check" aria-hidden="true"></i>
+                                            {{ 'Mark configuration ready'|trans }}
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+        {% endif %}
+
+        <footer class="project-workspace-detail__footer">
+            <a href="{{ path('app_project_index', {'_locale': locale}) }}">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i>
+                {{ 'Back to my projects'|trans }}
+            </a>
+
+            <a href="{{ path('app_project_firmware_index', {'_locale': locale,'projectId': project.id}) }}" class="project-detail__action-button project-detail__action-button--primary">
+                <i class="fa fa-code" aria-hidden="true"></i>
+                {{ 'Manage firmware'|trans }}
+            </a>
+        </footer>
+
+    </main>
+{% endblock %}

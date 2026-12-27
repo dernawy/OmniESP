@@ -1,0 +1,5 @@
+<form method="post" action="{{ path('admin_dashboard_feature_definition_lifecycle', {id: feature.id,transition: transition}) }}" class="feature-catalog-inline-form">
+    <input type="hidden" name="_token" value="{{ csrf_token('feature_lifecycle_' ~ feature.id ~ '_' ~ transition) }}">
+
+    <button type="submit" class="btn btn-sm {{ destructive|default(false) ? 'btn-outline-danger' : 'btn-outline-secondary' }}">{{ label }}</button>
+</form>

@@ -1,0 +1,200 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Resources{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-resource-index.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-resource-list">
+
+        <header class="hardware-resource-list__header">
+            <div>
+                <p class="hardware-resource-list__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1 class="hardware-resource-list__title">
+                    Hardware Resources
+                </h1>
+
+                <p class="hardware-resource-list__description">
+                    Manage model-specific hardware resources, their capacity,
+                    sharing policies and physical associations.
+                </p>
+            </div>
+
+            <div class="hardware-resource-list__header-actions">
+                <a href="{{ path('admin_hardware_dashboard') }}" class="hardware-resource-list__button hardware-resource-list__button--secondary">Back to Hardware Dashboard</a>
+
+                <a href="{{ path('admin_hardware_resource_new') }}" class="hardware-resource-list__button hardware-resource-list__button--primary">Create Resource</a>
+            </div>
+        </header>
+
+        <section class="hardware-resource-list__section" aria-labelledby="hardware-resource-list-heading">
+            <div class="hardware-resource-list__section-header">
+                <div>
+                    <h2 id="hardware-resource-list-heading">
+                        Registered Resources
+                    </h2>
+
+                    <p>
+                        All registered resources, including inactive records.
+                    </p>
+                </div>
+
+                <span class="hardware-resource-list__count">
+                    {{ resources|length }}
+                    {{ resources|length == 1 ? 'resource' : 'resources' }}
+                </span>
+            </div>
+
+            {% if resources is not empty %}
+
+                <div class="hardware-resource-list__table-wrapper">
+                    <table class="hardware-resource-list__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Resource</th>
+                            <th scope="col">Code</th>
+                            <th scope="col">Hardware Model</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Sharing Policy</th>
+                            <th scope="col">Capacity</th>
+                            <th scope="col">Physical Association</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for resource in resources %}
+                            <tr>
+                                <td>
+                                    <div class="hardware-resource-list__resource">
+                                        <strong>
+                                            {{ resource.name }}
+                                        </strong>
+
+                                        {% if resource.description %}
+                                            {% set resourceDescription = resource.description|striptags %}
+
+                                            <span class="hardware-resource-list__description-preview">
+                                                {% if resourceDescription|length > 90 %}
+                                                    {{ resourceDescription|slice(0, 90) }}...
+                                                {% else %}
+                                                    {{ resourceDescription }}
+                                                {% endif %}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-resource-list__code">
+                                        {{ resource.code }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-resource-list__identifier">
+                                        {{ resource.hardwareModel.id }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-resource-list__type">
+                                        {{ resource.type.name|replace({'_': ' '})|title }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ resource.sharingPolicy.name|replace({'_': ' '})|title }}
+                                </td>
+
+                                <td>
+                                    <div class="hardware-resource-list__capacity">
+                                        {% if resource.capacity is not null %}
+                                            <strong>{{ resource.capacity }}</strong>
+
+                                            {% if resource.capacityUnit %}
+                                                <span>{{ resource.capacityUnit }}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="hardware-resource-list__muted">
+                                                Not limited
+                                            </span>
+                                        {% endif %}
+
+                                        {% if resource.unit %}
+                                            <small>
+                                                Unit: {{ resource.unit }}
+                                            </small>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <div class="hardware-resource-list__association">
+                                        {% if resource.hardwarePin %}
+                                            <span>
+                                                Pin: {{ resource.hardwarePin.id }}
+                                            </span>
+                                        {% endif %}
+
+                                        {% if resource.hardwareInterface %}
+                                            <span>
+                                                Interface: {{ resource.hardwareInterface.id }}
+                                            </span>
+                                        {% endif %}
+
+                                        {% if not resource.hardwarePin and not resource.hardwareInterface %}
+                                            <span class="hardware-resource-list__muted">
+                                                No physical association
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    {% if resource.active %}
+                                        <span class="hardware-resource-list__status hardware-resource-list__status--active">
+                                            Active
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-resource-list__status hardware-resource-list__status--inactive">
+                                            Inactive
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <a href="{{ path('admin_hardware_resource_edit', {'id': resource.id}) }}" class="hardware-resource-list__action">Edit</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="hardware-resource-list__empty">
+                    <h3>No hardware resources found</h3>
+
+                    <p>
+                        No resources have been registered yet.
+                        Create your first hardware resource to begin
+                        defining the capabilities of your hardware models.
+                    </p>
+
+                    <a href="{{ path('admin_hardware_resource_new') }}" class="hardware-resource-list__button hardware-resource-list__button--primary">Create First Resource</a>
+                </div>
+
+            {% endif %}
+        </section>
+
+    </main>
+{% endblock %}

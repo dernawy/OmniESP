@@ -1,0 +1,181 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Project access management
+{% endblock %}
+
+{% block main %}
+    <section class="project-access">
+        <nav class="project-access__breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ path('admin_dashboard_projects_index') }}">Projects</a>
+            <span aria-hidden="true">/</span>
+            <a href="{{ path('admin_dashboard_projects_show', {id: project.id}) }}">Project details</a>
+            <span aria-hidden="true">/</span>
+            <span>Access</span>
+        </nav>
+
+        <header class="project-access__header">
+            <div>
+                <h1>Members and invitations</h1>
+                <p>Manage access to this project.</p>
+                <code>{{ project.id }}</code>
+            </div>
+        </header>
+
+        <section class="project-access__section">
+            <div class="project-access__section-heading">
+                <h2>Project members</h2>
+                <span>{{ members|length }} records</span>
+            </div>
+
+            {% if members is empty %}
+                <p class="project-access__empty">
+                    No project members have been added.
+                </p>
+            {% else %}
+                <div class="project-access__table-wrapper">
+                    <table class="project-access__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">User ID</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Added</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for member in members %}
+                            <tr>
+                                <td class="project-access__identifier">
+                                    {{ member.userId }}
+                                </td>
+
+                                <td>
+                                    {% if member.status.value == 'active' %}
+                                        <form method="post" action="{{ path('admin_dashboard_projects_member_role', {projectId: project.id,memberId: member.id}) }}" class="project-access__inline-form">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('project_member_role_' ~ member.id ~ '_' ~ project.id) }}">
+
+                                            <label class="project-access__visually-hidden"
+                                                   for="member-role-{{ member.id }}">
+                                                Role for {{ member.userId }}
+                                            </label>
+
+                                            <select id="member-role-{{ member.id }}" name="role" aria-label="Member role">
+                                                {% for role in member_roles %}
+                                                    <option value="{{ role.value }}" {% if role.value == member.role.value %}selected{% endif %}>
+                                                        {{ role.value|title }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+
+                                            <button type="submit"
+                                                    class="project-access__button">
+                                                Save
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        {{ member.role.value|title }}
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <span class="project-access__status
+                                        project-access__status--{{ member.status.value }}">
+                                        {{ member.status.value|title }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ member.createdAt|date('Y-m-d H:i') }}
+                                </td>
+
+                                <td>
+                                    {% if member.status.value == 'active' %}
+                                        <form method="post" action="{{ path('admin_dashboard_projects_member_revoke', {projectId: project.id,memberId: member.id}) }}" data-project-confirm="Revoke this member's project access?">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('project_member_revoke_' ~ member.id ~ '_' ~ project.id) }}">
+
+                                            <button type="submit"
+                                                    class="project-access__button project-access__button--danger">
+                                                Revoke access
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <span class="project-access__muted">
+                                                No active access
+                                            </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="project-access__section">
+            <div class="project-access__section-heading">
+                <h2>Project invitations</h2>
+                <span>{{ invitations|length }} records</span>
+            </div>
+
+            {% if invitations is empty %}
+                <p class="project-access__empty">
+                    No invitations have been created.
+                </p>
+            {% else %}
+                <div class="project-access__table-wrapper">
+                    <table class="project-access__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Email</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Expires</th>
+                            <th scope="col">Created</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for invitation in invitations %}
+                            <tr>
+                                <td>{{ invitation.email }}</td>
+                                <td>{{ invitation.role.value|title }}</td>
+                                <td>
+                                    <span class="project-access__status
+                                        project-access__status--{{ invitation.status.value }}">
+                                        {{ invitation.status.value|title }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {{ invitation.expiresAt|date('Y-m-d H:i') }}
+                                </td>
+                                <td>
+                                    {{ invitation.createdAt|date('Y-m-d H:i') }}
+                                </td>
+                                <td>
+                                    {% if invitation.status.value == 'pending' %}
+                                        <form method="post" action="{{ path('admin_dashboard_projects_invitation_revoke', {projectId: project.id,invitationId: invitation.id}) }}" data-project-confirm="Revoke this invitation?">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('project_invitation_revoke_' ~ invitation.id ~ '_' ~ project.id) }}">
+
+                                            <button type="submit"
+                                                    class="project-access__button project-access__button--danger">
+                                                Revoke invitation
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <span class="project-access__muted">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    </section>
+{% endblock %}

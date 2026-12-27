@@ -1,0 +1,81 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}My Libraries{% endblock %}
+
+{% block body %}
+    <main class="library-workspace">
+        <header class="library-workspace__header">
+            <div>
+                <p class="library-workspace__eyebrow">CUSTOM LIBRARIES</p>
+                <h1>My Libraries</h1>
+                <p>Manage your uploaded libraries and their versions.</p>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="library-alert library-alert--success">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('error') %}
+            <div class="library-alert library-alert--error">{{ message }}</div>
+        {% endfor %}
+
+        <section class="library-panel">
+            <div class="library-panel__heading">
+                <h2>Create a library</h2>
+                <p>Create a library before uploading its first ZIP version.</p>
+            </div>
+
+            <form method="post" action="{{ path('app_library_create', {'_locale': app.request.locale}) }}"
+                  class="library-form">
+                <input type="hidden" name="_token" value="{{ csrf_token('create_library') }}">
+
+                <label for="library-name">Library name</label>
+                <input id="library-name" name="name" type="text" maxlength="120" required placeholder="ESP32-audioI2S">
+
+                <label for="library-description">Description</label>
+                <textarea id="library-description" name="description" rows="3" placeholder="Describe this library and its purpose."></textarea>
+
+                <button type="submit" class="library-button library-button--primary">Create library</button>
+            </form>
+        </section>
+
+        <section class="library-section">
+            <div class="library-section__heading">
+                <div>
+                    <h2>Your libraries</h2>
+                    <p>{{ libraries|length }} displayed</p>
+                </div>
+            </div>
+
+            {% if libraries is empty %}
+                <div class="library-empty">
+                    <h3>No libraries yet</h3>
+                    <p>Create your first library to upload and manage custom firmware dependencies.</p>
+                </div>
+            {% else %}
+                <div class="library-list">
+                    {% for library in libraries %}
+                        <a class="library-card" href="{{ path('app_library_show', {'_locale': app.request.locale,'libraryId': library.id}) }}">
+                            <div class="library-card__content">
+                                <h3>{{ library.name.value }}</h3>
+                                {% if library.description %}
+                                    <p>{{ library.description.value }}</p>
+                                {% else %}
+                                    <p>No description provided.</p>
+                                {% endif %}
+                            </div>
+
+                            <div class="library-card__meta">
+                            <span class="library-status library-status--{{ library.status.value|lower }}">
+                                {{ library.status.value|replace({'_': ' '})|title }}
+                            </span>
+                                <span>Updated {{ library.updatedAt|date('Y-m-d H:i') }}</span>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

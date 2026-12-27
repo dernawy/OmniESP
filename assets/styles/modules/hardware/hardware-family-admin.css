@@ -1,0 +1,196 @@
+/* Hardware family administration layout. */
+.hardware-admin {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    color: var(--bs-body-color, #e5e7eb);
+}
+
+.hardware-admin__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.hardware-admin__header h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.7rem;
+}
+
+.hardware-admin__header p {
+    margin: 0;
+    color: var(--bs-secondary-color, #9ca3af);
+}
+
+.hardware-admin__button,
+.hardware-admin__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid #e87524;
+    border-radius: 0.4rem;
+    background: #e87524;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.hardware-admin__button:hover,
+.hardware-admin__action:hover {
+    background: #c95f18;
+    border-color: #c95f18;
+    color: #fff;
+}
+
+.hardware-admin__button--secondary {
+    background: transparent;
+    border-color: #64748b;
+    color: inherit;
+}
+
+.hardware-admin__table-wrapper {
+    overflow-x: auto;
+    border: 1px solid var(--bs-border-color, #374151);
+    border-radius: 0.5rem;
+}
+
+.hardware-admin__table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.hardware-admin__table th,
+.hardware-admin__table td {
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color, #374151);
+    text-align: left;
+    vertical-align: middle;
+}
+
+.hardware-admin__table th {
+    background: var(--bs-tertiary-bg, #27272a);
+    font-weight: 700;
+}
+
+.hardware-admin__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.hardware-admin__status {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    border-radius: 1rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.hardware-admin__status--active {
+    background: #14532d;
+    color: #bbf7d0;
+}
+
+.hardware-admin__status--inactive {
+    background: #3f3f46;
+    color: #d4d4d8;
+}
+
+.hardware-admin__empty {
+    padding: 2rem !important;
+    color: var(--bs-secondary-color, #9ca3af);
+    text-align: center !important;
+}
+
+.hardware-admin__alert {
+    margin-bottom: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 0.4rem;
+}
+
+.hardware-admin__alert--success {
+    background: #14532d;
+    color: #dcfce7;
+}
+
+.hardware-admin__alert--danger {
+    background: #7f1d1d;
+    color: #fee2e2;
+}
+
+.hardware-admin__form {
+    max-width: 850px;
+    padding: 1.5rem;
+    border: 1px solid var(--bs-border-color, #374151);
+    border-radius: 0.5rem;
+    background: var(--bs-secondary-bg, #27272a);
+}
+
+.hardware-admin__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-bottom: 1.2rem;
+}
+
+.hardware-admin__field input,
+.hardware-admin__field select,
+.hardware-admin__field textarea {
+    width: 100%;
+    padding: 0.7rem;
+    border: 1px solid var(--bs-border-color, #64748b);
+    border-radius: 0.35rem;
+    background: var(--bs-body-bg, #18181b);
+    color: var(--bs-body-color, #e5e7eb);
+}
+
+.hardware-admin__field input:disabled,
+.hardware-admin__field select:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.hardware-admin__checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 1.2rem 0;
+}
+
+.hardware-admin__checkbox input {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.hardware-admin__form-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1.5rem;
+}
+
+@media (max-width: 700px) {
+    .hardware-admin {
+        padding: 1rem;
+    }
+
+    .hardware-admin__header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .hardware-admin__table {
+        min-width: 650px;
+    }
+
+    .hardware-admin__form {
+        padding: 1rem;
+    }
+
+    .hardware-admin__form-actions .hardware-admin__button {
+        width: 100%;
+    }
+}

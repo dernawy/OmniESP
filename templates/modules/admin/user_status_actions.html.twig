@@ -1,0 +1,46 @@
+{#
+Administrative account status controls.
+
+Each operation uses POST and a CSRF token.
+The available actions reflect the account's current status.
+#}
+
+{% set currentStatus = user.status.value %}
+
+<div class="user-status-actions">
+
+    {% if currentStatus == 'pending_activation' %}
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'active'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-success">Activate account</button>
+        </form>
+
+    {% elseif currentStatus == 'active' %}
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'suspended'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-warning">Suspend account</button>
+        </form>
+
+    {% elseif currentStatus == 'suspended' %}
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'active'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-success">Reactivate account</button>
+        </form>
+    {% endif %}
+
+    {% if currentStatus in ['pending_activation', 'active', 'suspended'] %}
+        <form method="post" action="{{ path('admin_user_change_status', {id: user.id,status: 'deactivated'}) }}">
+
+            <input type="hidden" name="_token" value="{{ csrf_token('change_user_status_' ~ user.id) }}">
+
+            <button type="submit" class="btn btn-danger">Deactivate account</button>
+        </form>
+    {% endif %}
+
+</div>

@@ -1,0 +1,64 @@
+{% extends 'base.html.twig' %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/registration.css') }}">
+{% endblock %}
+
+{% block title %}Registration Submitted | OmniESP{% endblock %}
+
+{% block body %}
+    <div class="auth-page registration-page">
+        <div class="auth-container registration-container">
+
+            <div class="auth-brand">
+                <div class="auth-brand-icon">
+                    <i class="fa fa-solid fa-microchip" aria-hidden="true"></i>
+                </div>
+
+                <div class="auth-brand-name">OmniESP</div>
+
+                <p class="auth-brand-description">
+                    Universal Embedded Systems Platform
+                </p>
+            </div>
+
+            <section class="auth-card registration-success-card">
+                <div class="success-icon">
+
+                    <i class="fa fa-solid fa-envelope-circle-check" aria-hidden="true"></i>
+                </div>
+
+                <span class="auth-eyebrow">REGISTRATION SUBMITTED</span>
+
+                <h1>Account created</h1>
+
+                <p>
+                    Your registration has been submitted successfully.
+                </p>
+
+                <div class="success-information">
+                    <i class="fa fa-solid fa-circle-info" aria-hidden="true"></i>
+
+                    <p>
+                        Your account is waiting for email verification.
+                        You will be able to sign in after your email address
+                        has been verified.
+                    </p>
+                </div>
+
+                <a class="auth-submit auth-submit-link"
+                   href="{{ path('app_login', {_locale: app.request.locale}) }}">
+                    <span>Return to sign in</span>
+                    <i class="fa fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </a>
+            </section>
+
+            <div class="auth-footer">
+                <span>OMNIESP</span>
+                <span>ENGINEERED FOR EMBEDDED SYSTEMS</span>
+            </div>
+
+        </div>
+    </div>
+{% endblock %}

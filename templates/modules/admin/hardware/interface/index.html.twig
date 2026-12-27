@@ -1,0 +1,217 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Interfaces{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-interface-index.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-interface-list">
+
+        <header class="hardware-interface-list__header">
+            <div>
+                <p class="hardware-interface-list__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1 class="hardware-interface-list__title">
+                    Hardware Interfaces
+                </h1>
+
+                <p class="hardware-interface-list__description">
+                    Manage model-specific hardware interfaces, peripheral
+                    capabilities, operating frequencies and pin assignments.
+                </p>
+
+                {% if selectedModel %}
+                    <p class="hardware-interface-list__filter">
+                        Filtered by:
+                        <strong>
+                            {{ selectedModel.manufacturer.name }}
+                            {{ selectedModel.name }}
+                        </strong>
+
+                        <a href="{{ path('admin_hardware_interface_index') }}">
+                            Show all interfaces
+                        </a>
+                    </p>
+                {% endif %}
+            </div>
+
+            <div class="hardware-interface-list__actions">
+                <a href="{{ path('admin_hardware_dashboard') }}" class="hardware-interface-list__button hardware-interface-list__button--secondary">Back to Hardware Dashboard</a>
+
+                <a href="{{ path('admin_hardware_interface_new') }}" class="hardware-interface-list__button hardware-interface-list__button--primary">Create Interface</a>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-interface-list__alert hardware-interface-list__alert--success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-interface-list__alert hardware-interface-list__alert--danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-interface-list__section" aria-labelledby="hardware-interface-list-heading">
+            <div class="hardware-interface-list__section-header">
+                <div>
+                    <h2 id="hardware-interface-list-heading">
+                        Registered Interfaces
+                    </h2>
+
+                    <p>
+                        Active and inactive interfaces across the hardware catalog.
+                    </p>
+                </div>
+
+                <span class="hardware-interface-list__count">
+                    {{ interfaces|length }}
+                    {{ interfaces|length == 1 ? 'interface' : 'interfaces' }}
+                </span>
+            </div>
+
+            {% if interfaces is not empty %}
+
+                <div class="hardware-interface-list__table-wrapper">
+                    <table class="hardware-interface-list__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Hardware Model</th>
+                            <th scope="col">Interface</th>
+                            <th scope="col">Code</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Maximum Frequency</th>
+                            <th scope="col">Peripheral</th>
+                            <th scope="col">Multiple Devices</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for hardwareInterface in interfaces %}
+                            <tr>
+                                <td>
+                                    <strong>
+                                        {{ hardwareInterface.hardwareModel.manufacturer.name }}
+                                        {{ hardwareInterface.hardwareModel.name }}
+                                    </strong>
+                                </td>
+
+                                <td>
+                                    <div class="hardware-interface-list__interface">
+                                        <strong>
+                                            {{ hardwareInterface.name }}
+                                        </strong>
+
+                                        {% if hardwareInterface.description %}
+                                            {% set description = hardwareInterface.description|striptags %}
+
+                                            <span>
+                                                {% if description|length > 90 %}
+                                                    {{ description|slice(0, 90) }}...
+                                                {% else %}
+                                                    {{ description }}
+                                                {% endif %}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+
+                                <td>
+                                    <span class="hardware-interface-list__code">
+                                        {{ hardwareInterface.code }}
+                                    </span>
+                                </td>
+
+                                <td>
+                                    {{ hardwareInterface.type.name|replace({'_': ' '})|title }}
+                                </td>
+
+                                <td>
+                                    {% if hardwareInterface.maximumFrequencyHz is not null %}
+                                        {{ hardwareInterface.maximumFrequencyHz|number_format(0, '.', ',') }} Hz
+                                    {% else %}
+                                        <span class="hardware-interface-list__muted">
+                                            Not specified
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if hardwareInterface.isHardwarePeripheral() %}
+                                        <span class="hardware-interface-list__indicator hardware-interface-list__indicator--yes">
+                                            Yes
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-interface-list__indicator hardware-interface-list__indicator--no">
+                                            No
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if hardwareInterface.supportsMultipleDevices() %}
+                                        <span class="hardware-interface-list__indicator hardware-interface-list__indicator--yes">
+                                            Supported
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-interface-list__indicator hardware-interface-list__indicator--no">
+                                            Not supported
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    {% if hardwareInterface.isActive() %}
+                                        <span class="hardware-interface-list__status hardware-interface-list__status--active">
+                                            Active
+                                        </span>
+                                    {% else %}
+                                        <span class="hardware-interface-list__status hardware-interface-list__status--inactive">
+                                            Inactive
+                                        </span>
+                                    {% endif %}
+                                </td>
+
+                                <td>
+                                    <div class="hardware-interface-list__row-actions">
+                                        <a href="{{ path('admin_hardware_interface_assignment_index', {'interfaceId': hardwareInterface.id}) }}" class="hardware-interface-list__action">Pin assignments</a>
+
+                                        <a href="{{ path('admin_hardware_interface_edit', {'id': hardwareInterface.id}) }}" class="hardware-interface-list__action">Edit</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            {% else %}
+
+                <div class="hardware-interface-list__empty">
+                    <h3>No hardware interfaces found</h3>
+
+                    <p>
+                        {% if selectedModel %}
+                            This hardware model has no registered interfaces yet.
+                        {% else %}
+                            No interfaces have been registered yet.
+                        {% endif %}
+                    </p>
+
+                    <a href="{{ path('admin_hardware_interface_new') }}" class="hardware-interface-list__button hardware-interface-list__button--primary">Create Interface</a>
+                </div>
+
+            {% endif %}
+        </section>
+
+    </main>
+{% endblock %}

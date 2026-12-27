@@ -1,0 +1,94 @@
+/**
+ * Device creation form.
+ *
+ * Styles the project selector, device name field and form actions
+ * within the EasyAdmin administration layout.
+ */
+
+.device-admin-form-card {
+    width: 100%;
+    max-width: 760px;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 0.75rem;
+    background: var(--body-bg, #1f2937);
+}
+
+.device-admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.device-admin-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.device-admin-form-group label {
+    font-weight: 650;
+}
+
+.device-admin-form-group label span {
+    color: #dc2626;
+}
+
+.device-admin-form-group input,
+.device-admin-form-group select {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--border-color, #555);
+    border-radius: 0.5rem;
+    color: var(--text-color, inherit);
+    background: var(--form-control-bg, var(--body-bg, #1f2937));
+    font: inherit;
+}
+
+.device-admin-form-group input:focus,
+.device-admin-form-group select:focus {
+    outline: 2px solid var(--color-primary, #2563eb);
+    outline-offset: 2px;
+}
+
+.device-admin-field-help {
+    margin: 0;
+    color: var(--text-muted, #888);
+    font-size: 0.85rem;
+}
+
+.device-admin-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color, #333);
+}
+
+.device-admin-button-secondary {
+    color: var(--text-color, inherit);
+    border: 1px solid var(--border-color, #555);
+    background: transparent;
+}
+
+.device-admin-form-actions button {
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+}
+
+@media (max-width: 600px) {
+    .device-admin-form-card {
+        padding: 1rem;
+    }
+
+    .device-admin-form-actions {
+        flex-direction: column-reverse;
+    }
+
+    .device-admin-form-actions .device-admin-button {
+        width: 100%;
+    }
+}

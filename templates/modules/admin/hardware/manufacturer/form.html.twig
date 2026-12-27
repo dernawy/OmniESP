@@ -1,0 +1,45 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin hardware-admin--form">
+        <header class="hardware-admin__header">
+            <div>
+                <h1>{{ page_title }}</h1>
+                <p>Configure manufacturer information.</p>
+            </div>
+
+            <a class="hardware-admin__button hardware-admin__button--secondary" href="{{ path('admin_hardware_manufacturer_index') }}"><i class="fa fa-solid fa-arrow-left" aria-hidden="true"></i> Back to manufacturers</a>
+        </header>
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        {{ form_start(form, {'attr': {'class': 'hardware-admin__form'}}) }}
+        {{ form_errors(form) }}
+
+        {% for field in [form.code, form.name, form.websiteUrl, form.description] %}
+            <div class="hardware-admin__field">
+                {{ form_label(field) }}
+                {{ form_widget(field) }}
+                {{ form_errors(field) }}
+            </div>
+        {% endfor %}
+
+        <div class="hardware-admin__checkbox">
+            {{ form_widget(form.isActive) }}
+            {{ form_label(form.isActive) }}
+            {{ form_errors(form.isActive) }}
+        </div>
+
+        <div class="hardware-admin__form-actions">
+            <button type="submit" class="hardware-admin__button">
+                <i class="fa fa-solid fa-floppy-disk" aria-hidden="true"></i>
+                {{ is_edit ? 'Save changes' : 'Create manufacturer' }}
+            </button>
+        </div>
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

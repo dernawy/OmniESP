@@ -1,0 +1,33 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ pageTitle }}
+{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+        <div class="hardware-admin__header">
+            <div>
+                <h1>{{ pageTitle }}</h1>
+                <p>
+                    {{ hardwareInterface.name }} — {{ hardwareInterface.code }}
+                </p>
+            </div>
+        </div>
+
+        {{ form_start(form, {attr: {class: 'hardware-admin__form'}}) }}
+
+        {{ form_row(form.hardwarePin) }}
+        {{ form_row(form.signalName) }}
+        {{ form_row(form.required) }}
+        {{ form_row(form.default) }}
+
+        <div class="hardware-admin__actions">
+            <button type="submit" class="hardware-admin__button">Save assignment</button>
+
+            <a href="{{ path('admin_hardware_interface_assignment_index', {interfaceId: hardwareInterface.id}) }}">Cancel</a>
+        </div>
+
+        {{ form_end(form) }}
+    </div>
+{% endblock %}

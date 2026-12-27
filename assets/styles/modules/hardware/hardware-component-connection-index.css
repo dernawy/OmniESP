@@ -1,0 +1,369 @@
+/*
+ * Hardware Component Connection Listing
+ *
+ * Defines the responsive presentation of the component connection
+ * administration listing. No inline CSS is required in Twig.
+ */
+
+/* ---------------------------------------------------------
+   Main layout
+   --------------------------------------------------------- */
+
+.hardware-connection-list {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: 2rem;
+    box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------
+   Page header
+   --------------------------------------------------------- */
+
+.hardware-connection-list__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.hardware-connection-list__eyebrow {
+    margin: 0 0 0.5rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.hardware-connection-list__title {
+    margin: 0;
+    color: var(--bs-heading-color, inherit);
+    font-size: clamp(1.7rem, 4vw, 2.3rem);
+    font-weight: 700;
+}
+
+.hardware-connection-list__description {
+    max-width: 750px;
+    margin: 0.7rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
+
+.hardware-connection-list__header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.65rem;
+}
+
+/* ---------------------------------------------------------
+   Buttons
+   --------------------------------------------------------- */
+
+.hardware-connection-list__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0.65rem 1rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.hardware-connection-list__button--primary {
+    border-color: var(--bs-primary, #0d6efd);
+    background: var(--bs-primary, #0d6efd);
+    color: #ffffff;
+}
+
+.hardware-connection-list__button--primary:hover {
+    border-color: var(--bs-primary-text-emphasis, #0a58ca);
+    background: var(--bs-primary-text-emphasis, #0a58ca);
+    color: #ffffff;
+}
+
+.hardware-connection-list__button--secondary {
+    border-color: var(--bs-border-color, #dee2e6);
+    background: var(--bs-body-bg, #ffffff);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-connection-list__button--secondary:hover {
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-body-color, #212529);
+}
+
+.hardware-connection-list__button:focus-visible {
+    outline: 3px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------
+   Listing section
+   --------------------------------------------------------- */
+
+.hardware-connection-list__section {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.75rem;
+    background: var(--bs-body-bg, #ffffff);
+}
+
+.hardware-connection-list__section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.hardware-connection-list__section-header h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 650;
+}
+
+.hardware-connection-list__section-header p {
+    margin: 0.35rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.85rem;
+}
+
+.hardware-connection-list__count {
+    flex: 0 0 auto;
+    padding: 0.35rem 0.65rem;
+    border-radius: 2rem;
+    background: var(--bs-tertiary-bg, #f1f3f5);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* ---------------------------------------------------------
+   Connections table
+   --------------------------------------------------------- */
+
+.hardware-connection-list__table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.hardware-connection-list__table {
+    width: 100%;
+    min-width: 1050px;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.hardware-connection-list__table th,
+.hardware-connection-list__table td {
+    padding: 0.95rem 1rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    vertical-align: middle;
+}
+
+.hardware-connection-list__table th {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.hardware-connection-list__table td {
+    font-size: 0.875rem;
+}
+
+.hardware-connection-list__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.hardware-connection-list__table tbody tr:hover {
+    background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+/* ---------------------------------------------------------
+   Component and identifier presentation
+   --------------------------------------------------------- */
+
+.hardware-connection-list__component {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 140px;
+}
+
+.hardware-connection-list__component strong {
+    font-weight: 650;
+}
+
+.hardware-connection-list__component span,
+.hardware-connection-list__identifier,
+.hardware-connection-list__signals {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}
+
+.hardware-connection-list__type {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hardware-connection-list__muted {
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8rem;
+}
+
+/* ---------------------------------------------------------
+   Physical-pin indicators
+   --------------------------------------------------------- */
+
+.hardware-connection-list__boolean {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.55rem;
+    border-radius: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hardware-connection-list__boolean--yes {
+    background: var(--bs-info-bg-subtle, #cff4fc);
+    color: var(--bs-info-text-emphasis, #055160);
+}
+
+.hardware-connection-list__boolean--no {
+    background: var(--bs-secondary-bg, #e9ecef);
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+/* ---------------------------------------------------------
+   Activation status
+   --------------------------------------------------------- */
+
+.hardware-connection-list__status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.55rem;
+    border-radius: 0.35rem;
+    font-size: 0.75rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.hardware-connection-list__status--active {
+    background: var(--bs-success-bg-subtle, #d1e7dd);
+    color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.hardware-connection-list__status--inactive {
+    background: var(--bs-secondary-bg, #e9ecef);
+    color: var(--bs-secondary-color, #6c757d);
+}
+
+/* ---------------------------------------------------------
+   Edit action
+   --------------------------------------------------------- */
+
+.hardware-connection-list__action {
+    color: var(--bs-link-color, #0d6efd);
+    font-size: 0.875rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.hardware-connection-list__action:hover {
+    color: var(--bs-link-hover-color, #0a58ca);
+    text-decoration: underline;
+}
+
+.hardware-connection-list__action:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------
+   Empty state
+   --------------------------------------------------------- */
+
+.hardware-connection-list__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3.5rem 1.5rem;
+    text-align: center;
+}
+
+.hardware-connection-list__empty h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 650;
+}
+
+.hardware-connection-list__empty p {
+    max-width: 550px;
+    margin: 0.75rem 0 1.25rem;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+/* ---------------------------------------------------------
+   Responsive layout
+   --------------------------------------------------------- */
+
+@media (max-width: 900px) {
+    .hardware-connection-list__header {
+        flex-direction: column;
+    }
+
+    .hardware-connection-list__header-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 600px) {
+    .hardware-connection-list {
+        padding: 1rem;
+    }
+
+    .hardware-connection-list__header-actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hardware-connection-list__button {
+        width: 100%;
+    }
+
+    .hardware-connection-list__section-header {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hardware-connection-list__button {
+        transition: none;
+    }
+}

@@ -1,0 +1,139 @@
+/**
+ * Feature parameter administration styles.
+ *
+ * These rules provide responsive layouts for parameter tables and forms
+ * within the EasyAdmin interface.
+ */
+
+.feature-parameter-admin {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.feature-parameter-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.feature-parameter-description {
+    color: var(--text-color, #6c757d);
+    margin-bottom: 1rem;
+}
+
+.feature-parameter-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.feature-parameter-table {
+    width: 100%;
+    min-width: 760px;
+    vertical-align: middle;
+}
+
+.feature-parameter-table td small {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--text-color, #6c757d);
+}
+
+.feature-parameter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.feature-parameter-actions form {
+    margin: 0;
+}
+
+.feature-parameter-empty {
+    padding: 3rem 1.5rem;
+    text-align: center;
+    border: 1px dashed var(--border-color, #ced4da);
+    border-radius: 0.75rem;
+}
+
+.feature-parameter-empty > i {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+    color: var(--text-color, #6c757d);
+}
+
+.feature-parameter-empty h2 {
+    font-size: 1.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.feature-parameter-form-container {
+    max-width: 900px;
+}
+
+.feature-parameter-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.5rem;
+}
+
+.feature-parameter-field {
+    min-width: 0;
+}
+
+.feature-parameter-field-full {
+    grid-column: 1 / -1;
+}
+
+.feature-parameter-form textarea {
+    width: 100%;
+    font-family: inherit;
+}
+
+.feature-parameter-form textarea[name$="[defaultValueJson]"],
+.feature-parameter-form textarea[name$="[validationRulesJson]"],
+.feature-parameter-form textarea[name$="[allowedValuesJson]"] {
+    font-family: monospace;
+    tab-size: 4;
+}
+
+.feature-parameter-checkboxes {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+.feature-parameter-form-actions,
+.feature-parameter-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+@media (max-width: 700px) {
+    .feature-parameter-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .feature-parameter-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .feature-parameter-field-full {
+        grid-column: auto;
+    }
+
+    .feature-parameter-form-actions {
+        flex-direction: column;
+    }
+
+    .feature-parameter-form-actions .btn {
+        width: 100%;
+    }
+}

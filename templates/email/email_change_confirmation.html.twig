@@ -1,0 +1,47 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Confirm email change | OmniESP{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/profile.css') }}">
+    <link rel="stylesheet" href="{{ asset('styles/change_email.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="profile-container">
+        <section class="profile-card email-verification-card">
+
+            <div class="profile-header">
+                <div class="profile-header-icon">
+                    <i class="fa fa-solid fa-envelope-circle-check"></i>
+                </div>
+
+                <div>
+                    <h1>Confirm your new email address</h1>
+                    <p>One final step to complete your email change.</p>
+                </div>
+            </div>
+
+            <div class="email-change-notice">
+                <i class="fa fa-solid fa-circle-info"></i>
+                <p>
+                    You requested to change the email address associated
+                    with your OmniESP account. Confirm below to complete
+                    this operation.
+                </p>
+            </div>
+
+            <form method="post" action="{{ path('app_verify_email_change_submit', {_locale: app.request.locale,token: token}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('verify_email_change') }}">
+
+                <div class="profile-actions">
+                    <button type="submit" class="profile-button"><i class="fa fa-solid fa-check"></i>Confirm email change </button>
+
+                    <a href="{{ path('app_login') }}" class="profile-secondary-button">Cancel</a>
+                </div>
+            </form>
+
+        </section>
+    </main>
+{% endblock %}

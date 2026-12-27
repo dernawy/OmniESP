@@ -1,0 +1,36 @@
+/**
+ * User-management action styling.
+ *
+ * Keeps administrative controls compact and consistent
+ * with the OmniESP dark industrial interface.
+ */
+
+.user-status-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.user-status-actions form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.user-status-actions button {
+    white-space: nowrap;
+}
+
+.user-role-information {
+    padding: 1rem;
+    margin: 1.5rem 0;
+    border: 1px solid var(--bs-border-color, #444);
+    border-radius: 0.5rem;
+}
+
+.user-role-information p {
+    margin-bottom: 0.75rem;
+}
+
+.user-role-information p:last-child {
+    margin-bottom: 0;
+}

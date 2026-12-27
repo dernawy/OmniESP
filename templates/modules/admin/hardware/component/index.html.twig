@@ -1,0 +1,149 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Components | OmniESP{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link
+        rel="stylesheet"
+        href="{{ asset('styles/modules/hardware/hardware-component-admin.css') }}"
+    >
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-admin">
+        <header class="hardware-admin__header">
+            <div class="hardware-admin__heading">
+                <h1>Hardware Components</h1>
+                <p>
+                    Manage the hardware components available for use
+                    in OmniESP hardware configurations.
+                </p>
+            </div>
+
+            <div class="hardware-admin__toolbar">
+                <a
+                    href="{{ path('admin_hardware_component_new') }}"
+                    class="hardware-admin__button hardware-admin__button--primary"
+                >
+                    Create component
+                </a>
+
+                <a
+                    href="{{ path('admin_hardware_component_connection_new') }}"
+                    class="hardware-admin__button hardware-admin__button--secondary"
+                >
+                    Create connection
+                </a>
+
+                <a
+                    href="{{ path('admin_hardware_resource_new') }}"
+                    class="hardware-admin__button hardware-admin__button--secondary"
+                >
+                    Create resource
+                </a>
+            </div>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-admin__section">
+            <div class="hardware-admin__section-heading">
+                <h2>Active components</h2>
+                <span class="hardware-admin__count">
+                    {{ components|length }}
+                    {{ components|length == 1 ? 'component' : 'components' }}
+                </span>
+            </div>
+
+            {% if components is not empty %}
+                <div class="hardware-admin__table-wrapper">
+                    <table class="hardware-admin__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Code</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Category</th>
+                            <th scope="col">Manufacturer</th>
+                            <th scope="col">Integrated</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for component in components %}
+                            <tr>
+                                <td data-label="Code">
+                                        <span class="hardware-admin__code">
+                                            {{ component.code }}
+                                        </span>
+                                </td>
+
+                                <td data-label="Name">
+                                    {{ component.name }}
+                                </td>
+
+                                <td data-label="Category">
+                                    {{ component.category.name }}
+                                </td>
+
+                                <td data-label="Manufacturer">
+                                    {{ component.manufacturerName ?? '—' }}
+                                </td>
+
+                                <td data-label="Integrated">
+                                    {{ component.integratedComponent ? 'Yes' : 'No' }}
+                                </td>
+
+                                <td data-label="Status">
+                                        <span class="hardware-admin__status hardware-admin__status--active">
+                                            Active
+                                        </span>
+                                </td>
+
+                                <td data-label="Actions">
+                                    <div class="hardware-admin__actions">
+                                        <a
+                                            href="{{ path('admin_hardware_component_edit', {
+                                                id: component.id
+                                            }) }}"
+                                            class="hardware-admin__button hardware-admin__button--small hardware-admin__button--secondary"
+                                        >
+                                            Edit
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="hardware-admin__empty">
+                    <h3>No active components</h3>
+                    <p>
+                        No active hardware components are currently registered.
+                    </p>
+
+                    <a
+                        href="{{ path('admin_hardware_component_new') }}"
+                        class="hardware-admin__button hardware-admin__button--primary"
+                    >
+                        Create the first component
+                    </a>
+                </div>
+            {% endif %}
+        </section>
+    </main>
+{% endblock %}

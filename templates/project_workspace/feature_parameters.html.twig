@@ -1,0 +1,193 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    {{ 'Feature parameters'|trans }} | OmniESP
+{% endblock %}
+
+{% block body %}
+    <main class="project-workspace-page">
+
+        <header class="project-workspace-page__header">
+            <div>
+                <h1>{{ 'Feature parameters'|trans }}</h1>
+                <p>{{ feature.name }}</p>
+            </div>
+        </header>
+
+        <section class="project-workspace-page__panel">
+            <div class="project-workspace-page__metadata">
+            <span>
+                {{ 'Configuration'|trans }}:
+                <code>{{ configuration.id }}</code>
+            </span>
+                <span>
+                {{ 'Configuration status'|trans }}:
+                {{ configuration.status.value }}
+            </span>
+            </div>
+
+            {% for message in app.flashes('success') %}
+                <p class="project-workspace-page__notice project-workspace-page__notice--success"
+                   role="status">
+                    {{ message }}
+                </p>
+            {% endfor %}
+
+            {% if error %}
+                <p class="project-workspace-page__notice project-workspace-page__notice--error"
+                   role="alert">
+                    {{ error }}
+                </p>
+            {% endif %}
+
+            {% if not configuration.editable %}
+                <p class="project-workspace-page__notice">
+                    {{ 'This configuration is not editable in its current state. Reopen it before changing parameter values.'|trans }}
+                </p>
+            {% endif %}
+        </section>
+
+        {% if parameters is empty %}
+            <section class="project-workspace-page__panel">
+                <p class="project-workspace-page__notice">
+                    {{ 'This feature has no configurable parameters.'|trans }}
+                </p>
+            </section>
+        {% else %}
+            {% for row in parameters %}
+                {% set parameter = row.definition %}
+
+                <section class="project-workspace-page__panel">
+                    <div>
+                        <h2>{{ parameter.name }}</h2>
+
+                        <div class="project-workspace-page__metadata">
+                        <span>
+                            {{ 'Code'|trans }}:
+                            <code>{{ parameter.code }}</code>
+                        </span>
+                            <span>
+                            {{ 'Type'|trans }}:
+                            {{ row.dataType }}
+                        </span>
+
+                            {% if parameter.required %}
+                                <span>{{ 'Required'|trans }}</span>
+                            {% endif %}
+
+                            {% if parameter.unit %}
+                                <span>
+                                {{ 'Unit'|trans }}:
+                                {{ parameter.unit }}
+                            </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if parameter.description %}
+                        <p>{{ parameter.description }}</p>
+                    {% endif %}
+
+                    <form method="post" class="project-workspace-page__form">
+                        <input
+                            type="hidden"
+                            name="_token"
+                            value="{{ csrf_token('edit_feature_parameters_' ~ configuration.id) }}"
+                        >
+
+                        <input
+                            type="hidden"
+                            name="parameter_id"
+                            value="{{ parameter.id }}"
+                        >
+
+                        <div class="project-workspace-page__field">
+                            <label for="parameter_{{ parameter.id }}">
+                                {{ 'Parameter value'|trans }}
+                            </label>
+
+                            {% if row.dataType == 'JSON' %}
+                                <textarea
+                                    id="parameter_{{ parameter.id }}"
+                                    name="parameter_value"
+                                    rows="6"
+                                >{{ row.displayValue }}</textarea>
+                            {% elseif row.dataType == 'BOOLEAN' %}
+                                <select
+                                    id="parameter_{{ parameter.id }}"
+                                    name="parameter_value"
+                                >
+                                    <option
+                                        value="1"
+                                        {% if row.displayValue == 'true' %}selected{% endif %}
+                                    >
+                                        {{ 'True'|trans }}
+                                    </option>
+                                    <option
+                                        value="0"
+                                        {% if row.displayValue == 'false' %}selected{% endif %}
+                                    >
+                                        {{ 'False'|trans }}
+                                    </option>
+                                </select>
+                            {% else %}
+                                <input
+                                    type="text"
+                                    id="parameter_{{ parameter.id }}"
+                                    name="parameter_value"
+                                    value="{{ row.displayValue }}"
+                                >
+                            {% endif %}
+                        </div>
+
+                        <div class="project-workspace-page__metadata">
+                            <button
+                                type="submit"
+                                name="operation"
+                                value="save"
+                                {% if not configuration.editable %}disabled{% endif %}
+                            >
+                                <i class="fa fa-save" aria-hidden="true"></i>
+                                {{ 'Save value'|trans }}
+                            </button>
+
+                            {% if row.hasValue %}
+                                <button
+                                    type="submit"
+                                    name="operation"
+                                    value="remove"
+                                    {% if not configuration.editable %}disabled{% endif %}
+                                >
+                                    <i class="fa fa-trash" aria-hidden="true"></i>
+                                    {{ 'Remove value'|trans }}
+                                </button>
+                            {% endif %}
+                        </div>
+                    </form>
+                </section>
+            {% endfor %}
+        {% endif %}
+
+        <div class="project-workspace-page__metadata">
+            <a class="project-workspace-page__back"
+               href="{{ path('app_project_feature_devices', {
+                   '_locale': locale,
+                   'projectId': projectId,
+                   'configurationId': configuration.id
+               }) }}">
+                <i class="fa fa-microchip" aria-hidden="true"></i>
+                {{ 'Manage assigned devices'|trans }}
+            </a>
+
+            <a class="project-workspace-page__back"
+               href="{{ path('app_project_show', {
+                   '_locale': locale,
+                   'projectId': projectId
+               }) }}">
+                <i class="fa fa-arrow-left" aria-hidden="true"></i>
+                {{ 'Back to project'|trans }}
+            </a>
+        </div>
+
+    </main>
+{% endblock %}

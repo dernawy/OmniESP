@@ -1,0 +1,84 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware families{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+        <header class="hardware-admin__header">
+            <div>
+                <h1>Hardware families</h1>
+                <p>Manage microcontroller and Linux SBC hardware families.</p>
+            </div>
+
+            <a class="hardware-admin__button"
+               href="{{ path('admin_hardware_family_new') }}">
+                <i class="fa fa-solid fa-plus" aria-hidden="true"></i>
+                Add family
+            </a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success"
+                 role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger"
+                 role="alert">
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <div class="hardware-admin__table-wrapper">
+            <table class="hardware-admin__table">
+                <thead>
+                <tr>
+                    <th>Family</th>
+                    <th>Code</th>
+                    <th>Platform</th>
+                    <th>Display order</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+
+                <tbody>
+                {% for family in families %}
+                    <tr>
+                        <td>{{ family.name }}</td>
+                        <td><code>{{ family.code }}</code></td>
+                        <td>{{ family.platformType.value|replace({'_': ' '})|title }}</td>
+                        <td>{{ family.sortOrder }}</td>
+                        <td>
+                            {% if family.active %}
+                                <span class="hardware-admin__status hardware-admin__status--active">
+                                    Active
+                                </span>
+                            {% else %}
+                                <span class="hardware-admin__status hardware-admin__status--inactive">
+                                    Inactive
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a class="hardware-admin__action"
+                               href="{{ path('admin_hardware_family_edit', {id: family.id}) }}">
+                                <i class="fa fa-solid fa-pen" aria-hidden="true"></i>
+                                Edit
+                            </a>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="hardware-admin__empty">
+                            No hardware families have been created yet.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}

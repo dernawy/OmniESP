@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    Interface pin assignments
+{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+        <div class="hardware-admin__header">
+            <div>
+                <h1>Interface pin assignments</h1>
+                <p>
+                    {{ hardwareInterface.name }} — {{ hardwareInterface.code }}
+                </p>
+            </div>
+
+            <a href="{{ path('admin_hardware_interface_assignment_new', {interfaceId: hardwareInterface.id}) }}" class="hardware-admin__button"><i class="fa fa-solid fa-plus" aria-hidden="true"></i> Add pin assignment</a>
+        </div>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success">{{ message }}</div>
+        {% endfor %}
+
+        <div class="hardware-admin__table-wrapper">
+            <table class="hardware-admin__table">
+                <thead>
+                <tr>
+                    <th>Signal</th>
+                    <th>Pin</th>
+                    <th>Required</th>
+                    <th>Default</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+
+                <tbody>
+                {% for assignment in assignments %}
+                    <tr>
+                        <td>{{ assignment.signalName }}</td>
+                        <td>
+                            {{ assignment.hardwarePin.identifier }}
+                            {% if assignment.hardwarePin.label %}
+                                — {{ assignment.hardwarePin.label }}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {{ assignment.required ? 'Yes' : 'No' }}
+                        </td>
+                        <td>
+                            {{ assignment.default ? 'Yes' : 'No' }}
+                        </td>
+                        <td>
+                            <a href="{{ path('admin_hardware_interface_assignment_edit', {interfaceId: hardwareInterface.id,assignmentId: assignment.id}) }}">Edit</a>
+
+                            <form method="post" action="{{ path('admin_hardware_interface_assignment_delete', {interfaceId: hardwareInterface.id,assignmentId: assignment.id}) }}" onsubmit="return confirm('Delete this pin assignment?');">
+                                <input type="hidden" name="_token" value="{{ csrf_token('delete_interface_pin_assignment_' ~ assignment.id) }}">
+
+                                <button type="submit">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5">
+                            No pin assignments have been configured for this interface.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <a href="{{ path('admin_hardware_interface_index') }}">Back to interfaces</a>
+    </div>
+{% endblock %}

@@ -1,0 +1,228 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware Administration{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-dashboard.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-dashboard">
+
+        <header class="hardware-dashboard__header">
+            <div>
+                <p class="hardware-dashboard__eyebrow">
+                    Platform Administration
+                </p>
+
+                <h1 class="hardware-dashboard__title">
+                    Hardware Administration
+                </h1>
+
+                <p class="hardware-dashboard__description">
+                    Manage hardware platforms, manufacturers, models,
+                    components, connectivity and hardware resources.
+                </p>
+            </div>
+        </header>
+
+        <section class="hardware-dashboard__section" aria-labelledby="hardware-catalog-heading">
+            <div class="hardware-dashboard__section-header">
+                <h2 id="hardware-catalog-heading">
+                    Hardware Catalog
+                </h2>
+
+                <p>
+                    Manage the hardware catalog and its main records.
+                </p>
+            </div>
+
+            <div class="hardware-dashboard__grid">
+
+                <a href="{{ path('admin_hardware_family_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        PF
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Platforms &amp; Families</strong>
+                        <span>
+                            Manage hardware families and their classification.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_manufacturer_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        MF
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Manufacturers</strong>
+                        <span>
+                            Manage hardware manufacturers.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_model_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        MD
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Hardware Models</strong>
+                        <span>
+                            Manage hardware models and their catalog records.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_component_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        CP
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Hardware Components</strong>
+                        <span>
+                            Manage reusable hardware components.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+            </div>
+        </section>
+
+        <section class="hardware-dashboard__section" aria-labelledby="hardware-connectivity-heading">
+            <div class="hardware-dashboard__section-header">
+                <h2 id="hardware-connectivity-heading">
+                    Connectivity
+                </h2>
+
+                <p>
+                    Configure relationships between components and hardware.
+                </p>
+            </div>
+
+            <div class="hardware-dashboard__grid">
+
+                <a href="{{ path('admin_hardware_component_connection_index') }}" class="hardware-dashboard__card">
+
+                    <span class="hardware-dashboard__card-symbol">
+                        CN
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Component Connections</strong>
+                        <span>
+                            Create a connection between a component and
+                            a hardware model.
+                        </span>
+                        <span class="hardware-dashboard__card-note">
+                            Creation and editing available
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_interface_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        IF
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Hardware Interfaces</strong>
+                        <span>
+                            Manage hardware interfaces, peripheral capabilities
+                            and interface pin assignments.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_pin_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        PN
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Hardware Pins</strong>
+
+                        <span>
+                            Manage physical pins, electrical capabilities,
+                            voltage limits and pin reservations.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+            </div>
+        </section>
+
+        <section class="hardware-dashboard__section" aria-labelledby="hardware-resources-heading">
+            <div class="hardware-dashboard__section-header">
+                <h2 id="hardware-resources-heading">
+                    Hardware Resources
+                </h2>
+
+                <p>
+                    Define and manage the resources available on hardware models.
+                </p>
+            </div>
+
+            <div class="hardware-dashboard__grid">
+
+                <a href="{{ path('admin_hardware_resource_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        RS
+                    </span>
+
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Hardware Resources</strong>
+                        <span>
+                            Create hardware resource definitions and
+                            configure their allocation properties.
+                        </span>
+                        <span class="hardware-dashboard__card-note">
+                            Creation and editing available
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow"
+                          aria-hidden="true">→</span>
+                </a>
+
+                <a href="{{ path('admin_hardware_specification_index') }}" class="hardware-dashboard__card">
+                    <span class="hardware-dashboard__card-symbol">
+                        TS
+                    </span>
+                    <span class="hardware-dashboard__card-content">
+                        <strong>Technical Specifications</strong>
+
+                        <span>
+                            Manage processor, memory, connectivity, electrical
+                            characteristics and supported features.
+                        </span>
+                    </span>
+
+                    <span class="hardware-dashboard__card-arrow" aria-hidden="true">→</span>
+                </a>
+
+            </div>
+        </section>
+
+    </main>
+{% endblock %}

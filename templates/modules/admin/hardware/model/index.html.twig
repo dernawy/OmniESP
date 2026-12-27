@@ -1,0 +1,103 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Hardware models{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/modules/hardware/hardware-model-index.css') }}">
+{% endblock %}
+
+{% block body %}
+    <div class="hardware-admin">
+
+        <header class="hardware-admin__header">
+            <div>
+                <h1>Hardware models</h1>
+
+                <p>
+                    Manage the hardware models available in OmniESP.
+                    Access the pins and interfaces belonging to each model.
+                </p>
+            </div>
+
+            <a class="hardware-admin__button" href="{{ path('admin_hardware_model_new') }}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add hardware model</a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div class="hardware-admin__alert hardware-admin__alert--success" role="status">{{ message }}</div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div class="hardware-admin__alert hardware-admin__alert--danger" role="alert">{{ message }}</div>
+        {% endfor %}
+
+        <div class="hardware-admin__table-wrapper">
+            <table class="hardware-admin__table">
+                <thead>
+                <tr>
+                    <th>Model</th>
+                    <th>Manufacturer</th>
+                    <th>Family</th>
+                    <th>Model code</th>
+                    <th>Support level</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+
+                <tbody>
+                {% for model in models %}
+                    <tr>
+                        <td>{{ model.name }}</td>
+
+                        <td>{{ model.manufacturer.name }}</td>
+
+                        <td>{{ model.family.name }}</td>
+
+                        <td>
+                            <code>{{ model.modelCode }}</code>
+                        </td>
+
+                        <td>
+                            {{ model.supportLevel.value|replace({'_': ' '})|title }}
+                        </td>
+
+                        <td>
+                            {% if model.active %}
+                                <span class="hardware-admin__status hardware-admin__status--active">
+                                    Active
+                                </span>
+                            {% else %}
+                                <span class="hardware-admin__status hardware-admin__status--inactive">
+                                    Inactive
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="hardware-model__row-actions">
+
+                                <a class="hardware-admin__action" href="{{ path('admin_hardware_model_edit', {id: model.id}) }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</a>
+
+                                <a class="hardware-admin__action" href="{{ path('admin_hardware_pin_index', {modelId: model.id}) }}"><i class="fa-solid fa-microchip" aria-hidden="true"></i> Pins</a>
+
+                                <a class="hardware-admin__action" href="{{ path('admin_hardware_interface_index', {modelId: model.id}) }}"><i class="fa-solid fa-plug" aria-hidden="true"></i> Interfaces</a>
+
+                                <a class="hardware-admin__action" href="{{ path('admin_hardware_specification_index', {modelId: model.id}) }}"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Specifications</a>
+
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="hardware-admin__empty">
+                            No hardware models have been registered.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+{% endblock %}

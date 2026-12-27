@@ -1,0 +1,173 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link
+        rel="stylesheet"
+        href="{{ asset('styles/modules/hardware/hardware-specification-index.css') }}"
+    >
+{% endblock %}
+
+{% block body %}
+    <main class="hardware-specification-form">
+
+        <header class="hardware-specification-form__header">
+            <div>
+                <p class="hardware-specification-form__eyebrow">
+                    Hardware Administration
+                </p>
+
+                <h1>{{ page_title }}</h1>
+
+                <p>
+                    Configure processor, memory, connectivity,
+                    operating limits and electrical characteristics.
+                </p>
+            </div>
+
+            <a
+                href="{{ path('admin_hardware_specification_index') }}"
+                class="hardware-specification-list__button hardware-specification-list__button--secondary"
+            >
+                Back to specifications
+            </a>
+        </header>
+
+        {% for message in app.flashes('success') %}
+            <div
+                class="hardware-specification-list__alert hardware-specification-list__alert--success"
+                role="status"
+            >
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        {% for message in app.flashes('danger') %}
+            <div
+                class="hardware-specification-list__alert hardware-specification-list__alert--danger"
+                role="alert"
+            >
+                {{ message }}
+            </div>
+        {% endfor %}
+
+        <section class="hardware-specification-form__section">
+
+            {{ form_start(form, {
+                attr: {
+                    class: 'hardware-specification-form__form'
+                }
+            }) }}
+
+            {{ form_errors(form) }}
+
+            <section class="hardware-specification-form__group">
+                <h2>Hardware Model</h2>
+                <p>Select the hardware model that owns this specification.</p>
+
+                {{ form_row(form.hardwareModel) }}
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Processor and Architecture</h2>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.architecture) }}
+                    {{ form_row(form.processor) }}
+                    {{ form_row(form.cpuFrequencyHz) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Memory</h2>
+                <p>Memory capacities are stored in kilobytes.</p>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.flashMemoryKb) }}
+                    {{ form_row(form.ramKb) }}
+                    {{ form_row(form.romKb) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Connectivity</h2>
+
+                {{ form_row(form.connectivity) }}
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Hardware Capabilities</h2>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.gpioCount) }}
+                    {{ form_row(form.adcChannels) }}
+                    {{ form_row(form.dacChannels) }}
+                    {{ form_row(form.pwmChannels) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Operating Temperature</h2>
+                <p>Both limits must be specified together.</p>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.minimumOperatingTemperatureCelsius) }}
+                    {{ form_row(form.maximumOperatingTemperatureCelsius) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Operating Voltage</h2>
+                <p>Values must be entered in millivolts (mV).</p>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.minimumOperatingVoltageMillivolts) }}
+                    {{ form_row(form.maximumOperatingVoltageMillivolts) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Logic Voltage</h2>
+                <p>Values must be entered in millivolts (mV).</p>
+
+                <div class="hardware-specification-form__grid">
+                    {{ form_row(form.minimumLogicVoltageMillivolts) }}
+                    {{ form_row(form.maximumLogicVoltageMillivolts) }}
+                </div>
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Supported Features</h2>
+
+                {{ form_row(form.supportedFeatures) }}
+            </section>
+
+            <section class="hardware-specification-form__group">
+                <h2>Additional Notes</h2>
+
+                {{ form_row(form.notes) }}
+            </section>
+
+            <div class="hardware-specification-form__actions">
+                <button
+                    type="submit"
+                    class="hardware-specification-list__button hardware-specification-list__button--primary"
+                >
+                    {{ is_edit ? 'Save Changes' : 'Create Specification' }}
+                </button>
+
+                <a
+                    href="{{ path('admin_hardware_specification_index') }}"
+                    class="hardware-specification-list__button hardware-specification-list__button--secondary"
+                >
+                    Cancel
+                </a>
+            </div>
+
+            {{ form_end(form) }}
+
+        </section>
+    </main>
+{% endblock %}

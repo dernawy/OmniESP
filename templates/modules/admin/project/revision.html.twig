@@ -1,0 +1,112 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Project revision #{{ revision.revisionNumber }}
+{% endblock %}
+
+{% block main %}
+    <section class="project-detail">
+        <nav class="project-detail__breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ path('admin_dashboard_projects_index') }}">Projects</a>
+            <span aria-hidden="true">/</span>
+            <a href="{{ path('admin_dashboard_projects_show', {id: project.id}) }}">Project details</a>
+            <span aria-hidden="true">/</span>
+            <span>Revision #{{ revision.revisionNumber }}</span>
+        </nav>
+
+        <header class="project-detail__header">
+            <div>
+                <h1>Published revision #{{ revision.revisionNumber }}</h1>
+                <p class="project-detail__identifier">
+                    {{ revision.id }}
+                </p>
+            </div>
+
+            <span class="project-detail__immutable-label">
+                Immutable revision
+            </span>
+        </header>
+
+        <section class="project-detail__section">
+            <h2>Revision information</h2>
+
+            <dl class="project-detail__properties">
+                <div>
+                    <dt>Project ID</dt>
+                    <dd>{{ project.id }}</dd>
+                </div>
+
+                <div>
+                    <dt>Revision number</dt>
+                    <dd>{{ revision.revisionNumber }}</dd>
+                </div>
+
+                <div>
+                    <dt>Author ID</dt>
+                    <dd>{{ revision.authorId }}</dd>
+                </div>
+
+                <div>
+                    <dt>Published at</dt>
+                    <dd>{{ revision.publishedAt|date('Y-m-d H:i:s') }}</dd>
+                </div>
+
+                <div>
+                    <dt>Previous revision ID</dt>
+                    <dd>{{ revision.previousRevisionId ?? '—' }}</dd>
+                </div>
+
+                <div>
+                    <dt>Checksum</dt>
+                    <dd class="project-detail__checksum">
+                        {{ revision.checksum }}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="project-detail__section">
+            <h2>Recorded changes</h2>
+
+            {% if changes is empty %}
+                <p class="project-detail__empty">
+                    No individual change records are available for this revision.
+                </p>
+            {% else %}
+                <div class="project-detail__table-wrapper">
+                    <table class="project-detail__table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Change type</th>
+                            <th scope="col">Path</th>
+                            <th scope="col">Actor ID</th>
+                            <th scope="col">Occurred at</th>
+                        </tr>
+                        </thead>
+
+                        <tbody>
+                        {% for change in changes %}
+                            <tr>
+                                <td>
+                                    {{ change.type.value|replace({'_': ' '})|title }}
+                                </td>
+                                <td class="project-detail__monospace">
+                                    {{ change.path }}
+                                </td>
+                                <td class="project-detail__monospace">
+                                    {{ change.actorId }}
+                                </td>
+                                <td>
+                                    {{ change.occurredAt|date('Y-m-d H:i:s') }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+
+        <a class="project-detail__back-link" href="{{ path('admin_dashboard_projects_show', {id: project.id}) }}"><i class="fa fa-solid fa-arrow-left" aria-hidden="true"></i> Back to project</a>
+    </section>
+{% endblock %}

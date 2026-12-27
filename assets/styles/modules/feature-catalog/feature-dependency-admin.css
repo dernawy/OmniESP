@@ -1,0 +1,133 @@
+/**
+ * Feature dependency administration styles.
+ *
+ * These rules are scoped to FeatureCatalog administration pages and
+ * complement the shared EasyAdmin layout.
+ */
+
+.feature-admin-page {
+    width: 100%;
+}
+
+.feature-admin-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.feature-admin-toolbar p {
+    margin: 0;
+}
+
+.feature-admin-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.feature-admin-table {
+    width: 100%;
+    min-width: 760px;
+    vertical-align: middle;
+}
+
+.feature-admin-table td small,
+.feature-dependency-endpoints small {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--text-color-light, #777);
+    font-size: 0.85em;
+}
+
+.feature-dependency-type {
+    display: inline-block;
+    padding: 0.3rem 0.65rem;
+    border-radius: 0.35rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.feature-dependency-type--required {
+    background: #e8f1ff;
+    color: #174b91;
+}
+
+.feature-dependency-type--incompatible {
+    background: #fdeaea;
+    color: #a12626;
+}
+
+.feature-dependency-type--recommended {
+    background: #e8f5ec;
+    color: #23683a;
+}
+
+.feature-admin-actions {
+    white-space: nowrap;
+}
+
+.feature-admin-actions form {
+    display: inline-block;
+    margin-left: 0.25rem;
+}
+
+.feature-admin-empty {
+    padding: 2rem !important;
+    text-align: center;
+    color: var(--text-color-light, #777);
+}
+
+.feature-admin-form-page {
+    max-width: 850px;
+}
+
+.feature-admin-form {
+    padding: 1.5rem;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 0.5rem;
+}
+
+.feature-admin-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.feature-dependency-endpoints {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.feature-dependency-endpoints > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1rem;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 0.5rem;
+}
+
+.feature-dependency-endpoints span {
+    color: var(--text-color-light, #777);
+    font-size: 0.85rem;
+}
+
+@media (max-width: 700px) {
+    .feature-admin-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .feature-dependency-endpoints {
+        grid-template-columns: 1fr;
+    }
+
+    .feature-admin-form {
+        padding: 1rem;
+    }
+}

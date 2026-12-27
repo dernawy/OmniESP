@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Modules\Firmware\Unit\Presentation\Controller;
+
+use App\Modules\Firmware\Presentation\Controller\ProjectFirmwareController;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ProjectFirmwareControllerTest extends TestCase
+{
+    public function testFirmwareControllerHasExpectedRoutePrefix(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $attributes = $reflection->getAttributes(Route::class);
+
+        self::assertNotEmpty($attributes);
+
+        /** @var Route $route */
+        $route = $attributes[0]->newInstance();
+
+        self::assertSame(
+            '/{_locale<%app.supported_locales%>}/projects/{projectId}/firmware',
+            $route->getPath()
+        );
+    }
+
+    /**
+     * @throws \ReflectionException
+     */
+    public function testFirmwareActionsHaveRouteAttributes(): void
+    {
+        $expectedMethods = [
+            'index',
+            'show',
+            'source',
+            'create',
+            'generationStatus',
+            'build',
+            'downloadBinary',
+            'downloadBuildFiles',
+            'delete',
+        ];
+
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        foreach ($expectedMethods as $methodName) {
+            self::assertTrue(
+                $reflection->hasMethod($methodName),
+                sprintf('Expected firmware action "%s" to exist.', $methodName)
+            );
+
+            self::assertNotEmpty(
+                $reflection->getMethod($methodName)->getAttributes(Route::class),
+                sprintf('Expected firmware action "%s" to have a Route attribute.', $methodName)
+            );
+        }
+    }
+
+    public function testGenerationStatusRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+        $route = $reflection->getMethod('generationStatus')->getAttributes(Route::class)[0]->newInstance();
+
+        self::assertSame('generation_status', $route->getName());
+        self::assertSame('/{firmwareId}/generation-status', $route->getPath());
+        self::assertSame(['GET'], $route->getMethods());
+    }
+    public function testFirmwareCreationIsPostOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $method = $reflection->getMethod('create');
+        $attributes = $method->getAttributes(Route::class);
+
+        self::assertNotEmpty($attributes);
+
+        /** @var Route $route */
+        $route = $attributes[0]->newInstance();
+
+        self::assertSame('create', $route->getName());
+        self::assertSame(['POST'], $route->getMethods());
+    }
+
+    public function testFirmwareDetailsRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $attributes = $reflection
+            ->getMethod('show')
+            ->getAttributes(Route::class);
+
+        self::assertNotEmpty($attributes);
+
+        /** @var Route $route */
+        $route = $attributes[0]->newInstance();
+
+        self::assertSame('show', $route->getName());
+        self::assertSame('/{firmwareId}', $route->getPath());
+        self::assertSame(['GET'], $route->getMethods());
+    }
+
+    public function testFirmwareSourcePreviewRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $attributes = $reflection
+            ->getMethod('source')
+            ->getAttributes(Route::class);
+
+        self::assertNotEmpty($attributes);
+
+        /** @var Route $route */
+        $route = $attributes[0]->newInstance();
+
+        self::assertSame('source', $route->getName());
+        self::assertSame('/{firmwareId}/source', $route->getPath());
+        self::assertSame(['GET'], $route->getMethods());
+    }
+
+    public function testFirmwareDetailsActionDoesNotRejectNonGeneratedFirmwareByStatus(): void
+    {
+        $reflection = new \ReflectionMethod(
+            ProjectFirmwareController::class,
+            'show',
+        );
+
+        $lines = file($reflection->getFileName());
+
+        self::assertIsArray($lines);
+
+        $showSource = implode(
+            '',
+            array_slice(
+                $lines,
+                $reflection->getStartLine() - 1,
+                $reflection->getEndLine() - $reflection->getStartLine() + 1,
+            ),
+        );
+
+        self::assertStringContainsString(
+            '$firmware->getStatus() === FirmwareStatus::GENERATED',
+            $showSource,
+        );
+
+        self::assertStringNotContainsString(
+            'Generated firmware not found.',
+            $showSource,
+        );
+    }
+}

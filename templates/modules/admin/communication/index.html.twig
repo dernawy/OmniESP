@@ -1,0 +1,67 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}
+    Project Communications
+{% endblock %}
+
+{% block main %}
+    <div class="communication-admin">
+        <div class="communication-admin__intro">
+            <h2>Project communication management</h2>
+            <p>
+                Select a project to configure communication links between its devices.
+                UART connections can be created, updated, activated, deactivated or removed.
+            </p>
+        </div>
+
+        {% if projects is empty %}
+            <div class="communication-admin__empty">
+                <h3>No projects available</h3>
+                <p>Create a project before configuring device communication connections.</p>
+            </div>
+        {% else %}
+            <div class="communication-admin__table-wrapper">
+                <table class="communication-admin__table">
+                    <thead>
+                    <tr>
+                        <th>Project</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Revision</th>
+                        <th>Updated</th>
+                        <th>Actions</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for project in projects %}
+                        <tr>
+                            <td>
+                                <strong>{{ project.name.value }}</strong>
+                                <small>{{ project.id }}</small>
+                            </td>
+                            <td>{{ project.typeCode.value }}</td>
+                            <td>
+                                    <span class="communication-admin__status">
+                                        {{ project.status.value|replace({'_': ' '})|title }}
+                                    </span>
+                            </td>
+                            <td>{{ project.revisionNumber }}</td>
+                            <td>{{ project.updatedAt|date('Y-m-d H:i') }}</td>
+                            <td>
+                                <a
+                                    class="communication-admin__button"
+                                    href="{{ path('admin_dashboard_communications_project', {
+                                        projectId: project.id
+                                    }) }}"
+                                >
+                                    Manage communications
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}
