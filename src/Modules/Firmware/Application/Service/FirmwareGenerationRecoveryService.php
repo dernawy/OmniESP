@@ -8,7 +8,9 @@ use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareTransactionInterface;
 use App\Modules\Firmware\Application\DTO\FirmwareRecoveryCandidate;
 use App\Modules\Firmware\Domain\Entity\Firmware;
+use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
+use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 
@@ -26,14 +28,15 @@ final readonly class FirmwareGenerationRecoveryService
         private FirmwareArtifactStorageInterface $artifactStorage,
         private FirmwareTransactionInterface $transaction,
         private FirmwareRecoveryCandidateService $candidateService,
+        private FirmwareGenerationAttemptRepositoryInterface $attemptRepository,
     ) {
     }
 
     /**
      * Recovers one expired generation attempt only when its worker is inactive.
      *
-     * Returns false if the attempt has changed, its lease is still valid,
-     * or its worker lock is currently held.
+     * Returns false if either record has changed, either lease is still valid,
+     * or the worker lock is currently held.
      */
     public function recover(FirmwareRecoveryCandidate $candidate): bool
     {
@@ -51,6 +54,7 @@ final readonly class FirmwareGenerationRecoveryService
         try {
             $recovered = $this->transaction->transactional(
                 function () use ($candidate, $attemptId): ?Firmware {
+                    // Always lock Firmware first to preserve the global lock order.
                     $firmware = $this->firmwareRepository->findByIdForUpdate(
                         $candidate->firmwareId
                     );
@@ -64,8 +68,26 @@ final readonly class FirmwareGenerationRecoveryService
                         return null;
                     }
 
+                    // Lock and validate the matching persisted attempt second.
+                    $attempt = $this->attemptRepository->findByIdForUpdate(
+                        $attemptId->getValue()
+                    );
+
+                    if (
+                        $attempt === null
+                        || $attempt->getFirmwareId() !== $firmware->getId()
+                        || $attempt->getStatus() !== FirmwareGenerationAttemptStatus::GENERATING
+                        || !$attempt->hasExpiredLease()
+                    ) {
+                        return null;
+                    }
+
+                    $attempt->fail(
+                        'The firmware generation lease expired and the attempt was recovered.'
+                    );
                     $firmware->failGeneration($attemptId);
 
+                    $this->attemptRepository->save($attempt);
                     $this->firmwareRepository->save($firmware);
 
                     return $firmware;
@@ -100,9 +122,8 @@ final readonly class FirmwareGenerationRecoveryService
      *     skipped: int
      * }
      */
-    public function recoverExpiredAttempts(
-        int $limit = 50
-    ): array {
+    public function recoverExpiredAttempts(int $limit = 50): array
+    {
         $candidates = $this->candidateService->findCandidates($limit);
 
         $recovered = 0;
