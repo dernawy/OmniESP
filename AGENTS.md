@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 03:34 (Europe/Paris) --- AGENTS.md version 7**
+**Last updated: 2026-12-28 04:01 (Europe/Paris) --- AGENTS.md version 8**
 
 # OmniESP Project Instructions
 
@@ -691,13 +691,23 @@ the selected attempt.
     settings. Keep the board catalog compatible with the selected
     platform version and framework.
 -   [ ] **Step 2.2 --- Flash capacity and derived values.** The user
-    selects physical flash capacity in MB, not bytes. Convert MB to
-    bytes using `MB * 1,048,576` for generated flash-size settings.
-    Physical flash capacity is independent of board model. Derive
-    `board_upload.maximum_size` from the effective application partition
-    and applicable board/platform rules; do not assume it equals total
-    physical flash capacity. Validate that the partition layout fits the
-    selected physical capacity.
+    selects physical flash capacity in MB, not bytes. Initialize the
+    existing Flash Size UI field from the selected board JSON
+    `upload.flash_size` metadata, while allowing an explicit user
+    override for custom boards whose physical flash differs from the
+    board definition. Convert the effective MB value to bytes using
+    `MB * 1,048,576` for generated flash-size settings.
+    `board_upload.maximum_size` is a system-calculated PlatformIO build
+    value, not a user setting: never expose it as a manually editable
+    field or ask the user to enter it. Recalculate it automatically from
+    the effective physical flash capacity, selected application
+    partition, and applicable board/platform rules whenever the board,
+    flash capacity, or partition layout changes. Generate the calculated
+    value in `platformio.ini` so PlatformIO's compilation memory report
+    uses the correct application-size limit. Do not equate
+    `upload.maximum_size` with total physical flash capacity.
+    Validate that the partition layout fits the selected physical
+    capacity.
 
 ### 13.3 Partition Table Management
 
