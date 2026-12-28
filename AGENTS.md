@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 02:55 (Europe/Paris) --- AGENTS.md version 6**
+**Last updated: 2026-12-28 03:34 (Europe/Paris) --- AGENTS.md version 7**
 
 # OmniESP Project Instructions
 
@@ -596,25 +596,29 @@ requirements:
 
 ## 12. Source Archive, Approved Plans, and Implementation Progress
 
-### 12.1 Library Inspection and Direct GitHub Editing
+### 12.1 GitHub Repository Inspection and Direct Editing
 
--   Before each OmniESP development task, inspect the existing root
-    `/AGENTS.md` in the ChatGPT Library to review the project rules,
-    approved decisions, roadmap, and recorded progress.
--   Then fetch and inspect the latest `AGENTS.md` and all relevant source
-    files directly from `https://github.com/dernawy/OmniESP`, using the
-    `master` branch. The current GitHub repository is the source of
-    truth for repository files and the version to edit.
--   When an `AGENTS.md` change is required, use the Library copy as the
-    initial reference, fetch the current GitHub file again, and apply
-    the authorized change directly to the existing GitHub `AGENTS.md`.
-    Do not create alternate copies or replacement files in the repository.
--   Preserve all unrelated content. After editing GitHub, report the
-    exact section/rule changed and the resulting commit.
--   If GitHub cannot be accessed or its current contents cannot be
-    fetched, explain the access problem and ask how to proceed. Do not
-    use an outdated source archive as a substitute for current source
-    files.
+-   Before each OmniESP development task, fetch and inspect the latest
+    root `AGENTS.md` directly from
+    `https://github.com/dernawy/OmniESP`, using the `master` branch.
+    The GitHub repository is the sole source of truth for project
+    instructions, approved decisions, roadmap, progress, and repository
+    files. Do not inspect or use a separate ChatGPT Library copy of
+    `AGENTS.md`.
+-   Inspect the relevant current source files directly from the GitHub
+    repository before proposing or implementing changes.
+-   When an `AGENTS.md` change is required, fetch the current GitHub
+    file again immediately before editing and apply the authorized change
+    directly to the existing root `AGENTS.md`. Do not create alternate
+    copies or replacement files in the repository.
+-   Every time `AGENTS.md` is edited, update its top-level
+    `Last updated` timestamp with the exact date and time in the
+    `Europe/Paris` timezone. In the response, report that exact date
+    and time, the section/rule changed, and the resulting commit.
+-   Preserve all unrelated content. If GitHub cannot be accessed or its
+    current contents cannot be fetched, explain the access problem and
+    ask how to proceed. Do not use an outdated source archive as a
+    substitute for current source files.
 -   Respect newer explicit decisions made by the user in the
     conversation.
 
@@ -674,10 +678,18 @@ the selected attempt.
 
 ### 13.2 Build Configuration Interface
 
--   [ ] **Step 2.1 --- Platform and board settings.** Provide supported
-    board, PlatformIO platform/version, framework, physical flash
-    capacity, flash mode, flash frequency, serial monitor baud rate, and
-    other verified board-specific settings.
+-   [ ] **Step 2.1 --- Platform and board settings.** Provide the
+    complete board list available for the selected PlatformIO platform
+    and platform version; do not limit users to a hardcoded short list
+    of board identifiers. Obtain board identifiers and board metadata
+    from the authoritative PlatformIO platform data for the selected
+    platform/version, and present all supported entries with useful
+    board names. Validate the selected board against that catalog on
+    the server. Provide PlatformIO platform/version, supported
+    framework, physical flash capacity, flash mode, flash frequency,
+    serial monitor baud rate, and other verified board-specific
+    settings. Keep the board catalog compatible with the selected
+    platform version and framework.
 -   [ ] **Step 2.2 --- Flash capacity and derived values.** The user
     selects physical flash capacity in MB, not bytes. Convert MB to
     bytes using `MB * 1,048,576` for generated flash-size settings.
@@ -719,14 +731,14 @@ the selected attempt.
     generation-artifact-to-build-workspace path. The expected workspace
     shape is:
 
-      ``` text
-      var/build/workspaces/<build-workspace>/
-      ├── platformio.ini
-      ├── <referenced-partition-file>.csv
-      ├── src/
-      ├── include/
-      └── lib/
-      ```
+        ``` text
+        var/build/workspaces/<build-workspace>/
+        ├── platformio.ini
+        ├── <referenced-partition-file>.csv
+        ├── src/
+        ├── include/
+        └── lib/
+        ```
 
     The workspace is temporary and may be empty when no build is
     currently queued or running. Its emptiness while idle is not itself
