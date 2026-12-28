@@ -9,6 +9,8 @@ use App\Modules\Build\Domain\Entity\BuildJob;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
 use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
+use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
+use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use FilesystemIterator;
 use Random\RandomException;
 use RecursiveDirectoryIterator;
@@ -21,7 +23,12 @@ final readonly class FirmwareBuildSourceProvider implements BuildSourceProviderI
 {
     private const MAX_TOTAL_SOURCE_SIZE = 104857600; // 100 MiB
 
-    public function __construct(private FirmwareGenerationAttemptRepositoryInterface $attemptRepository, private FirmwareArtifactStorageInterface $firmwareStorage, private string $sourceRoot,) {
+    public function __construct(
+        private FirmwareRepositoryInterface $firmwareRepository,
+        private FirmwareGenerationAttemptRepositoryInterface $attemptRepository,
+        private FirmwareArtifactStorageInterface $firmwareStorage,
+        private string $sourceRoot,
+    ) {
         if (trim($this->sourceRoot) === '') {
             throw new RuntimeException('Firmware build source root cannot be empty.');
         }
@@ -40,6 +47,36 @@ final readonly class FirmwareBuildSourceProvider implements BuildSourceProviderI
 
         if ($revisionId === null || $attemptId === null || $snapshotChecksum === null) {
             throw new DomainException('Build job is not bound to a firmware configuration revision and generation attempt.');
+        }
+
+        $firmware = $this->firmwareRepository->findById($firmwareId);
+
+        if ($firmware === null) {
+            throw new DomainException('The firmware associated with this build job no longer exists.');
+        }
+
+        if ($firmware->isDeleted()) {
+            throw new DomainException('The firmware associated with this build job has been deleted.');
+        }
+
+        if (!in_array($firmware->getStatus(), [FirmwareStatus::GENERATED, FirmwareStatus::ARCHIVED], true)) {
+            throw new DomainException('The firmware no longer has a usable generated source package.');
+        }
+
+        if ($firmware->getCurrentConfigurationRevisionId() !== $revisionId) {
+            throw new DomainException('The build job references an outdated firmware configuration revision.');
+        }
+
+        $currentAttemptId = $firmware->getGenerationAttemptId()?->getValue();
+
+        if ($currentAttemptId === null || $currentAttemptId !== $attemptId) {
+            throw new DomainException('The build job references an outdated firmware generation attempt.');
+        }
+
+        $currentSnapshotChecksum = $firmware->getGenerationSnapshotChecksum();
+
+        if ($currentSnapshotChecksum === null || !hash_equals($snapshotChecksum, $currentSnapshotChecksum)) {
+            throw new DomainException('The build job references an outdated firmware generation snapshot.');
         }
 
         $attempt = $this->attemptRepository->findById($attemptId);
@@ -119,8 +156,7 @@ final readonly class FirmwareBuildSourceProvider implements BuildSourceProviderI
                     throw new RuntimeException('Generated firmware source exceeds the maximum allowed size.');
                 }
 
-                $targetPath = $sourceDirectory . DIRECTORY_SEPARATOR
-                    . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+                $targetPath = $sourceDirectory . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
 
                 $parentDirectory = dirname($targetPath);
 

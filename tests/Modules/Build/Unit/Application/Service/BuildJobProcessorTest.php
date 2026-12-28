@@ -276,6 +276,62 @@ final class BuildJobProcessorTest extends TestCase
             '11111111-1111-4111-8111-111111111111',
             '22222222-2222-4222-8222-222222222222',
             new BuildTarget('ESP32', 'esp32dev'),
+            null,
+            '33333333-3333-4333-8333-333333333333',
+            '44444444-4444-4444-8444-444444444444',
+            str_repeat('a', 64),
+        );
+    }
+
+    public function testItRejectsAnUnboundBuildJobBeforeAccessingItsSource(): void
+    {
+        $job = BuildJob::create(
+            '11111111-1111-4111-8111-111111111111',
+            '22222222-2222-4222-8222-222222222222',
+            new BuildTarget('ESP32', 'esp32dev'),
+        );
+
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $sourceProvider = $this->createMock(BuildSourceProviderInterface::class);
+        $workspace = $this->createMock(BuildWorkspaceInterface::class);
+        $resolver = $this->createMock(BuildCompilerResolverInterface::class);
+        $artifactStorage = $this->createMock(BuildArtifactStorageInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $logger = $this->createMock(LoggerInterface::class);
+
+        $repository
+            ->expects(self::once())
+            ->method('claimQueued')
+            ->with($job->getId())
+            ->willReturnCallback(static function () use ($job): BuildJob {
+                $job->start();
+
+                return $job;
+            });
+
+        $sourceProvider->expects(self::never())->method('getSourceDirectory');
+        $workspace->expects(self::never())->method('create');
+        $resolver->expects(self::never())->method('resolve');
+        $platformLookup->expects(self::never())->method('isSelectable');
+        $artifactStorage->expects(self::once())->method('deleteForBuild');
+        $repository->expects(self::once())->method('save');
+
+        $processor = new BuildJobProcessor(
+            $repository,
+            $sourceProvider,
+            $workspace,
+            $resolver,
+            $artifactStorage,
+            $platformLookup,
+            $logger,
+        );
+
+        $processor->process($job->getId());
+
+        self::assertSame(BuildStatus::FAILED, $job->getStatus());
+        self::assertStringContainsString(
+            'not bound to an immutable firmware configuration revision',
+            $job->getFailureMessage() ?? '',
         );
     }
 }

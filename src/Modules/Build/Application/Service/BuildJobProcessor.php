@@ -43,6 +43,10 @@ final readonly class BuildJobProcessor
 
         try {
 
+            if ($job->getConfigurationRevisionId() === null || $job->getGenerationAttemptId() === null || $job->getGenerationSnapshotChecksum() === null) {
+                throw new DomainException('Build job is not bound to an immutable firmware configuration revision and generation attempt.',);
+            }
+
             $target = $job->getTarget();
 
             if (!$this->platformLookup->isSelectable($target->platformCode)) {
