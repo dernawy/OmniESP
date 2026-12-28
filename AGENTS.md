@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 04:09 (Europe/Paris) --- AGENTS.md version 10**
+**Last updated: 2026-12-28 04:12 (Europe/Paris) --- AGENTS.md version 11**
 
 # OmniESP Project Instructions
 
@@ -690,10 +690,16 @@ the selected attempt.
         application services, or build logic. Allow the user to select
         any supported discovered version and preserve that exact version
         through the immutable configuration revision, generated
-        `platformio.ini`, and subsequent build. If the configured
-        default is not present in the Registry's supported-version
-        response, report that explicitly rather than silently selecting
-        a different version.
+        `platformio.ini`, and subsequent build. The Registry means
+        the official public PlatformIO Registry, not an OmniESP-owned
+        registry. Query the official package
+        `platformio/platform/espressif32` and show the user the
+        currently available versions returned by its Registry metadata.
+        If the configured default is not present, do not silently select
+        another version: explain that the default is unavailable and
+        present the available Registry versions for the user to choose
+        from. If the Registry cannot be reached, show a clear retrieval
+        error and do not invent or silently substitute a version.
     -   Obtain the board catalog from the exact selected platform
         package version, not from a global board list and not from a
         hardcoded short list. For ESP32, use the Registry package
