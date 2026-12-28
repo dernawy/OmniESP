@@ -12,6 +12,8 @@ use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use DomainException;
 use PHPUnit\Framework\TestCase;
@@ -209,6 +211,60 @@ final class FirmwareConfigurationRevisionServiceTest extends TestCase
 
         $service->saveConfiguration(
             Uuid::v4()->toRfc4122(),
+            $this->createConfiguration(),
+        );
+    }
+
+    public function testItRejectsConfigurationChangesWhileGenerationIsActive(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $firmware->startGeneration(
+            $this->createConfiguration(),
+            new FirmwareGenerationSnapshot([
+                'project_id' => Uuid::v4()->toRfc4122(),
+                'features' => [],
+            ]),
+            FirmwareGenerationAttemptId::generate(),
+        );
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
+        $firmwareRepository
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $revisionRepository
+            ->expects(self::never())
+            ->method('nextRevisionNumber');
+
+        $revisionRepository
+            ->expects(self::never())
+            ->method('save');
+
+        $firmwareRepository
+            ->expects(self::never())
+            ->method('save');
+
+        $service = new FirmwareConfigurationRevisionService(
+            $firmwareRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Firmware cannot be modified in its current status.');
+
+        $service->saveConfiguration(
+            $firmware->getId(),
             $this->createConfiguration(),
         );
     }

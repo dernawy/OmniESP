@@ -89,7 +89,7 @@ final class FirmwareGenerationServiceTest extends TestCase
             ->with($firmware->getId())
             ->willReturn($firmware);
 
-        $repository->expects(self::exactly(6))
+        $repository->expects(self::exactly(7))
             ->method('findByIdForUpdate')
             ->with($firmware->getId())
             ->willReturn($firmware);
@@ -123,7 +123,7 @@ final class FirmwareGenerationServiceTest extends TestCase
 
         $storage->expects(self::never())->method('delete');
 
-        $transaction->expects(self::exactly(6))
+        $transaction->expects(self::exactly(7))
             ->method('transactional')
             ->willReturnCallback(
                 static fn (callable $operation): mixed => $operation(),

@@ -90,9 +90,7 @@ final readonly class FirmwareConfigurationRevisionService
             throw new DomainException(sprintf('Firmware "%s" was not found.', $firmwareId));
         }
 
-        if ($firmware->isDeleted()) {
-            throw new DomainException('Deleted firmware configuration cannot be modified.');
-        }
+        $firmware->assertEditable();
 
         return $firmware;
     }
