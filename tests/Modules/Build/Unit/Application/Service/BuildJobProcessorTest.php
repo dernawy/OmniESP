@@ -81,7 +81,7 @@ final class BuildJobProcessorTest extends TestCase
         $sourceProvider
             ->expects(self::once())
             ->method('getSourceDirectory')
-            ->with($job->getFirmwareId())
+            ->with($job)
             ->willReturn('/temporary/firmware-source');
 
         $workspace

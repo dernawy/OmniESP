@@ -49,7 +49,7 @@ final readonly class BuildJobProcessor
                 throw new DomainException(sprintf('Platform "%s" is not selectable for compilation.', $target->platformCode,),);
             }
 
-            $sourceDirectory = $this->sourceProvider->getSourceDirectory($job->getFirmwareId(),);
+            $sourceDirectory = $this->sourceProvider->getSourceDirectory($job);
 
             $workspaceDirectory = $this->workspace->create($job->getId(), $sourceDirectory,);
 
