@@ -11,6 +11,7 @@ use App\Modules\Build\Application\Contract\BuildWorkspaceInterface;
 use App\Modules\Build\Application\DTO\BuildExecutionRequest;
 use App\Modules\Build\Domain\Enum\BuildArtifactType;
 use App\Modules\Build\Domain\Enum\BuildStatus;
+use App\Modules\Build\Application\Service\BuildJobGenerationBindingValidator;
 use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Build\Domain\ValueObject\BuildResult;
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
@@ -23,9 +24,19 @@ final readonly class BuildJobProcessor
 {
     private const MAX_ARTIFACT_COUNT = 100;
 
-    public function __construct(private BuildJobRepositoryInterface $buildJobRepository, private BuildSourceProviderInterface $sourceProvider, private BuildWorkspaceInterface $workspace, private BuildCompilerResolverInterface $compilerResolver, private BuildArtifactStorageInterface $artifactStorage, private PlatformLookupInterface $platformLookup, private LoggerInterface $logger, private int $buildTimeoutSeconds = 600,) {
+    public function __construct(
+        private BuildJobRepositoryInterface $buildJobRepository,
+        private BuildSourceProviderInterface $sourceProvider,
+        private BuildWorkspaceInterface $workspace,
+        private BuildCompilerResolverInterface $compilerResolver,
+        private BuildArtifactStorageInterface $artifactStorage,
+        private PlatformLookupInterface $platformLookup,
+        private LoggerInterface $logger,
+        private BuildJobGenerationBindingValidator $generationBindingValidator,
+        private int $buildTimeoutSeconds = 600,
+    ) {
         if ($this->buildTimeoutSeconds < 1 || $this->buildTimeoutSeconds > 3600) {
-            throw new DomainException('Build timeout must be between 1 and 3600 seconds.',);
+            throw new DomainException('Build timeout must be between 1 and 3600 seconds.');
         }
     }
 
@@ -43,9 +54,7 @@ final readonly class BuildJobProcessor
 
         try {
 
-            if ($job->getConfigurationRevisionId() === null || $job->getGenerationAttemptId() === null || $job->getGenerationSnapshotChecksum() === null) {
-                throw new DomainException('Build job is not bound to an immutable firmware configuration revision and generation attempt.',);
-            }
+            $this->generationBindingValidator->validate($job);
 
             $target = $job->getTarget();
 

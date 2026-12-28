@@ -13,6 +13,7 @@ use App\Modules\Build\Application\DTO\BuildExecutionRequest;
 use App\Modules\Build\Application\Service\BuildJobProcessor;
 use App\Modules\Build\Domain\Entity\BuildJob;
 use App\Modules\Build\Domain\Enum\BuildArtifactType;
+use App\Modules\Build\Application\Service\BuildJobGenerationBindingValidator;
 use App\Modules\Build\Domain\Enum\BuildStatus;
 use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Build\Domain\ValueObject\BuildArtifact;
@@ -62,6 +63,7 @@ final class BuildJobProcessorTest extends TestCase
         $artifactStorage = $this->createMock(BuildArtifactStorageInterface::class);
         $platformLookup = $this->createMock(PlatformLookupInterface::class);
         $logger = $this->createMock(LoggerInterface::class);
+        $generationBindingValidator = $this->createMock(BuildJobGenerationBindingValidator::class);
 
         $repository
             ->expects(self::once())
@@ -161,6 +163,7 @@ final class BuildJobProcessorTest extends TestCase
             $artifactStorage,
             $platformLookup,
             $logger,
+            $generationBindingValidator,
         );
 
         $processor->process($job->getId());
@@ -183,6 +186,8 @@ final class BuildJobProcessorTest extends TestCase
         $artifactStorage = $this->createMock(BuildArtifactStorageInterface::class);
         $platformLookup = $this->createMock(PlatformLookupInterface::class);
         $logger = $this->createMock(LoggerInterface::class);
+        $generationBindingValidator = $this->createMock(BuildJobGenerationBindingValidator::class);
+        $generationBindingValidator->expects(self::never())->method('validate');
 
         $repository
             ->expects(self::once())
@@ -202,6 +207,7 @@ final class BuildJobProcessorTest extends TestCase
             $artifactStorage,
             $platformLookup,
             $logger,
+            $generationBindingValidator,
         );
 
         $processor->process('55555555-5555-4555-8555-555555555555');
@@ -221,6 +227,8 @@ final class BuildJobProcessorTest extends TestCase
         $artifactStorage = $this->createMock(BuildArtifactStorageInterface::class);
         $platformLookup = $this->createMock(PlatformLookupInterface::class);
         $logger = $this->createMock(LoggerInterface::class);
+        $generationBindingValidator = $this->createMock(BuildJobGenerationBindingValidator::class);
+
 
         $repository->method('claimQueued')->willReturnCallback(
             static function () use ($job): BuildJob {
@@ -259,6 +267,7 @@ final class BuildJobProcessorTest extends TestCase
             $artifactStorage,
             $platformLookup,
             $logger,
+            $generationBindingValidator,
         );
 
         $processor->process($job->getId());
@@ -298,6 +307,15 @@ final class BuildJobProcessorTest extends TestCase
         $artifactStorage = $this->createMock(BuildArtifactStorageInterface::class);
         $platformLookup = $this->createMock(PlatformLookupInterface::class);
         $logger = $this->createMock(LoggerInterface::class);
+        $generationBindingValidator = $this->createMock(BuildJobGenerationBindingValidator::class);
+
+        $generationBindingValidator
+            ->expects(self::once())
+            ->method('validate')
+            ->with($job)
+            ->willThrowException(new \DomainException(
+                'Build job is not bound to an immutable firmware configuration revision and generation attempt.',
+            ));
 
         $repository
             ->expects(self::once())
@@ -324,6 +342,7 @@ final class BuildJobProcessorTest extends TestCase
             $artifactStorage,
             $platformLookup,
             $logger,
+            $generationBindingValidator,
         );
 
         $processor->process($job->getId());
