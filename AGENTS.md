@@ -596,34 +596,40 @@ requirements:
 
 ## 12. Source Archive, Approved Plans, and Implementation Progress
 
-### 12.1 GitHub Repository Is the Source of Truth
+### 12.1 Library Inspection and Direct GitHub Editing
 
--   When source-file content is needed for OmniESP development, inspect
-    the latest project files from `https://github.com/dernawy/OmniESP`
-    first, using the `master` branch.
--   Fetch the relevant files from GitHub and inspect their actual
-    contents before proposing source changes.
--   The user updates and pushes the repository after each implementation
-    or code change. Always fetch the latest version before continuing;
-    never assume a previously fetched file is still current.
--   If the required files cannot be accessed from GitHub, explain the
-    access problem and ask the user how they want to proceed. Do not
-    fall back to an outdated `OmniESP.zip`.
--   Treat this `AGENTS.md` as the primary project reference for
-    architecture, conventions, requirements, approved decisions,
-    roadmap, and implementation progress. Also respect newer explicit
-    decisions made by the user in the conversation.
+-   Before each OmniESP development task, inspect the existing root
+    `/AGENTS.md` in the ChatGPT Library to review the project rules,
+    approved decisions, roadmap, and recorded progress.
+-   Then fetch and inspect the latest `AGENTS.md` and all relevant source
+    files directly from `https://github.com/dernawy/OmniESP`, using the
+    `master` branch. The current GitHub repository is the source of
+    truth for repository files and the version to edit.
+-   When an `AGENTS.md` change is required, use the Library copy as the
+    initial reference, fetch the current GitHub file again, and apply
+    the authorized change directly to the existing GitHub `AGENTS.md`.
+    Do not create alternate copies or replacement files in the repository.
+-   Preserve all unrelated content. After editing GitHub, report the
+    exact section/rule changed and the resulting commit.
+-   If GitHub cannot be accessed or its current contents cannot be
+    fetched, explain the access problem and ask how to proceed. Do not
+    use an outdated source archive as a substitute for current source
+    files.
+-   Respect newer explicit decisions made by the user in the
+    conversation.
 
-### 12.2 Approval Required Before Every AGENTS.md Modification
+### 12.2 Authorization and Scope for AGENTS.md Changes
 
--   Never modify this file without first presenting the exact proposed
-    additions, changes, or removals to the user and receiving explicit
-    approval.
--   Approval of an implementation plan does not automatically authorize
-    an `AGENTS.md` edit. Obtain explicit approval for the file changes
-    themselves.
--   After approval, apply only the approved changes. Do not silently
-    rewrite unrelated sections.
+-   A direct user request to change a specific rule or section is
+    explicit authorization to make that requested change.
+-   Progress and status updates may be made directly in the existing
+    GitHub `AGENTS.md` without separate approval. Report each such
+    update to the user afterward.
+-   Changes to the project plan, architecture, technical design,
+    requirements, or substantive project instructions still require
+    the user's explicit approval before editing.
+-   Apply only the authorized changes. Do not silently rewrite
+    unrelated sections.
 
 ### 12.3 Numbered Plans and Persistent Progress
 
@@ -638,8 +644,6 @@ requirements:
 -   Record the relevant implementation decisions, affected
     modules/files, tests executed, exact test results, and outstanding
     issues at phase completion.
--   Before each progress update, present the exact proposed `AGENTS.md`
-    changes and obtain explicit user approval.
 
 ## 13. Phase 1 --- Firmware Build Configuration
 
