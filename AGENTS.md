@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 04:06 (Europe/Paris) --- AGENTS.md version 9**
+**Last updated: 2026-12-28 04:09 (Europe/Paris) --- AGENTS.md version 10**
 
 # OmniESP Project Instructions
 
@@ -67,16 +67,16 @@ without an approved architectural decision.
 Preserve the existing separation between Firmware generation and Build
 compilation.
 
-The default ESP32 Arduino PlatformIO platform version is:
-
-``` ini
-platform = espressif32@7.1.2
-```
-
-Keep `espressif32@7.1.2` as the default. The firmware UI must allow
-users to select another supported PlatformIO platform version when
-needed. Preserve the user's selected version through firmware generation
-and the subsequent build; do not silently replace it with the default.
+For ESP32 Arduino projects, initialize the platform-version
+selector to `espressif32@7.1.2` as the product's default selection.
+This is a user-interface default only, not a hardcoded platform version
+in the generator, build services, or generated configuration logic.
+Discover supported versions dynamically from the authoritative
+PlatformIO Registry. Allow the user to select any supported version,
+and preserve that exact selection through firmware generation and the
+subsequent build. Every generated `platformio.ini` must use the
+version captured in the immutable configuration snapshot; never
+silently substitute the default or another version.
 
 Preserve the existing firmware snapshot, artifact storage, generation
 attempt, and locking mechanisms.
@@ -92,9 +92,13 @@ operation.
     flash size, flash mode, flash frequency, and serial monitor speed.
     Filter choices according to the selected platform, framework, and
     board.
--   Use `espressif32@7.1.2` as the default platform version while
-    allowing the user to select another supported version. Preserve the
-    user's selection in generated firmware and its subsequent build.
+-   Initialize the platform-version selector to
+    `espressif32@7.1.2`, but treat this strictly as a configurable UI
+    default. Discover the available versions dynamically; do not
+    hardcode the version in application logic, generators, or build
+    services. Allow selection of another supported version and preserve
+    the exact selected version in generated firmware and its subsequent
+    build.
 -   Provide partition choices for the platform default, Huge
     Application, uploading a custom CSV, and designing a partition table
     in the visual editor.
@@ -247,8 +251,7 @@ Treat the following as planned work, not as existing functionality:
     Git URL as a manual dependency. Support branches, tags, and commits
     where PlatformIO supports them, and preserve the exact selected
     reference.
--   Allow direct archive URLs only where the selected PlatformIO
-    dependency format supports them. Validate the URL and supported
+-   Allow direct archive URLs only where the selected PlatformIO    dependency format supports them. Validate the URL and supported
     scheme, handle redirects and download limits safely, and capture a
     content checksum so the resolved archive can be verified for
     reproducible builds.
@@ -498,7 +501,6 @@ Use PHPUnit 11.
     ``` powershell
     php bin/console asset-map:compile
     ```
-
 -   Whenever an entity changes, apply the migrations in the test
     environment:
 
@@ -681,10 +683,17 @@ the selected attempt.
 -   [ ] **Step 2.1 --- Platform and board settings.** **Status:
     In Progress (approved implementation scope).** Implement the
     following behavior:
-    -   Discover supported PlatformIO platform versions from the
-        authoritative PlatformIO Registry package metadata. Keep
-        `espressif32@7.1.2` as the default, but allow another supported
-        version to be selected and preserve that exact version.
+    -   Discover supported PlatformIO platform versions dynamically
+        from the authoritative PlatformIO Registry package metadata.
+        Initialize the selector to `espressif32@7.1.2` as a configurable
+        UI default only. Never hardcode this version in generators,
+        application services, or build logic. Allow the user to select
+        any supported discovered version and preserve that exact version
+        through the immutable configuration revision, generated
+        `platformio.ini`, and subsequent build. If the configured
+        default is not present in the Registry's supported-version
+        response, report that explicitly rather than silently selecting
+        a different version.
     -   Obtain the board catalog from the exact selected platform
         package version, not from a global board list and not from a
         hardcoded short list. For ESP32, use the Registry package
@@ -747,8 +756,7 @@ the selected attempt.
     value, not a user setting: never expose it as a manually editable
     field or ask the user to enter it. Recalculate it automatically from
     the effective physical flash capacity, selected application
-    partition, and applicable board/platform rules whenever the board,
-    flash capacity, or partition layout changes. Generate the calculated
+    partition, and applicable board/platform rules whenever the board,    flash capacity, or partition layout changes. Generate the calculated
     value in `platformio.ini` so PlatformIO's compilation memory report
     uses the correct application-size limit. Do not equate
     `upload.maximum_size` with total physical flash capacity.
