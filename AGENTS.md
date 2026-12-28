@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 04:01 (Europe/Paris) --- AGENTS.md version 8**
+**Last updated: 2026-12-28 04:06 (Europe/Paris) --- AGENTS.md version 9**
 
 # OmniESP Project Instructions
 
@@ -678,18 +678,64 @@ the selected attempt.
 
 ### 13.2 Build Configuration Interface
 
--   [ ] **Step 2.1 --- Platform and board settings.** Provide the
-    complete board list available for the selected PlatformIO platform
-    and platform version; do not limit users to a hardcoded short list
-    of board identifiers. Obtain board identifiers and board metadata
-    from the authoritative PlatformIO platform data for the selected
-    platform/version, and present all supported entries with useful
-    board names. Validate the selected board against that catalog on
-    the server. Provide PlatformIO platform/version, supported
-    framework, physical flash capacity, flash mode, flash frequency,
-    serial monitor baud rate, and other verified board-specific
-    settings. Keep the board catalog compatible with the selected
-    platform version and framework.
+-   [ ] **Step 2.1 --- Platform and board settings.** **Status:
+    In Progress (approved implementation scope).** Implement the
+    following behavior:
+    -   Discover supported PlatformIO platform versions from the
+        authoritative PlatformIO Registry package metadata. Keep
+        `espressif32@7.1.2` as the default, but allow another supported
+        version to be selected and preserve that exact version.
+    -   Obtain the board catalog from the exact selected platform
+        package version, not from a global board list and not from a
+        hardcoded short list. For ESP32, use the Registry package
+        `platformio/platform/espressif32`, resolve the exact selected
+        version, and obtain its board definitions from that version's
+        package archive.
+    -   Parse every valid board definition in that package's
+        `boards/` directory. Expose each board's stable identifier and
+        readable name in a searchable selector. Do not silently
+        substitute a different board or platform version.
+    -   Filter board choices and available framework choices using
+        verified compatibility metadata from the selected platform
+        version and board definition. Do not offer a framework merely
+        because it is supported by another platform version.
+    -   Load verified board metadata and use it to initialize
+        board-specific defaults, including physical flash capacity,
+        flash mode, flash frequency, and other supported settings.
+        Preserve the existing Flash Size override behavior and the
+        distinction between physical flash capacity and the derived
+        application partition limit described in Step 2.2.
+    -   Persist the selected platform identifier, exact platform
+        version, framework, board identifier, and validated effective
+        board settings in the immutable firmware configuration revision
+        and generation snapshot. Ensure the source generator and
+        subsequent BuildJob use those captured values rather than
+        hardcoded or current mutable defaults.
+    -   Validate the selected platform/version/framework/board
+        combination on the server against the same version-specific
+        catalog used by the selector. Reject unknown, incompatible, or
+        malformed identifiers; never trust client-supplied board
+        metadata.
+    -   Cache version-specific board catalogs using the platform
+        identifier and exact version as the cache identity. Handle
+        unavailable Registry metadata, missing versions, invalid
+        archives, and missing board definitions as explicit actionable
+        errors; do not silently fall back to another version or a
+        global catalog.
+    -   Apply bounded HTTP timeouts and download sizes. Accept only
+        HTTPS downloads from approved PlatformIO Registry/package
+        hosts, verify the Registry-provided SHA-256 checksum when
+        present, and safely inspect/extract package archives. Reject
+        path traversal, unsafe links, excessive file counts, oversized
+        files, and excessive total uncompressed size. Parse only board
+        JSON files from the expected package directory.
+    -   Add combined regression and security coverage for version
+        discovery, exact-version board extraction, complete catalog
+        parsing, readable names and identifiers, framework filtering,
+        metadata defaults, caching, server-side compatibility
+        validation, immutable revision/snapshot preservation, generator
+        and build use of saved values, Registry failures, checksum
+        handling, and malicious or oversized archives.
 -   [ ] **Step 2.2 --- Flash capacity and derived values.** The user
     selects physical flash capacity in MB, not bytes. Initialize the
     existing Flash Size UI field from the selected board JSON
@@ -897,13 +943,14 @@ Validation Pending because their complete validation results have not
 been recorded here. Do not mark them Completed until the user supplies
 or confirms the relevant test results.
 
-**Next planned step:** Step 2.1 --- Platform and board settings. Source
-inspection is complete. The implementation design has been proposed, but
-implementation is awaiting the user's approval. Once approved, inspect
-the current `Hardware` device assignment, `PlatformCatalog`, firmware
-configuration revision, controller, and ESP32 generator before making
-changes. Preserve the selected platform version and board settings in
-the immutable configuration revision and generation snapshot.
+**Current implementation step:** Step 2.1 --- Platform and board
+settings. The user approved the dynamic, exact-version PlatformIO board
+catalog design on 2026-12-28. The scope is recorded in Section 13.2.
+Initial source inspection is complete; implementation is In Progress.
+Preserve the selected platform version, framework, board, and validated
+board settings in the immutable configuration revision and generation
+snapshot. Do not mark Step 2.1 Completed until the combined functional,
+integration, and security acceptance tests have passed.
 
 ## 14. Exact File Editing Instructions and Chat Code Formatting
 
