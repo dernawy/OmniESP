@@ -171,28 +171,57 @@
                                 <h4>{{ 'Queue firmware build'|trans }}</h4>
                                 <p>{{ 'Queueing creates the source files. You can generate the compiled firmware after source generation completes.'|trans }}</p>
 
-                                <form method="post" action="{{ path('app_project_firmware_build', {
-                                    '_locale': locale,
-                                    'projectId': project.id,
-                                    'firmwareId': firmware.id
-                                }) }}" data-progress-form>
-                                    <input type="hidden"
-                                           name="_token"
-                                           value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
+                                <form method="post" action="{{ path('app_project_firmware_build', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}" data-progress-form>
+                                    <input type="hidden" name="_token" value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
+
+                                    <div class="firmware-build-configuration" data-platform-board-selector data-versions-url="{{ path('app_project_firmware_platform_versions', {'_locale': locale,'projectId': project.id}) }}" data-boards-url="{{ path('app_project_firmware_boards', {'_locale': locale,'projectId': project.id}) }}">
+
+                                        <h5>{{ 'Platform and board settings'|trans }}</h5>
+
+                                        <div>
+                                            <label for="platform_version_{{ firmware.id }}">
+                                                {{ 'PlatformIO platform version'|trans }}
+                                            </label>
+
+                                            <select id="platform_version_{{ firmware.id }}" name="platform_version" required data-platform-version>
+                                                <option value="">
+                                                    {{ 'Loading available versions...'|trans }}
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label for="board_search_{{ firmware.id }}">
+                                                {{ 'Search available boards'|trans }}
+                                            </label>
+
+                                            <input id="board_search_{{ firmware.id }}" type="search" autocomplete="off" placeholder="{{ 'Search by board name or identifier'|trans }}" data-board-search disabled>
+                                        </div>
+
+                                        <div>
+                                            <label for="board_{{ firmware.id }}">
+                                                {{ 'Development board'|trans }}
+                                            </label>
+
+                                            <select id="board_{{ firmware.id }}" name="board" required data-board-select disabled>
+                                                <option value="">
+                                                    {{ 'Select a platform version first'|trans }}
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <p class="firmware-selector-status" data-selector-status role="status" aria-live="polite">
+                                            {{ 'Retrieving available PlatformIO versions...'|trans }}
+                                        </p>
+                                    </div>
 
                                     <div>
                                         <label for="build_environment_{{ firmware.id }}">{{ 'Build environment'|trans }}</label>
-                                        <input id="build_environment_{{ firmware.id }}"
-                                               type="text"
-                                               name="environment"
-                                               value="{{ savedBuildEnvironment|default('esp32') }}"
-                                               maxlength="100"
-                                               required>
+
+                                        <input id="build_environment_{{ firmware.id }}" type="text" name="environment" value="{{ savedBuildEnvironment|default('esp32') }}" maxlength="100" required>
                                     </div>
 
-                                    <button type="submit">
-                                        {{ 'Queue firmware build'|trans }}
-                                    </button>
+                                    <button type="submit">{{ 'Queue firmware build'|trans }}</button>
 
                                     <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
                                         <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>
@@ -205,13 +234,7 @@
                                 <h4>{{ 'Generate firmware'|trans }}</h4>
 
                                 <form method="post" data-build-submission data-firmware-id="{{ firmware.id }}" data-status-url-prefix="{{ path('app_build_monitor_index', {'_locale': locale}) }}" data-download-bin-url="{{ path('app_project_firmware_download_bin', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}" data-download-zip-url="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}" action="{{ path('app_project_firmware_build', {
-                                    '_locale': locale,
-                                    'projectId': project.id,
-                                    'firmwareId': firmware.id
-                                }) }}" data-progress-form>
-                                    <input type="hidden"
-                                           name="_token"
-                                           value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
+                                    '_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}" data-progress-form><input type="hidden" name="_token" value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
 
                                     {% if savedBuildEnvironment %}
                                         <p>{{ 'Build environment'|trans }}: <code>{{ savedBuildEnvironment }}</code></p>
@@ -228,9 +251,7 @@
                                         </div>
                                     {% endif %}
 
-                                    <button type="submit">
-                                        {{ 'Generate firmware'|trans }}
-                                    </button>
+                                    <button type="submit">{{ 'Generate firmware'|trans }}</button>
 
                                     <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
                                         <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>

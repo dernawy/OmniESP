@@ -26,7 +26,9 @@ import './styles/modules/admin/device/device-detail.css';
 import './styles/modules/library/library-workspace.css';
 import './styles/modules/firmware/firmware.css';
 import './styles/modules/build/build-monitor.css';
+
 import './controllers/modules/firmware/firmware-progress.js';
+import './controllers/modules/firmware/platform-board-selector.js';
 import './controllers/modules/build/build-monitor.js';
 
 import './controllers/modules/admin/project-admin-actions.js';
