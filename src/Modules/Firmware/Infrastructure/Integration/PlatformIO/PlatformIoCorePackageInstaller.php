@@ -106,7 +106,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
 
             $this->installExactPlatform($temporaryDirectory, $version);
 
-            $platformDirectory = $temporaryDirectory . DIRECTORY_SEPARATOR . 'platforms' . DIRECTORY_SEPARATOR . 'espressif32';
+            $platformDirectory = $temporaryDirectory . DIRECTORY_SEPARATOR . 'espressif32';
 
             $this->assertVerifiedPlatform($platformDirectory, $version,);
 

@@ -328,7 +328,6 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
         }
 
         $platformDirectory = $this->storageDirectory
-            . DIRECTORY_SEPARATOR . 'platforms'
             . DIRECTORY_SEPARATOR . 'espressif32';
 
         $boardsDirectory = $platformDirectory
