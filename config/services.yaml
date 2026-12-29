@@ -420,3 +420,6 @@ services:
         arguments:
             $storageRoot: '%app.library.storage_root%'
 
+    App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoProcessRunnerInterface:
+        alias: App\Modules\Firmware\Infrastructure\Integration\PlatformIO\SymfonyPlatformIoProcessRunner
+

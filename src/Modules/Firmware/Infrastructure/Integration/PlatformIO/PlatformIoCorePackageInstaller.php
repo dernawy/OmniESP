@@ -15,13 +15,24 @@ use Throwable;
 
 final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePackageInstallerInterface
 {
+    private const VERSION_PATTERN =
+        '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D';
+
+    private const MAX_PACKAGE_ENTRIES = 10000;
+
+    private const MAX_RELATIVE_PATH_LENGTH = 512;
+
+    private const MAX_MANIFEST_BYTES = 1048576;
+
     public function __construct(
+        private PlatformIoProcessRunnerInterface $processRunner,
         private string $dockerBinaryPath = 'docker',
         private string $image = 'omniesp-platformio:latest',
         private float $cpuLimit = 2.0,
         private string $memoryLimit = '2g',
         private int $processLimit = 512,
         private int $installationTimeoutSeconds = 600,
+        private ?string $temporaryStorageRoot = null,
     ) {
         if (trim($this->dockerBinaryPath) === '' || trim($this->image) === '') {
             throw new RuntimeException('PlatformIO Docker configuration is invalid.');
@@ -39,7 +50,10 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             throw new RuntimeException('PlatformIO Docker process limit is invalid.');
         }
 
-        if ($this->installationTimeoutSeconds < 30 || $this->installationTimeoutSeconds > 1800) {
+        if (
+            $this->installationTimeoutSeconds < 30
+            || $this->installationTimeoutSeconds > 1800
+        ) {
             throw new RuntimeException('PlatformIO installation timeout is invalid.');
         }
     }
@@ -51,34 +65,57 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
      * Temporary storage is removed after the callback returns or throws.
      *
      * @template T
+     *
      * @param callable(string): T $callback
+     *
      * @return T
+     *
      * @throws RandomException
      */
-    public function withPlatformBoardDirectory(string $version, callable $callback): mixed
-    {
-        if (preg_match('/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $version) !== 1) {
-            throw new RuntimeException('The requested PlatformIO platform version is invalid.');
+    public function withPlatformBoardDirectory(string $version, callable $callback,): mixed {
+
+        if (preg_match(self::VERSION_PATTERN, $version) !== 1) {
+            throw new RuntimeException('The requested PlatformIO platform version is invalid.',);
         }
 
-        $temporaryDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'omniesp-pio-catalog-' . bin2hex(random_bytes(16));
+        $temporaryRoot = $this->temporaryStorageRoot ?? sys_get_temp_dir();
+
+        if (!is_dir($temporaryRoot) || is_link($temporaryRoot)) {
+            throw new RuntimeException(
+                'The temporary PlatformIO storage root is unavailable or unsafe.',
+            );
+        }
+
+        $realTemporaryRoot = realpath($temporaryRoot);
+
+        if ($realTemporaryRoot === false) {
+            throw new RuntimeException(
+                'The temporary PlatformIO storage root is unavailable.',
+            );
+        }
+
+        $temporaryDirectory = rtrim($realTemporaryRoot, DIRECTORY_SEPARATOR,) . DIRECTORY_SEPARATOR . 'omniesp-pio-catalog-' . bin2hex(random_bytes(16));
 
         if (!mkdir($temporaryDirectory, 0700, true)) {
-            throw new RuntimeException('Temporary PlatformIO storage could not be created.');
+            throw new RuntimeException('Temporary PlatformIO storage could not be created.',);
         }
 
         try {
+
             $this->assertSafeTemporaryDirectory($temporaryDirectory);
+
             $this->installExactPlatform($temporaryDirectory, $version);
+
             $platformDirectory = $temporaryDirectory . DIRECTORY_SEPARATOR . 'platforms' . DIRECTORY_SEPARATOR . 'espressif32';
 
-            $this->assertVerifiedPlatform($platformDirectory, $version);
+            $this->assertVerifiedPlatform($platformDirectory, $version,);
+
             $this->assertSafePlatformPackageTree($platformDirectory);
 
             $boardsDirectory = $platformDirectory . DIRECTORY_SEPARATOR . 'boards';
 
             if (!is_dir($boardsDirectory) || is_link($boardsDirectory)) {
-                throw new RuntimeException('The installed PlatformIO platform has no valid boards directory.');
+                throw new RuntimeException('The installed PlatformIO platform has no valid boards directory.',);
             }
 
             return $callback($boardsDirectory);
@@ -102,10 +139,14 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
     /**
      * @throws RandomException
      */
-    private function installExactPlatform(string $storageDirectory, string $version): void
-    {
+    private function installExactPlatform(
+        string $storageDirectory,
+        string $version,
+    ): void {
         if (str_contains($storageDirectory, ',')) {
-            throw new RuntimeException('The temporary PlatformIO path cannot contain commas.');
+            throw new RuntimeException(
+                'The temporary PlatformIO path cannot contain commas.',
+            );
         }
 
         $containerName = 'omni-pio-catalog-' . bin2hex(random_bytes(12));
@@ -142,60 +183,96 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             '--skip-dependencies',
         ];
 
-        $process = new Process(
-            $command,
-            null,
-            null,
-            null,
-            $this->installationTimeoutSeconds,
-        );
-
         try {
-            $process->run();
-        }
-        catch (ProcessTimedOutException $exception) {
+            $result = $this->processRunner->run(
+                $command,
+                $this->installationTimeoutSeconds,
+            );
+        } catch (Throwable $exception) {
             $this->removeContainer($containerName);
+
             throw $exception;
         }
 
-        if (!$process->isSuccessful()) {
+        if (!$result->isSuccessful()) {
             $this->removeContainer($containerName);
 
-            // Keep detailed CLI output in the exception chain for protected
-            // application logs. Do not return it directly to the browser.
-            throw new RuntimeException('PlatformIO Core package installation failed: ' . trim($process->getErrorOutput() . "\n" . $process->getOutput()),);
+            $details = trim(
+                $result->standardError . "\n" . $result->standardOutput,
+            );
+
+            throw new RuntimeException(
+                'PlatformIO Core package installation failed: ' . $details,
+            );
         }
     }
 
-    private function assertVerifiedPlatform(string $platformDirectory, string $expectedVersion): void
-    {
-        if (!is_dir($platformDirectory) || is_link($platformDirectory)) {
-            throw new RuntimeException('PlatformIO did not install the requested platform package.');
+    private function assertVerifiedPlatform(
+        string $platformDirectory,
+        string $expectedVersion,
+    ): void {
+        if (
+            !is_dir($platformDirectory)
+            || is_link($platformDirectory)
+        ) {
+            throw new RuntimeException(
+                'PlatformIO did not install the requested platform package.',
+            );
         }
 
         $realPlatformDirectory = realpath($platformDirectory);
 
         if ($realPlatformDirectory === false) {
-            throw new RuntimeException('The installed PlatformIO platform path is invalid.');
+            throw new RuntimeException(
+                'The installed PlatformIO platform path is invalid.',
+            );
         }
 
-        $manifestPath = $realPlatformDirectory . DIRECTORY_SEPARATOR . 'platform.json';
+        $manifestPath = $realPlatformDirectory
+            . DIRECTORY_SEPARATOR . 'platform.json';
 
-        if (!is_file($manifestPath) || is_link($manifestPath)) {
-            throw new RuntimeException('The installed PlatformIO platform manifest is missing or unsafe.');
+        if (
+            !is_file($manifestPath)
+            || is_link($manifestPath)
+        ) {
+            throw new RuntimeException(
+                'The installed PlatformIO platform manifest is missing or unsafe.',
+            );
         }
 
         $manifestSize = filesize($manifestPath);
 
-        if ($manifestSize === false || $manifestSize < 2 || $manifestSize > 1048576) {
-            throw new RuntimeException('The installed PlatformIO platform manifest has an invalid size.');
+        if (
+            $manifestSize === false
+            || $manifestSize < 2
+            || $manifestSize > self::MAX_MANIFEST_BYTES
+        ) {
+            throw new RuntimeException(
+                'The installed PlatformIO platform manifest has an invalid size.',
+            );
+        }
+
+        $manifestContent = file_get_contents($manifestPath);
+
+        if (!is_string($manifestContent)) {
+            throw new RuntimeException(
+                'The installed PlatformIO platform manifest could not be read.',
+            );
         }
 
         try {
-            $manifest = json_decode((string) file_get_contents($manifestPath), true, 64, JSON_THROW_ON_ERROR,);
-        }
-        catch (Throwable $exception) {
-            throw new RuntimeException('The installed PlatformIO platform manifest is invalid.', 0, $exception);
+            $manifest = json_decode(
+                $manifestContent,
+                true,
+                64,
+                JSON_THROW_ON_ERROR,
+            );
+        } catch (Throwable $exception) {
+            throw new RuntimeException(
+                'The installed PlatformIO platform manifest is invalid.',
+                0,
+                $exception,
+            );
         }
 
         if (!is_array($manifest) || ($manifest['name'] ?? null) !== 'espressif32' || ($manifest['version'] ?? null) !== $expectedVersion) {
@@ -206,26 +283,24 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
     private function assertSafeTemporaryDirectory(string $directory): void
     {
         if (is_link($directory)) {
-            throw new RuntimeException('The temporary PlatformIO storage path is unsafe.');
+            throw new RuntimeException('The temporary PlatformIO storage path is unsafe.',);
         }
 
         $realDirectory = realpath($directory);
 
         if ($realDirectory === false || !is_dir($realDirectory) || !is_writable($realDirectory)) {
-            throw new RuntimeException('The temporary PlatformIO storage directory is unavailable.');
+            throw new RuntimeException('The temporary PlatformIO storage directory is unavailable.',);
         }
     }
 
     private function removeContainer(string $containerName): void
     {
         try {
-
-            $process = new Process([$this->dockerBinaryPath, 'rm', '--force', $containerName], null, null, null, 15,);
-
-            $process->run();
+            $this->processRunner->run([$this->dockerBinaryPath, 'rm', '--force', $containerName,], 15,);
         }
         catch (Throwable) {
             // Preserve the original installation failure.
+            // Docker's --rm option also removes normally terminated containers.
         }
     }
 
@@ -240,6 +315,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS,), RecursiveIteratorIterator::CHILD_FIRST,);
 
             foreach ($iterator as $entry) {
+
                 $path = $entry->getPathname();
 
                 if ($entry->isLink() || $entry->isFile()) {
@@ -258,19 +334,17 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         }
     }
 
-    private function assertSafePlatformPackageTree(string $platformDirectory): void
-    {
+    private function assertSafePlatformPackageTree(string $platformDirectory,): void {
+
         $realPlatformDirectory = realpath($platformDirectory);
 
         if ($realPlatformDirectory === false || !is_dir($realPlatformDirectory) || is_link($platformDirectory)) {
-            throw new RuntimeException('The installed PlatformIO package directory is unsafe.');
+            throw new RuntimeException('The installed PlatformIO package directory is unsafe.',);
         }
 
-        $prefix = rtrim($realPlatformDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $prefix = rtrim($realPlatformDirectory, DIRECTORY_SEPARATOR,) . DIRECTORY_SEPARATOR;
 
         $entryCount = 0;
-        $maximumEntries = 10000;
-        $maximumRelativePathLength = 512;
 
         try {
 
@@ -280,26 +354,29 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
 
                 ++$entryCount;
 
-                if ($entryCount > $maximumEntries) {
+                if ($entryCount > self::MAX_PACKAGE_ENTRIES) {
                     throw new RuntimeException('The installed PlatformIO package contains too many entries.',);
                 }
 
                 $path = $entry->getPathname();
 
                 if ($entry->isLink()) {
-                    throw new RuntimeException(
-                        'The installed PlatformIO package contains a symbolic link.',);
+                    throw new RuntimeException('The installed PlatformIO package contains a symbolic link.',);
                 }
 
                 $realPath = realpath($path);
 
-                if ($realPath === false || !str_starts_with($realPath, $prefix)) {
+                if ($realPath === false || !$this->isPathInsideRoot($realPath, $prefix)) {
                     throw new RuntimeException('The installed PlatformIO package contains an unsafe path.',);
                 }
 
-                $relativePath = substr($realPath, strlen($prefix));
+                $relativePath = substr($realPath, strlen($prefix),);
 
-                if ($relativePath === '' || strlen($relativePath) > $maximumRelativePathLength || str_contains($relativePath, "\0") || str_contains($relativePath, '\\')) {
+                // Windows realpath() uses backslashes. Normalize before
+                // applying the portable relative-path validation.
+                $relativePath = str_replace('\\', '/', $relativePath);
+
+                if ($relativePath === '' || strlen($relativePath) > self::MAX_RELATIVE_PATH_LENGTH || str_contains($relativePath, "\0")) {
                     throw new RuntimeException('The installed PlatformIO package contains an invalid path.',);
                 }
 
@@ -314,5 +391,14 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         catch (Throwable $exception) {
             throw new RuntimeException('The installed PlatformIO package could not be safely inspected.', 0, $exception,);
         }
+    }
+
+    private function isPathInsideRoot(string $path, string $rootPrefix,): bool {
+
+        if (DIRECTORY_SEPARATOR === '\\') {
+            return strncasecmp($path, $rootPrefix, strlen($rootPrefix),) === 0;
+        }
+
+        return str_starts_with($path, $rootPrefix);
     }
 }
