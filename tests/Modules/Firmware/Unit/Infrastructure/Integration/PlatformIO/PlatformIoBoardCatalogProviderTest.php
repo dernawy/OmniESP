@@ -5,23 +5,30 @@ declare(strict_types=1);
 namespace App\Tests\Modules\Firmware\Unit\Infrastructure\Integration\PlatformIO;
 
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCatalogProvider;
-use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoRegistryClient;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoCorePackageInstallerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\InvalidArgumentException;
+use Random\RandomException;
+use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\HttpClient\Response\MockResponse;
-use ZipArchive;
 
 final class PlatformIoBoardCatalogProviderTest extends TestCase
 {
     /**
-     * @throws \JsonException
+     * @throws RandomException
      */
     public function testItReadsAndCachesBoardDefinitionsFromTheSelectedVersion(): void
     {
-        $archivePath = $this->createZipArchive([
-            'boards/esp32dev.json' => json_encode(
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+
+            mkdir($boardsDirectory);
+
+            $this->writeBoard(
+                $boardsDirectory,
+                'esp32dev',
                 [
                     'name' => 'Espressif ESP32 Dev Module',
                     'frameworks' => ['arduino', 'espidf'],
@@ -30,85 +37,31 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
                     ],
                     'upload.flash_size' => '4MB',
                 ],
-                JSON_THROW_ON_ERROR,
-            ),
-            'boards/esp32-s3-devkitc-1.json' => json_encode(
+            );
+
+            $this->writeBoard(
+                $boardsDirectory,
+                'esp32-s3-devkitc-1',
                 [
                     'name' => 'Espressif ESP32-S3-DevKitC-1',
                     'frameworks' => ['arduino'],
-                    'upload' => [
-                        'maximum_ram_size' => 327680,
-                    ],
                 ],
-                JSON_THROW_ON_ERROR,
-            ),
-            'platform.json' => json_encode(
-                [
-                    'name' => 'espressif32',
-                    'version' => '7.1.2',
-                ],
-                JSON_THROW_ON_ERROR,
-            ),
-        ]);
+            );
 
-        $archiveContents = file_get_contents($archivePath);
-
-        self::assertIsString($archiveContents);
-
-        $metadata = $this->createRegistryMetadata(
-            '7.1.2',
-            $archiveContents,
-        );
-
-        $requestCount = 0;
-
-        $httpClient = new MockHttpClient(
-            static function (
-                string $method,
-                string $url,
-            ) use (&$requestCount, $metadata, $archiveContents): MockResponse {
-                ++$requestCount;
-
-                if (str_starts_with($url, 'https://api.registry.platformio.org/')) {
-                    return new MockResponse(
-                        json_encode($metadata, JSON_THROW_ON_ERROR),
-                        ['http_code' => 200],
-                    );
-                }
-
-                return new MockResponse(
-                    $archiveContents,
-                    ['http_code' => 200],
-                );
-            },
-        );
-
-        try {
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
             $cache = new ArrayAdapter();
 
-            $registryClient = new PlatformIoRegistryClient(
-                $httpClient,
-                $cache,
-            );
-
             $provider = new PlatformIoBoardCatalogProvider(
-                $registryClient,
+                $installer,
                 $cache,
             );
 
-            $arduinoBoards = $provider->getBoards(
-                '7.1.2',
-                'arduino',
-            );
+            $arduinoBoards = $provider->getBoards('7.1.2', 'arduino');
 
             self::assertCount(2, $provider->getBoards('7.1.2'));
             self::assertCount(2, $arduinoBoards);
 
-            self::assertSame(
-                'esp32dev',
-                $arduinoBoards[0]['id'],
-            );
-
+            self::assertSame('esp32dev', $arduinoBoards[0]['id']);
             self::assertSame(
                 'Espressif ESP32 Dev Module',
                 $arduinoBoards[0]['name'],
@@ -125,272 +78,343 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
             );
 
             self::assertSame(
-                2,
-                $requestCount,
-                'The Registry metadata and platform archive should only be requested once for a cached catalog.',
+                ['7.1.2'],
+                $installer->requestedVersions,
             );
-        } catch (InvalidArgumentException $e) {
+
+            self::assertSame(
+                1,
+                $installer->installationCount,
+                'A cached catalog must not trigger another installation.',
+            );
+        } catch (\JsonException|InvalidArgumentException $e) {
         } finally {
-            unlink($archivePath);
+            $this->removeTemporaryDirectory($directory);
         }
     }
 
     /**
-     * @throws \JsonException
+     * @throws RandomException
      */
     public function testItFiltersBoardsByFramework(): void
     {
-        $archivePath = $this->createZipArchive([
-            'boards/esp32dev.json' => json_encode(
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $this->writeBoard(
+                $boardsDirectory,
+                'esp32dev',
                 [
                     'name' => 'ESP32 Dev Module',
                     'frameworks' => ['arduino', 'espidf'],
                 ],
-                JSON_THROW_ON_ERROR,
-            ),
-            'boards/esp32-c3-devkitm-1.json' => json_encode(
+            );
+
+            $this->writeBoard(
+                $boardsDirectory,
+                'esp32-c3-devkitm-1',
                 [
                     'name' => 'ESP32-C3 DevKitM-1',
                     'frameworks' => ['espidf'],
                 ],
-                JSON_THROW_ON_ERROR,
-            ),
-        ]);
-
-        $archiveContents = file_get_contents($archivePath);
-
-        self::assertIsString($archiveContents);
-
-        $metadata = $this->createRegistryMetadata(
-            '7.1.2',
-            $archiveContents,
-        );
-
-        $httpClient = new MockHttpClient(
-            [
-                new MockResponse(
-                    json_encode($metadata, JSON_THROW_ON_ERROR),
-                    ['http_code' => 200],
-                ),
-                new MockResponse(
-                    $archiveContents,
-                    ['http_code' => 200],
-                ),
-            ],
-        );
-
-        try {
-            $cache = new ArrayAdapter();
+            );
 
             $provider = new PlatformIoBoardCatalogProvider(
-                new PlatformIoRegistryClient(
-                    $httpClient,
-                    $cache,
-                ),
-                $cache,
+                new TestPlatformIoPackageInstaller($boardsDirectory),
+                new ArrayAdapter(),
             );
 
-            $boards = $provider->getBoards(
-                '7.1.2',
-                'espidf',
-            );
+            $espIdfBoards = $provider->getBoards('7.1.2', 'espidf');
+            $arduinoBoards = $provider->getBoards('7.1.2', 'arduino');
 
-            self::assertCount(2, $boards);
-
-            $arduinoBoards = $provider->getBoards(
-                '7.1.2',
-                'arduino',
-            );
-
+            self::assertCount(2, $espIdfBoards);
             self::assertCount(1, $arduinoBoards);
             self::assertSame('esp32dev', $arduinoBoards[0]['id']);
-        } catch (InvalidArgumentException $e) {
+        } catch (\JsonException|InvalidArgumentException $e) {
         } finally {
-            unlink($archivePath);
+            $this->removeTemporaryDirectory($directory);
         }
     }
 
     /**
-     * @throws \JsonException
-     */
-    public function testItRejectsArchivePathTraversalEntries(): void
-    {
-        $archivePath = $this->createZipArchive([
-            'boards/../malicious.json' => json_encode(
-                [
-                    'name' => 'Malicious board',
-                    'frameworks' => ['arduino'],
-                ],
-                JSON_THROW_ON_ERROR,
-            ),
-            'boards/esp32dev.json' => json_encode(
-                [
-                    'name' => 'ESP32 Dev Module',
-                    'frameworks' => ['arduino'],
-                ],
-                JSON_THROW_ON_ERROR,
-            ),
-        ]);
-
-        $archiveContents = file_get_contents($archivePath);
-
-        self::assertIsString($archiveContents);
-
-        $metadata = $this->createRegistryMetadata(
-            '7.1.2',
-            $archiveContents,
-        );
-
-        $httpClient = new MockHttpClient(
-            [
-                new MockResponse(
-                    json_encode($metadata, JSON_THROW_ON_ERROR),
-                    ['http_code' => 200],
-                ),
-                new MockResponse(
-                    $archiveContents,
-                    ['http_code' => 200],
-                ),
-            ],
-        );
-
-        try {
-            $cache = new ArrayAdapter();
-
-            $provider = new PlatformIoBoardCatalogProvider(
-                new PlatformIoRegistryClient(
-                    $httpClient,
-                    $cache,
-                ),
-                $cache,
-            );
-
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('path traversal');
-
-            $provider->getBoards('7.1.2');
-        } catch (InvalidArgumentException $e) {
-        } finally {
-            unlink($archivePath);
-        }
-    }
-
-    /**
-     * @throws \JsonException
+     * @throws RandomException
      */
     public function testItRejectsInvalidBoardJson(): void
     {
-        $archivePath = $this->createZipArchive([
-            'boards/esp32dev.json' => '{ invalid json',
-        ]);
-
-        $archiveContents = file_get_contents($archivePath);
-
-        self::assertIsString($archiveContents);
-
-        $metadata = $this->createRegistryMetadata(
-            '7.1.2',
-            $archiveContents,
-        );
-
-        $httpClient = new MockHttpClient(
-            [
-                new MockResponse(
-                    json_encode($metadata, JSON_THROW_ON_ERROR),
-                    ['http_code' => 200],
-                ),
-                new MockResponse(
-                    $archiveContents,
-                    ['http_code' => 200],
-                ),
-            ],
-        );
+        $directory = $this->createTemporaryDirectory();
 
         try {
-            $cache = new ArrayAdapter();
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
 
-            $provider = new PlatformIoBoardCatalogProvider(
-                new PlatformIoRegistryClient(
-                    $httpClient,
-                    $cache,
-                ),
-                $cache,
+            file_put_contents(
+                $boardsDirectory . DIRECTORY_SEPARATOR . 'esp32dev.json',
+                '{ invalid json',
             );
 
-            $this->expectException(\RuntimeException::class);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory),
+                new ArrayAdapter(),
+            );
+
+            $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('contains invalid JSON');
 
             $provider->getBoards('7.1.2');
         } catch (InvalidArgumentException $e) {
         } finally {
-            unlink($archivePath);
+            $this->removeTemporaryDirectory($directory);
         }
     }
 
     /**
-     * @param array<string, string> $entries
+     * @throws RandomException
      */
-    private function createZipArchive(array $entries): string
+    public function testItRejectsDuplicateBoardIdentifiers(): void
     {
-        $archivePath = sys_get_temp_dir()
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            $nestedBoardsDirectory = $boardsDirectory . DIRECTORY_SEPARATOR . 'nested';
+
+            mkdir($nestedBoardsDirectory, 0700, true);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', ['name' => 'ESP32 Dev Module', 'frameworks' => ['arduino'],],);
+
+            $this->writeBoard($nestedBoardsDirectory, 'esp32dev', ['name' => 'Duplicate ESP32 Dev Module', 'frameworks' => ['arduino'],],);
+
+            $provider = new PlatformIoBoardCatalogProvider(new TestPlatformIoPackageInstaller($boardsDirectory), new ArrayAdapter(),);
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('duplicate board identifier');
+
+            $provider->getBoards('7.1.2');
+        }
+        catch (\JsonException|InvalidArgumentException $e) {
+        }
+        finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsAnInvalidPlatformVersion(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                new ArrayAdapter(),
+            );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('valid exact PlatformIO platform version');
+
+            $provider->getBoards('../7.1.2');
+
+            self::assertSame([], $installer->requestedVersions);
+        } catch (InvalidArgumentException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsInvalidFrameworkIdentifiers(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory),
+                new ArrayAdapter(),
+            );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('framework identifier is invalid');
+
+            $provider->getBoards('7.1.2', '../arduino');
+        } catch (InvalidArgumentException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsBoardDefinitionsExceedingTheFileSizeLimit(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            file_put_contents(
+                $boardsDirectory . DIRECTORY_SEPARATOR . 'esp32dev.json',
+                str_repeat(' ', 1048577),
+            );
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory),
+                new ArrayAdapter(),
+            );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('permitted file size');
+
+            $provider->getBoards('7.1.2');
+        } catch (InvalidArgumentException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsSymbolicLinksWhenTheOperatingSystemSupportsThem(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $target = $directory . DIRECTORY_SEPARATOR . 'outside.json';
+
+            file_put_contents(
+                $target,
+                json_encode(
+                    [
+                        'name' => 'Outside board',
+                        'frameworks' => ['arduino'],
+                    ],
+                    JSON_THROW_ON_ERROR,
+                ),
+            );
+
+            $link = $boardsDirectory . DIRECTORY_SEPARATOR . 'linked.json';
+
+            if (!@symlink($target, $link)) {
+                self::markTestSkipped(
+                    'The operating system does not permit creating symbolic links.',
+                );
+            }
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory),
+                new ArrayAdapter(),
+            );
+
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('symbolic link');
+
+            $provider->getBoards('7.1.2');
+        } catch (\JsonException|InvalidArgumentException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    private function createTemporaryDirectory(): string
+    {
+        $directory = sys_get_temp_dir()
             . DIRECTORY_SEPARATOR
             . 'omniesp-board-test-'
-            . bin2hex(random_bytes(8))
-            . '.zip';
+            . bin2hex(random_bytes(12));
 
-        $archive = new ZipArchive();
-
-        if ($archive->open(
-                $archivePath,
-                ZipArchive::CREATE | ZipArchive::OVERWRITE,
-            ) !== true) {
-            self::fail('The test ZIP archive could not be created.');
+        if (!mkdir($directory, 0700, true)) {
+            self::fail('The temporary test directory could not be created.');
         }
 
-        foreach ($entries as $path => $content) {
-            if (!$archive->addFromString($path, $content)) {
-                $archive->close();
+        return $directory;
+    }
 
-                self::fail(
-                    sprintf('Could not add "%s" to the test archive.', $path),
-                );
+    /**
+     * @param array<string, mixed> $metadata
+     * @throws \JsonException
+     */
+    private function writeBoard(
+        string $directory,
+        string $identifier,
+        array $metadata,
+    ): void {
+        file_put_contents(
+            $directory . DIRECTORY_SEPARATOR . $identifier . '.json',
+            json_encode($metadata, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    private function removeTemporaryDirectory(string $directory): void
+    {
+        if (!is_dir($directory) || is_link($directory)) {
+            return;
+        }
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator(
+                $directory,
+                \FilesystemIterator::SKIP_DOTS,
+            ),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+
+        foreach ($iterator as $entry) {
+            if ($entry->isLink() || $entry->isFile()) {
+                @unlink($entry->getPathname());
+            } elseif ($entry->isDir()) {
+                @rmdir($entry->getPathname());
             }
         }
 
-        $archive->close();
+        @rmdir($directory);
+    }
+}
 
-        return $archivePath;
+/**
+ * Test double for the isolated PlatformIO Core installer.
+ */
+final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInstallerInterface
+{
+    /** @var list<string> */
+    public array $requestedVersions = [];
+
+    public int $installationCount = 0;
+
+    public function __construct(
+        private readonly string $boardsDirectory,
+    ) {
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function createRegistryMetadata(
+    public function withPlatformBoardDirectory(
         string $version,
-        string $archiveContents,
-    ): array {
-        return [
-            'versions' => [
-                [
-                    'name' => $version,
-                    'files' => [
-                        [
-                            'system' => '*',
-                            'download_url' => sprintf(
-                                'https://dl.registry.platformio.org/espressif32-%s.zip',
-                                $version,
-                            ),
-                            'size' => strlen($archiveContents),
-                            'checksum' => [
-                                'sha256' => hash(
-                                    'sha256',
-                                    $archiveContents,
-                                ),
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-        ];
+        callable $callback,
+    ): mixed {
+        ++$this->installationCount;
+        $this->requestedVersions[] = $version;
+
+        return $callback($this->boardsDirectory);
     }
 }

@@ -4,21 +4,22 @@ declare(strict_types=1);
 
 namespace App\Modules\Firmware\Infrastructure\Integration\PlatformIO;
 
-use PharData;
+use FilesystemIterator;
 use Psr\Cache\InvalidArgumentException;
-use Random\RandomException;
+use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Throwable;
-use ZipArchive;
 
 final readonly class PlatformIoBoardCatalogProvider
 {
-    private const CACHE_PREFIX = 'platformio_espressif32_board_catalog_v1_';
+    private const CACHE_PREFIX =
+        'platformio_espressif32_board_catalog_v2_';
 
-    private const MAX_ARCHIVE_ENTRIES = 10000;
+    private const VERSION_PATTERN =
+        '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D';
 
     private const MAX_BOARD_FILES = 2000;
 
@@ -26,57 +27,66 @@ final readonly class PlatformIoBoardCatalogProvider
 
     private const MAX_TOTAL_BOARD_JSON_BYTES = 20971520;
 
-    public function __construct(
-        private PlatformIoRegistryClient $registryClient,
-        private CacheInterface $cache,
-        private int $catalogTtlSeconds = 86400,
-    ) {
+    private const MAX_RELATIVE_PATH_LENGTH = 512;
+
+    public function __construct(private PlatformIoCorePackageInstallerInterface $packageInstaller, private CacheInterface $cache, private int $catalogTtlSeconds = 86400,) {
+        if ($this->catalogTtlSeconds < 1) {
+            throw new RuntimeException('The PlatformIO board catalog cache duration is invalid.',);
+        }
     }
 
     /**
-     * Returns the board catalog for one exact PlatformIO platform version.
-     *
-     * A framework filter is applied after loading the shared, complete
-     * version-specific catalog.
-     *
      * @return list<array{
      *     id: string,
      *     name: string,
      *     frameworks: list<string>,
      *     metadata: array<string, mixed>
      * }>
+     *
      * @throws InvalidArgumentException
      */
     public function getBoards(string $platformVersion, ?string $framework = null,): array {
 
         $platformVersion = trim($platformVersion);
 
-        if ($platformVersion === '') {
-            throw new RuntimeException('A PlatformIO platform version is required.',);
+        if (
+            preg_match(self::VERSION_PATTERN, $platformVersion) !== 1
+        ) {
+            throw new RuntimeException(
+                'A valid exact PlatformIO platform version is required.',
+            );
         }
 
         if ($framework !== null) {
-
             $framework = strtolower(trim($framework));
 
-            if ($framework === '' || preg_match('/^[a-z0-9_-]+$/D', $framework) !== 1) {
-                throw new RuntimeException('The selected framework identifier is invalid.',);
+            if (
+                $framework === ''
+                || preg_match('/^[a-z0-9_-]+$/D', $framework) !== 1
+            ) {
+                throw new RuntimeException(
+                    'The selected framework identifier is invalid.',
+                );
             }
         }
 
-        $cacheKey = self::CACHE_PREFIX . hash('sha256', $platformVersion);
+        $cacheKey = self::CACHE_PREFIX
+            . 'espressif32_'
+            . hash('sha256', $platformVersion);
 
         $boards = $this->cache->get(
             $cacheKey,
             function (ItemInterface $item) use ($platformVersion): array {
                 $item->expiresAfter($this->catalogTtlSeconds);
 
-                return $this->downloadAndReadCatalog($platformVersion);
+                return $this->loadCatalog($platformVersion);
             },
         );
 
         if (!is_array($boards) || !array_is_list($boards)) {
-            throw new RuntimeException('The cached PlatformIO board catalog has an invalid structure.',);
+            throw new RuntimeException(
+                'The cached PlatformIO board catalog has an invalid structure.',
+            );
         }
 
         if ($framework === null) {
@@ -84,12 +94,11 @@ final readonly class PlatformIoBoardCatalogProvider
         }
 
         return array_values(
-
-            array_filter($boards, static function (array $board) use ($framework): bool {
-
+            array_filter(
+                $boards,
+                static function (array $board) use ($framework): bool {
                     foreach ($board['frameworks'] as $supportedFramework) {
-
-                        if (strtolower($supportedFramework) === $framework) {
+                        if ($supportedFramework === $framework) {
                             return true;
                         }
                     }
@@ -107,41 +116,26 @@ final readonly class PlatformIoBoardCatalogProvider
      *     frameworks: list<string>,
      *     metadata: array<string, mixed>
      * }>
-     * @throws RandomException
      */
-    private function downloadAndReadCatalog(string $platformVersion): array
+    private function loadCatalog(string $platformVersion): array
     {
-        $temporaryDirectory = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR,) . DIRECTORY_SEPARATOR . 'omniesp-platformio-boards-' . bin2hex(random_bytes(16));
-
-        if (!mkdir($temporaryDirectory, 0700, true)) {
-            throw new RuntimeException('A temporary directory for the PlatformIO board catalog could not be created.',);
-        }
-
-        $archivePath = null;
-
         try {
-
-            $archivePath = $this->registryClient->downloadPlatformArchive($platformVersion, $temporaryDirectory,);
-
-            return $this->readBoardDefinitions($archivePath);
-        }
-        catch (Throwable $exception) {
-
-            if ($exception instanceof RuntimeException) {
-                throw $exception;
-            }
-
-            throw new RuntimeException(sprintf('The board catalog for PlatformIO version "%s" could not be processed.', $platformVersion,), 0, $exception,);
-        }
-        finally {
-
-            if (is_string($archivePath) && is_file($archivePath)) {
-                unlink($archivePath);
-            }
-
-            if (is_dir($temporaryDirectory)) {
-                rmdir($temporaryDirectory);
-            }
+            return $this->packageInstaller->withPlatformBoardDirectory(
+                $platformVersion,
+                fn (string $boardsDirectory): array =>
+                $this->readBoardDefinitions($boardsDirectory),
+            );
+        } catch (RuntimeException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw new RuntimeException(
+                sprintf(
+                    'The board catalog for PlatformIO version "%s" could not be processed.',
+                    $platformVersion,
+                ),
+                0,
+                $exception,
+            );
         }
     }
 
@@ -153,91 +147,86 @@ final readonly class PlatformIoBoardCatalogProvider
      *     metadata: array<string, mixed>
      * }>
      */
-    private function readBoardDefinitions(string $archivePath): array
+    private function readBoardDefinitions(string $boardsDirectory): array
     {
-        if (!is_file($archivePath)) {
-            throw new RuntimeException('The temporary PlatformIO platform archive does not exist.',);
+        if (
+            !is_dir($boardsDirectory)
+            || is_link($boardsDirectory)
+        ) {
+            throw new RuntimeException(
+                'The installed PlatformIO package has no safe boards directory.',
+            );
         }
 
-        $extension = strtolower($archivePath);
+        $realBoardsDirectory = realpath($boardsDirectory);
 
-        if (str_ends_with($extension, '.zip')) {
-            return $this->readZipArchive($archivePath);
+        if ($realBoardsDirectory === false) {
+            throw new RuntimeException(
+                'The installed PlatformIO boards directory is unavailable.',
+            );
         }
 
-        if (str_ends_with($extension, '.tar') || str_ends_with($extension, '.tar.gz') || str_ends_with($extension, '.tgz')) {
-            return $this->readTarArchive($archivePath);
-        }
-
-        throw new RuntimeException('The PlatformIO platform archive format is not supported.',);
-    }
-
-    /**
-     * Reads ZIP entries without extracting the archive.
-     *
-     * @return list<array{
-     *     id: string,
-     *     name: string,
-     *     frameworks: list<string>,
-     *     metadata: array<string, mixed>
-     * }>
-     */
-    private function readZipArchive(string $archivePath): array
-    {
-        $archive = new ZipArchive();
-
-        $result = $archive->open($archivePath);
-
-        if ($result !== true) {
-            throw new RuntimeException('The downloaded PlatformIO ZIP archive is invalid.',);
-        }
+        $prefix = rtrim($realBoardsDirectory, DIRECTORY_SEPARATOR)
+            . DIRECTORY_SEPARATOR;
 
         $boards = [];
-        $totalBoardBytes = 0;
         $boardFileCount = 0;
+        $totalBoardBytes = 0;
 
         try {
 
-            if ($archive->numFiles > self::MAX_ARCHIVE_ENTRIES) {
-                throw new RuntimeException('The PlatformIO archive contains too many entries.',);
-            }
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($realBoardsDirectory, FilesystemIterator::SKIP_DOTS,), RecursiveIteratorIterator::SELF_FIRST,);
 
-            for ($index = 0; $index < $archive->numFiles; ++$index) {
+            foreach ($iterator as $entry) {
+                $path = $entry->getPathname();
 
-                $entryName = $archive->getNameIndex($index);
-
-                if (!is_string($entryName)) {
-                    throw new RuntimeException('The PlatformIO ZIP archive contains an invalid entry name.',);
+                if ($entry->isLink()) {
+                    throw new RuntimeException('The PlatformIO boards directory contains a symbolic link.',);
                 }
 
-                $relativePath = $this->normalizeArchivePath($entryName);
+                $realPath = realpath($path);
 
-                $this->assertZipEntryIsNotUnsafe($archive, $index,);
+                if ($realPath === false || !str_starts_with($realPath, $prefix)) {
+                    throw new RuntimeException('The PlatformIO boards directory contains an unsafe path.',);
+                }
 
-                if (!$this->isBoardJsonPath($relativePath)) {
+                $relativePath = substr($realPath, strlen($prefix));
+
+                if ($relativePath === '' || strlen($relativePath) > self::MAX_RELATIVE_PATH_LENGTH || str_contains($relativePath, "\0") || str_contains($relativePath, '\\')) {
+                    throw new RuntimeException('The PlatformIO boards directory contains an invalid path.',);
+                }
+
+                if ($entry->isDir()) {
+                    continue;
+                }
+
+                if (!$entry->isFile()) {
+                    throw new RuntimeException('The PlatformIO boards directory contains an unsupported entry.',);
+                }
+
+                if (!str_ends_with(strtolower($relativePath), '.json')) {
                     continue;
                 }
 
                 ++$boardFileCount;
 
                 if ($boardFileCount > self::MAX_BOARD_FILES) {
-                    throw new RuntimeException('The PlatformIO archive contains too many board definitions.',);
+                    throw new RuntimeException('The PlatformIO package contains too many board definitions.',);
                 }
 
-                $statistics = $archive->statIndex($index);
-                $entrySize = $statistics['size'] ?? null;
+                $size = filesize($realPath);
 
-                if (!is_int($entrySize) || $entrySize < 1 || $entrySize > self::MAX_BOARD_JSON_BYTES) {
+                if ($size === false || $size < 1 || $size > self::MAX_BOARD_JSON_BYTES) {
                     throw new RuntimeException('A PlatformIO board definition exceeds the permitted file size.',);
                 }
 
-                $totalBoardBytes += $entrySize;
+                $totalBoardBytes += $size;
 
                 if ($totalBoardBytes > self::MAX_TOTAL_BOARD_JSON_BYTES) {
                     throw new RuntimeException('The PlatformIO board definitions exceed the permitted total size.',);
                 }
 
-                $content = $archive->getFromIndex($index);
+                $content = file_get_contents($realPath);
 
                 if (!is_string($content)) {
                     throw new RuntimeException('A PlatformIO board definition could not be read.',);
@@ -246,164 +235,14 @@ final readonly class PlatformIoBoardCatalogProvider
                 $this->addBoardDefinition($boards, $relativePath, $content,);
             }
         }
-        finally {
-            $archive->close();
-        }
-
-        return $this->finalizeCatalog($boards);
-    }
-
-    /**
-     * Reads TAR/TAR.GZ entries without extracting the archive.
-     *
-     * @return list<array{
-     *     id: string,
-     *     name: string,
-     *     frameworks: list<string>,
-     *     metadata: array<string, mixed>
-     * }>
-     */
-    private function readTarArchive(string $archivePath): array
-    {
-        try {
-            $archive = new PharData($archivePath);
-            $iterator = new RecursiveIteratorIterator($archive, RecursiveIteratorIterator::LEAVES_ONLY,);
+        catch (RuntimeException $exception) {
+            throw $exception;
         }
         catch (Throwable $exception) {
-            throw new RuntimeException('The downloaded PlatformIO TAR archive is invalid.', 0, $exception,);
-        }
-
-        $boards = [];
-        $totalBoardBytes = 0;
-        $boardFileCount = 0;
-        $entryCount = 0;
-
-        foreach ($iterator as $entryKey => $entry) {
-
-            ++$entryCount;
-
-            if ($entryCount > self::MAX_ARCHIVE_ENTRIES) {
-                throw new RuntimeException('The PlatformIO archive contains too many entries.',);
-            }
-
-            if (!$entry->isFile() && !$entry->isDir()) {
-                throw new RuntimeException('The PlatformIO TAR archive contains an unsupported file entry.',);
-            }
-
-            if ($entry->isLink()) {
-                throw new RuntimeException('The PlatformIO TAR archive contains a symbolic link.',);
-            }
-
-            $relativePath = $this->relativeTarEntryPath((string) $entryKey, $archivePath,);
-
-            if (!$this->isBoardJsonPath($relativePath)) {
-                continue;
-            }
-
-            ++$boardFileCount;
-
-            if ($boardFileCount > self::MAX_BOARD_FILES) {
-                throw new RuntimeException('The PlatformIO archive contains too many board definitions.',);
-            }
-
-            $entrySize = $entry->getSize();
-
-            if ($entrySize < 1 || $entrySize > self::MAX_BOARD_JSON_BYTES) {
-                throw new RuntimeException('A PlatformIO board definition exceeds the permitted file size.',);
-            }
-
-            $totalBoardBytes += $entrySize;
-
-            if ($totalBoardBytes > self::MAX_TOTAL_BOARD_JSON_BYTES) {
-                throw new RuntimeException('The PlatformIO board definitions exceed the permitted total size.',);
-            }
-
-            $content = $entry->getContent();
-
-            if (!is_string($content)) {
-                throw new RuntimeException('A PlatformIO board definition could not be read.',);
-            }
-
-            $this->addBoardDefinition($boards, $relativePath, $content,);
+            throw new RuntimeException('The installed PlatformIO board definitions could not be inspected.', 0, $exception,);
         }
 
         return $this->finalizeCatalog($boards);
-    }
-
-    private function assertZipEntryIsNotUnsafe(ZipArchive $archive, int $index,): void {
-
-        $operatingSystem = 0;
-        $attributes = 0;
-
-        if (!$archive->getExternalAttributesIndex($index, $operatingSystem, $attributes,)) {
-            return;
-        }
-
-        if ($operatingSystem !== ZipArchive::OPSYS_UNIX) {
-            return;
-        }
-
-        $fileType = ($attributes >> 16) & 0170000;
-
-        if ($fileType === 0120000) {
-            throw new RuntimeException('The PlatformIO ZIP archive contains a symbolic link.',);
-        }
-
-        if ($fileType !== 0 && $fileType !== 0100000 && $fileType !== 0040000) {
-            throw new RuntimeException('The PlatformIO ZIP archive contains an unsupported file type.',);
-        }
-    }
-
-    private function relativeTarEntryPath(string $entryKey, string $archivePath,): string {
-
-        $normalizedKey = str_replace('\\', '/', $entryKey);
-        $archiveMarker = basename($archivePath) . '/';
-        $position = strrpos($normalizedKey, $archiveMarker);
-
-        if ($position === false) {
-            throw new RuntimeException('A PlatformIO TAR entry has an invalid path.',);
-        }
-
-        $relativePath = substr($normalizedKey, $position + strlen($archiveMarker),);
-
-        return $this->normalizeArchivePath($relativePath);
-    }
-
-    private function normalizeArchivePath(string $path): string
-    {
-        if ($path === '' || str_contains($path, "\0") || str_contains($path, '\\') || str_starts_with($path, '/') || preg_match('/^[a-z]:/i', $path) === 1) {
-            throw new RuntimeException('The PlatformIO archive contains an unsafe entry path.',);
-        }
-
-        $segments = explode('/', $path);
-        $normalizedSegments = [];
-
-        foreach ($segments as $segment) {
-
-            if ($segment === '..') {
-                throw new RuntimeException('The PlatformIO archive contains a path traversal entry.',);
-            }
-
-            if ($segment === '' || $segment === '.') {
-                continue;
-            }
-
-            $normalizedSegments[] = $segment;
-        }
-
-        if ($normalizedSegments === []) {
-            return '';
-        }
-
-        return implode('/', $normalizedSegments);
-    }
-
-    private function isBoardJsonPath(string $relativePath): bool
-    {
-        $segments = explode('/', $relativePath);
-        $lastIndex = count($segments) - 1;
-
-        return $lastIndex >= 1 && $segments[$lastIndex - 1] === 'boards' && str_ends_with(strtolower($segments[$lastIndex]), '.json',);
     }
 
     /**
@@ -416,8 +255,7 @@ final readonly class PlatformIoBoardCatalogProvider
      */
     private function addBoardDefinition(array &$boards, string $relativePath, string $content,): void {
 
-        $segments = explode('/', $relativePath);
-        $filename = $segments[count($segments) - 1];
+        $filename = basename($relativePath);
         $identifier = substr($filename, 0, -5);
 
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/D', $identifier,) !== 1) {
@@ -425,7 +263,7 @@ final readonly class PlatformIoBoardCatalogProvider
         }
 
         if (isset($boards[$identifier])) {
-            throw new RuntimeException(sprintf('The PlatformIO archive contains duplicate board identifier "%s".', $identifier,),);
+            throw new RuntimeException(sprintf('The PlatformIO package contains duplicate board identifier "%s".', $identifier,),);
         }
 
         try {
@@ -455,11 +293,12 @@ final readonly class PlatformIoBoardCatalogProvider
 
         foreach ($frameworks as $framework) {
 
-            if (!is_string($framework) || trim($framework) === '') {
+            if (!is_string($framework) || trim($framework) === '' || preg_match('/^[a-zA-Z0-9_-]+$/D', trim($framework),) !== 1) {
                 throw new RuntimeException(sprintf('The PlatformIO board definition "%s" contains an invalid framework identifier.', $identifier,),);
             }
 
-            $normalizedFrameworks[strtolower(trim($framework))] = strtolower(trim($framework));
+            $normalized = strtolower(trim($framework));
+            $normalizedFrameworks[$normalized] = $normalized;
         }
 
         $normalizedFrameworks = array_values($normalizedFrameworks);
@@ -493,7 +332,9 @@ final readonly class PlatformIoBoardCatalogProvider
 
         $result = array_values($boards);
 
-        usort($result, static function (array $left, array $right): int {$nameComparison = strnatcasecmp($left['name'], $right['name'],);
+        usort($result, static function (array $left, array $right): int {
+
+                $nameComparison = strnatcasecmp($left['name'], $right['name'],);
 
                 return $nameComparison !== 0 ? $nameComparison : strcmp($left['id'], $right['id']);
             },
