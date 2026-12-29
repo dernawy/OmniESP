@@ -1,4 +1,4 @@
-**Last updated: 2026-12-29 16:21 (Europe/Paris) --- AGENTS.md version 13**
+**Last updated: 2026-12-29 18:33 (Europe/Paris) --- AGENTS.md version 14**
 
 # OmniESP Project Instructions
 
@@ -193,12 +193,32 @@ success/failure, and build queue submission together.
     `PLATFORMIO_CORE_DIR=/opt/platformio`, so installed platforms and
     packages survive container removal and can be reused by subsequent
     build containers.
--   Board-catalog discovery is not a firmware build and must not install
-    platform packages into the persistent PlatformIO build cache.
-    Download the exact selected platform archive into an isolated
-    temporary location, extract only its board JSON definitions, and
-    remove the archive and temporary extraction after processing.
-    A small normalized board-catalog cache may be used separately.
+-   Board-catalog discovery is not a firmware build and must not use
+    direct PlatformIO Registry archive downloads. The Registry requires
+    package installation through PlatformIO Core; use the existing
+    isolated PlatformIO Docker runtime to install the exact selected
+    `platformio/espressif32@<version>` package into a dedicated temporary
+    Core/package-storage directory mounted only for that catalog request.
+    Never mount or write to the persistent firmware-build cache for
+    catalog discovery.
+-   Install only the exact requested platform package needed to read board
+    definitions; skip unrelated platform dependencies such as framework
+    and toolchain packages when the PlatformIO CLI supports doing so.
+    Verify the installed package manifest identifies the requested
+    platform and exact version before reading any board definitions.
+-   Read and validate board JSON definitions from the installed platform
+    package without trusting package paths or manifest contents. Enforce
+    archive/package file-count, size, path, JSON, and duplicate-identifier
+    limits. Cache only the normalized board catalog separately, keyed by
+    platform identifier and exact version.
+-   Remove the temporary Core/package-storage directory after processing,
+    including on timeout, command failure, malformed package, or catalog
+    parsing failure. Do not retain downloaded platform archives or
+    package dependencies from board-catalog discovery.
+-   Preserve the exact Registry-selected version. Never fall back to a
+    different version if installation or verification fails. Return a
+    safe actionable catalog error and keep diagnostic command output in
+    protected logs.
 -   Install the exact platform version selected in the immutable
     firmware configuration only when a firmware compilation job
     requires it. Reuse an already installed exact version and its
