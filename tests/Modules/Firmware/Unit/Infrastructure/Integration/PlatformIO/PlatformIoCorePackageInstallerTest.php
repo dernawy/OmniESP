@@ -285,14 +285,8 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
             );
         }
 
-        if ($this->installationExitCode !== 0) {
-            return new PlatformIoProcessResult(
-                $this->installationExitCode,
-                '',
-                $this->installationError,
-            );
-        }
-
+        // Capture the mounted temporary directory before simulating
+        // either a successful or failed PlatformIO installation.
         $mountIndex = array_search('--mount', $command, true);
 
         if (!is_int($mountIndex) || !isset($command[$mountIndex + 1])) {
@@ -324,6 +318,15 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
             -strlen($suffix),
         );
 
+        // Simulate installation failure only after capturing the path.
+        if ($this->installationExitCode !== 0) {
+            return new PlatformIoProcessResult(
+                $this->installationExitCode,
+                '',
+                $this->installationError,
+            );
+        }
+
         $platformDirectory = $this->storageDirectory
             . DIRECTORY_SEPARATOR . 'platforms'
             . DIRECTORY_SEPARATOR . 'espressif32';
@@ -331,9 +334,7 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
         $boardsDirectory = $platformDirectory
             . DIRECTORY_SEPARATOR . 'boards';
 
-        if (
-            !mkdir($boardsDirectory, 0700, true)
-        ) {
+        if (!mkdir($boardsDirectory, 0700, true)) {
             return new PlatformIoProcessResult(
                 1,
                 '',
