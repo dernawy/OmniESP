@@ -62,6 +62,9 @@ final class PlatformIoRegistryClientTest extends TestCase
         self::assertSame(1, $requestCount);
     }
 
+    /**
+     * @throws RandomException
+     */
     public function testItDownloadsAndVerifiesTheExactSelectedVersion(): void
     {
         $archiveContents = 'platform archive fixture';
@@ -87,7 +90,7 @@ final class PlatformIoRegistryClientTest extends TestCase
                     'files' => [
                         [
                             'system' => '*',
-                            'download_url' => 'https://dl.registry.platformio.org/espressif32-7.1.2.zip',
+                            'download_url' => 'https://dl.registry.piolabs.com/download/platformio/platform/espressif32/7.1.2/espressif32-7.1.2.tar.gz',
                             'size' => strlen($archiveContents),
                             'checksum' => [
                                 'sha256' => $archiveChecksum,
@@ -111,7 +114,7 @@ final class PlatformIoRegistryClientTest extends TestCase
                 }
 
                 self::assertSame(
-                    'https://dl.registry.platformio.org/espressif32-7.1.2.zip',
+                    'https://dl.registry.piolabs.com/download/platformio/platform/espressif32/7.1.2/espressif32-7.1.2.tar.gz',
                     $url,
                 );
 
@@ -150,7 +153,7 @@ final class PlatformIoRegistryClientTest extends TestCase
                 hash_file('sha256', $archivePath),
             );
             self::assertStringEndsWith(
-                'platform-espressif32-7.1.2.zip',
+                'platform-espressif32-7.1.2.tar.gz',
                 $archivePath,
             );
         } finally {

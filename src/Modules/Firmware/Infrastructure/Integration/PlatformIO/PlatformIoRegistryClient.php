@@ -348,9 +348,19 @@ final readonly class PlatformIoRegistryClient
     {
         $parts = parse_url($url);
 
-        return is_array($parts)
-            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
-            && strtolower((string) ($parts['host'] ?? '')) === 'dl.registry.platformio.org'
+        if (!is_array($parts)) {
+            return false;
+        }
+
+        $trustedHosts = [
+            'dl.registry.piolabs.com',
+            'dl.registry.platformio.org',
+        ];
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && in_array($host, $trustedHosts, true)
             && !isset($parts['user'])
             && !isset($parts['pass'])
             && (!isset($parts['port']) || $parts['port'] === 443);

@@ -269,6 +269,14 @@ services:
             $processLimit: '%env(default:build_docker_process_limit:int:BUILD_DOCKER_PROCESS_LIMIT)%'
             $cacheDirectory: '%app.build.platformio_cache_root%'
 
+    App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoCorePackageInstaller:
+        arguments:
+            $dockerBinaryPath: '%env(default:build_docker_binary:BUILD_DOCKER_BINARY)%'
+            $image: '%env(default:build_platformio_image:BUILD_PLATFORMIO_IMAGE)%'
+            $cpuLimit: '%env(default:build_docker_cpu_limit:float:BUILD_DOCKER_CPU_LIMIT)%'
+            $memoryLimit: '%env(default:build_docker_memory_limit:BUILD_DOCKER_MEMORY_LIMIT)%'
+            $processLimit: '%env(default:build_docker_process_limit:int:BUILD_DOCKER_PROCESS_LIMIT)%'
+
     App\Modules\Build\Infrastructure\Workspace\FilesystemBuildWorkspace:
         arguments:
             $workspaceRoot: '%kernel.project_dir%/var/build/workspaces'
