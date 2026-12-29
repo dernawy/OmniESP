@@ -1,4 +1,4 @@
-**Last updated: 2026-12-29 15:42 (Europe/Paris) --- AGENTS.md version 12**
+**Last updated: 2026-12-29 16:21 (Europe/Paris) --- AGENTS.md version 13**
 
 # OmniESP Project Instructions
 
@@ -92,6 +92,28 @@ operation.
     flash size, flash mode, flash frequency, and serial monitor speed.
     Filter choices according to the selected platform, framework, and
     board.
+-   Do not hardcode board-dependent build settings in the firmware
+    generator or build services. Let the user select flash size, flash
+    mode, flash frequency, partition layout, and serial monitor speed.
+    Use verified board/platform metadata to initialize sensible defaults
+    and populate supported choices, while allowing valid user overrides.
+-   Validate each setting against the selected platform version,
+    framework, and board, then validate interactions between settings.
+    Re-run dependent validation whenever the platform version, board,
+    flash capacity, framework, or partition layout changes.
+-   Present compatibility findings as actionable UI notifications.
+    Distinguish non-blocking warnings (for example, a supported user
+    override that differs from a board default) from blocking errors
+    (for example, an unsupported flash mode or a partition layout that
+    exceeds available flash). Explain the affected setting and the
+    reason; never silently replace a user's selection.
+-   Perform the same authoritative validation on the server before
+    saving or queuing generation. Do not trust browser-provided board
+    metadata or compatibility results.
+-   Calculate derived values such as the application maximum size from
+    the effective flash capacity, normalized partition layout, and
+    applicable platform/board rules. Do not expose derived values as
+    arbitrary editable settings or ask the user to enter them manually.
 -   Initialize the platform-version selector to
     `espressif32@7.1.2`, but treat this strictly as a configurable UI
     default. Discover the available versions dynamically; do not
