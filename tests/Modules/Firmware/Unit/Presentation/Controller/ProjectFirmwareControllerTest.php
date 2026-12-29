@@ -42,6 +42,8 @@ final class ProjectFirmwareControllerTest extends TestCase
             'downloadBinary',
             'downloadBuildFiles',
             'delete',
+            'platformVersions',
+            'boards',
         ];
 
         $reflection = new \ReflectionClass(ProjectFirmwareController::class);
@@ -149,5 +151,27 @@ final class ProjectFirmwareControllerTest extends TestCase
             'Generated firmware not found.',
             $showSource,
         );
+    }
+
+    public function testPlatformVersionsRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $route = $reflection->getMethod('platformVersions')->getAttributes(Route::class)[0]->newInstance();
+
+        self::assertSame('platform_versions', $route->getName());
+        self::assertSame('/platform-versions', $route->getPath());
+        self::assertSame(['GET'], $route->getMethods());
+    }
+
+    public function testBoardCatalogRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $route = $reflection->getMethod('boards')->getAttributes(Route::class)[0]->newInstance();
+
+        self::assertSame('boards', $route->getName());
+        self::assertSame('/boards', $route->getPath());
+        self::assertSame(['GET'], $route->getMethods());
     }
 }

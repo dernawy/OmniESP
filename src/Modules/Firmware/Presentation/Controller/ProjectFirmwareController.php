@@ -26,6 +26,11 @@ use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
 use App\Modules\User\Domain\Entity\User;
 use DomainException;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoRegistryClient;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCatalogProvider;
+use JsonException;
+use Psr\Cache\InvalidArgumentException;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -53,6 +58,8 @@ final class ProjectFirmwareController extends AbstractController
         private readonly DeviceRepositoryInterface $deviceRepository,
         private readonly FirmwareArtifactStorageInterface $artifactStorage,
         private readonly LoggerInterface $logger,
+        private readonly PlatformIoRegistryClient $platformIoRegistry,
+        private readonly PlatformIoBoardCatalogProvider $platformIoBoardCatalog,
     ) {
     }
 
@@ -83,12 +90,107 @@ final class ProjectFirmwareController extends AbstractController
         ]);
     }
 
+    #[Route('/platform-versions', name: 'platform_versions', methods: ['GET'])]
+    public function platformVersions(string $projectId): JsonResponse
+    {
+        $this->getEditableProject($projectId);
+
+        try {
+            $versions = $this->platformIoRegistry->getAvailableVersions();
+
+            return new JsonResponse([
+                'versions' => $versions,
+                // This is a UI preference only, never a generation fallback.
+                'defaultVersion' => in_array('7.1.2', $versions, true) ? '7.1.2' : null,
+            ], Response::HTTP_OK, [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+        catch (Throwable $exception) {
+            $this->logger->error(
+                'PlatformIO Registry versions could not be retrieved.',
+                [
+                    'project_id' => $projectId,
+                    'exception' => $exception,
+                ],
+            );
+
+            return new JsonResponse([
+                'error' => 'PlatformIO versions are temporarily unavailable. Please try again.',
+            ], Response::HTTP_SERVICE_UNAVAILABLE, [
+                'Cache-Control' => 'no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+    }
+
+    #[Route('/boards', name: 'boards', methods: ['GET'])]
+    public function boards(Request $request, string $projectId): JsonResponse
+    {
+        $this->getEditableProject($projectId);
+
+        $platformVersion = trim(
+            (string) $request->query->get('platform_version', ''),
+        );
+
+        $framework = strtolower(trim((string) $request->query->get('framework', 'arduino'),));
+
+        if ($platformVersion === '') {
+            return new JsonResponse([
+                'error' => 'Select a PlatformIO platform version first.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($framework !== 'arduino') {
+            return new JsonResponse([
+                'error' => 'The selected framework is not supported by this firmware target.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        try {
+            $availableVersions = $this->platformIoRegistry->getAvailableVersions();
+
+            if (!in_array($platformVersion, $availableVersions, true)) {
+                return new JsonResponse([
+                    'error' => 'The selected PlatformIO version is not available in the Registry.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $boards = $this->platformIoBoardCatalog->getBoards($platformVersion, $framework,);
+
+            return new JsonResponse([
+                'platformVersion' => $platformVersion,
+                'framework' => $framework,
+                'boards' => $boards,
+            ], Response::HTTP_OK, [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+        catch (Throwable $exception) {
+            $this->logger->error(
+                'The PlatformIO board catalog could not be retrieved.',
+                [
+                    'project_id' => $projectId,
+                    'platform_version' => $platformVersion,
+                    'framework' => $framework,
+                    'exception' => $exception,
+                ],
+            );
+
+            return new JsonResponse([
+                'error' => 'The board catalog is temporarily unavailable. Please try again.',
+            ], Response::HTTP_SERVICE_UNAVAILABLE, [
+                'Cache-Control' => 'no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+    }
+
     #[Route('/{firmwareId}', name: 'show', methods: ['GET'])]
-    public function show(
-        string $_locale,
-        string $projectId,
-        string $firmwareId,
-    ): Response {
+    public function show(string $_locale, string $projectId, string $firmwareId,): Response {
+
         $project = $this->getEditableProject($projectId);
         $firmware = $this->getProjectFirmware($firmwareId, $projectId);
 
@@ -101,32 +203,25 @@ final class ProjectFirmwareController extends AbstractController
         $manifest = null;
 
         // Only expose source artifacts after successful generation.
-        if (
-            $firmware->getStatus() === FirmwareStatus::GENERATED
-            && $attemptId !== null
-        ) {
-            $files = $this->artifactStorage->listFiles(
-                $firmware->getId(),
-                $attemptId,
-            );
+        if ($firmware->getStatus() === FirmwareStatus::GENERATED && $attemptId !== null) {
+
+            $files = $this->artifactStorage->listFiles($firmware->getId(), $attemptId,);
 
             foreach ($files as $file) {
+
                 if ($file->getPath() !== 'omni-firmware-manifest.json') {
                     continue;
                 }
 
                 try {
-                    $decoded = json_decode(
-                        $file->getContent(),
-                        true,
-                        512,
-                        JSON_THROW_ON_ERROR,
-                    );
+                    $decoded = json_decode($file->getContent(), true, 512, JSON_THROW_ON_ERROR,);
 
                     if (is_array($decoded)) {
                         $manifest = $decoded;
                     }
-                } catch (JsonException $exception) {
+                }
+                catch (JsonException $exception) {
+
                     $this->logger->warning(
                         'The generated firmware manifest is not valid JSON.',
                         [
@@ -344,23 +439,38 @@ final class ProjectFirmwareController extends AbstractController
         }
         return null;
     }
-    #[Route('/{firmwareId}/build', name: 'build', methods: ['POST'])]
-    public function build(Request $request, string $_locale, string $projectId, string $firmwareId): Response
-    {
-        $this->getEditableProject($projectId);
-        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
-        if ($firmware->isDeleted()) throw $this->createNotFoundException('Firmware not found.');
 
-        if (!$this->isCsrfTokenValid('submit_project_firmware_build_' . $firmwareId, (string) $request->request->get('_token'))) {
+    #[Route('/{firmwareId}/build', name: 'build', methods: ['POST'])]
+    public function build(Request $request, string $_locale, string $projectId, string $firmwareId,): Response {
+
+        $this->getEditableProject($projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if ($firmware->isDeleted()) {
+            throw $this->createNotFoundException('Firmware not found.');
+        }
+
+        if (!$this->isCsrfTokenValid('submit_project_firmware_build_' . $firmwareId, (string) $request->request->get('_token'),)) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
         try {
-            $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId);
-            $environment = trim((string) $request->request->get('environment', ''));
+
+            $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId,);
+
+            $environment = trim((string) $request->request->get('environment', ''),);
 
             if ($firmware->getStatus()->canStartGeneration()) {
+
+                $platformVersion = trim((string) $request->request->get('platform_version', ''),);
+
+                $boardId = trim((string) $request->request->get('board', ''),);
+
+                $this->assertSupportedPlatformBoard($platformVersion, $boardId,);
+
                 $target = new BuildTarget('ESP32', $environment);
+
                 $configuration = new FirmwareGenerationConfiguration(
                     FirmwareTargetType::MCU,
                     'esp32',
@@ -368,53 +478,72 @@ final class ProjectFirmwareController extends AbstractController
                     'platformio',
                     'arduino',
                     [
-                        'board' => 'esp32dev',
+                        'platform_version' => $platformVersion,
+                        'board' => $boardId,
                         'build_environment' => $target->environment,
                     ],
                 );
 
-                $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration);
+                $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration,);
 
                 if ($queued->getStatus() !== FirmwareStatus::QUEUED) {
-                    throw new DomainException('Firmware source generation was not queued successfully.');
+                    throw new DomainException('Firmware source generation was not queued successfully.',);
                 }
 
-                $this->addFlash('success', 'Firmware source generation was queued. Generate firmware will be available when source generation completes.');
-            } elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
+                $this->addFlash('success', 'Firmware source generation was queued. Generate firmware will be available when source generation completes.',);
+            }
+            elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
+
                 $configuration = $firmware->getGenerationConfiguration();
 
                 if ($configuration === null) {
-                    throw new DomainException('The firmware has no saved generation configuration.');
+                    throw new DomainException('The firmware has no saved generation configuration.',);
                 }
 
                 $savedEnvironment = $configuration->options['build_environment'] ?? null;
-                $environment = is_string($savedEnvironment) && $savedEnvironment !== ''
-                    ? $savedEnvironment
-                    : $environment;
-                $target = new BuildTarget(strtoupper($configuration->platformCode), $environment);
+
+                $environment = is_string($savedEnvironment) && $savedEnvironment !== '' ? $savedEnvironment : $environment;
+
+                $target = new BuildTarget(strtoupper($configuration->platformCode), $environment,);
+
                 $user = $this->getUser();
+
                 if (!$user instanceof User) {
-                    throw $this->createAccessDeniedException('Authentication is required.');
+                    throw $this->createAccessDeniedException('Authentication is required.',);
                 }
-                $job = $this->buildSubmission->submit($firmware->getId(), $projectId, $target, $user->getId());
+
+                $job = $this->buildSubmission->submit($firmware->getId(), $projectId, $target, $user->getId(),);
 
                 if ($request->isXmlHttpRequest()) {
-                    return new JsonResponse(['jobId' => $job->getId(), 'status' => $job->getStatus()->value]);
+
+                    return new JsonResponse([
+                        'jobId' => $job->getId(),
+                        'status' => $job->getStatus()->value,
+                    ]);
                 }
 
-                $this->addFlash('success', sprintf('Build job "%s" is QUEUED.', $job->getId()));
-            } else {
-                throw new DomainException('Firmware must be a draft or generated source before this action can continue.');
+                $this->addFlash('success', sprintf('Build job "%s" is QUEUED.', $job->getId()),);
             }
-        } catch (DomainException | \InvalidArgumentException $exception) {
+            else
+            {
+                throw new DomainException('Firmware must be a draft or generated source before this action can continue.',);
+            }
+        }
+        catch (DomainException | \InvalidArgumentException | RuntimeException $exception) {
             $this->addFlash('error', $exception->getMessage());
-        } catch (Throwable $exception) {
-            $this->logger->error('Firmware build workflow could not be submitted.', [
-                'exception' => $exception,
-                'firmware_id' => $firmwareId,
-                'project_id' => $projectId,
-            ]);
-            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.');
+        }
+        catch (Throwable $exception) {
+
+            $this->logger->error(
+                'Firmware build workflow could not be submitted.',
+                [
+                    'exception' => $exception,
+                    'firmware_id' => $firmwareId,
+                    'project_id' => $projectId,
+                ],
+            );
+
+            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.',);
         }
 
         return $this->redirectToRoute('app_project_firmware_index', [
@@ -442,6 +571,40 @@ final class ProjectFirmwareController extends AbstractController
         }
         return $this->redirectToRoute('app_project_firmware_index', ['_locale' => $_locale, 'projectId' => $projectId]);
     }
+
+    /**
+    * @throws DomainException When the selected version or board is invalid.
+    * @throws RuntimeException When the Registry or catalog is unavailable.
+     * @throws InvalidArgumentException
+     */
+    private function assertSupportedPlatformBoard(string $platformVersion, string $boardId,): void {
+
+        if (preg_match('/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $platformVersion,) !== 1) {
+            throw new DomainException('Select a valid PlatformIO platform version.',);
+        }
+
+        if (preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $boardId) !== 1) {
+            throw new DomainException('Select a valid PlatformIO board.',);
+        }
+
+        $availableVersions = $this->platformIoRegistry->getAvailableVersions();
+
+        if (!in_array($platformVersion, $availableVersions, true)) {
+            throw new DomainException('The selected PlatformIO platform version is no longer available. Refresh the version list and select an available version.',);
+        }
+
+        $boards = $this->platformIoBoardCatalog->getBoards($platformVersion, 'arduino',);
+
+        foreach ($boards as $board) {
+
+            if (($board['id'] ?? null) === $boardId) {
+                return;
+            }
+        }
+
+        throw new DomainException(sprintf('Board "%s" is not available for PlatformIO version "%s" with the Arduino framework. Select a compatible board.', $boardId, $platformVersion,),);
+    }
+
     private function getEditableProject(string $projectId): Project
     {
         $user = $this->getUser();
