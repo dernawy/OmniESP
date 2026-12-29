@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 04:12 (Europe/Paris) --- AGENTS.md version 11**
+**Last updated: 2026-12-29 15:42 (Europe/Paris) --- AGENTS.md version 12**
 
 # OmniESP Project Instructions
 
@@ -158,6 +158,50 @@ Support a usable non-JavaScript form result where practical. Add
 controller, worker, persistence, authorization, and UI regression tests
 for draft state, queued generation, worker progress, terminal
 success/failure, and build queue submission together.
+
+### PlatformIO Runtime, Cache, and Build Preparation
+
+-   Keep the PlatformIO Docker image as the stable, isolated build
+    runtime. Do not bake every ESP32 platform version, framework, or
+    toolchain into the image.
+-   Reuse the persistent host-side PlatformIO Core cache at
+    `%kernel.project_dir%/var/build/platformio-cache`. The build
+    container must mount this same directory at `/opt/platformio` and
+    set both `HOME=/opt/platformio` and
+    `PLATFORMIO_CORE_DIR=/opt/platformio`, so installed platforms and
+    packages survive container removal and can be reused by subsequent
+    build containers.
+-   Board-catalog discovery is not a firmware build and must not install
+    platform packages into the persistent PlatformIO build cache.
+    Download the exact selected platform archive into an isolated
+    temporary location, extract only its board JSON definitions, and
+    remove the archive and temporary extraction after processing.
+    A small normalized board-catalog cache may be used separately.
+-   Install the exact platform version selected in the immutable
+    firmware configuration only when a firmware compilation job
+    requires it. Reuse an already installed exact version and its
+    dependencies. Never silently substitute another platform version.
+-   Keep PlatformIO's package cache shared across build containers.
+    Protect concurrent package installation and cache operations using
+    PlatformIO-supported locking/coordination; do not delete or prune
+    packages that an active build may be using.
+-   Report build preparation as distinct truthful stages: checking the
+    persistent cache, downloading the selected platform when missing,
+    installing platform/framework/toolchain dependencies, compiling,
+    and validating/storing the firmware artifacts.
+-   Show the selected platform version and current package or operation
+    in the build monitor when available. Use a determinate download
+    percentage only when reliable byte-level progress is available.
+    Otherwise show an accessible indeterminate progress indicator and
+    the current stage; never invent a download percentage or imply that
+    dependency installation is compilation.
+-   Keep download/dependency preparation progress separate from the
+    approximate compilation progress. Do not report the build as
+    complete until the firmware binary has been validated and stored.
+-   Preserve the persistent cache across normal container lifecycle.
+    Any cache cleanup or pruning must be a controlled maintenance
+    operation that checks active builds and never removes packages
+    required by retained build inputs.
 
 ### Build Monitor, History, Downloads, and Free Limits
 
