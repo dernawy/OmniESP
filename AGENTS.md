@@ -1,4 +1,4 @@
-**Last updated: 2026-12-28 03:34 (Europe/Paris) --- AGENTS.md version 7**
+**Last updated: 2026-12-29 15:42 (Europe/Paris) --- AGENTS.md version 12**
 
 # OmniESP Project Instructions
 
@@ -67,16 +67,16 @@ without an approved architectural decision.
 Preserve the existing separation between Firmware generation and Build
 compilation.
 
-The default ESP32 Arduino PlatformIO platform version is:
-
-``` ini
-platform = espressif32@7.1.2
-```
-
-Keep `espressif32@7.1.2` as the default. The firmware UI must allow
-users to select another supported PlatformIO platform version when
-needed. Preserve the user's selected version through firmware generation
-and the subsequent build; do not silently replace it with the default.
+For ESP32 Arduino projects, initialize the platform-version
+selector to `espressif32@7.1.2` as the product's default selection.
+This is a user-interface default only, not a hardcoded platform version
+in the generator, build services, or generated configuration logic.
+Discover supported versions dynamically from the authoritative
+PlatformIO Registry. Allow the user to select any supported version,
+and preserve that exact selection through firmware generation and the
+subsequent build. Every generated `platformio.ini` must use the
+version captured in the immutable configuration snapshot; never
+silently substitute the default or another version.
 
 Preserve the existing firmware snapshot, artifact storage, generation
 attempt, and locking mechanisms.
@@ -92,9 +92,13 @@ operation.
     flash size, flash mode, flash frequency, and serial monitor speed.
     Filter choices according to the selected platform, framework, and
     board.
--   Use `espressif32@7.1.2` as the default platform version while
-    allowing the user to select another supported version. Preserve the
-    user's selection in generated firmware and its subsequent build.
+-   Initialize the platform-version selector to
+    `espressif32@7.1.2`, but treat this strictly as a configurable UI
+    default. Discover the available versions dynamically; do not
+    hardcode the version in application logic, generators, or build
+    services. Allow selection of another supported version and preserve
+    the exact selected version in generated firmware and its subsequent
+    build.
 -   Provide partition choices for the platform default, Huge
     Application, uploading a custom CSV, and designing a partition table
     in the visual editor.
@@ -154,6 +158,50 @@ Support a usable non-JavaScript form result where practical. Add
 controller, worker, persistence, authorization, and UI regression tests
 for draft state, queued generation, worker progress, terminal
 success/failure, and build queue submission together.
+
+### PlatformIO Runtime, Cache, and Build Preparation
+
+-   Keep the PlatformIO Docker image as the stable, isolated build
+    runtime. Do not bake every ESP32 platform version, framework, or
+    toolchain into the image.
+-   Reuse the persistent host-side PlatformIO Core cache at
+    `%kernel.project_dir%/var/build/platformio-cache`. The build
+    container must mount this same directory at `/opt/platformio` and
+    set both `HOME=/opt/platformio` and
+    `PLATFORMIO_CORE_DIR=/opt/platformio`, so installed platforms and
+    packages survive container removal and can be reused by subsequent
+    build containers.
+-   Board-catalog discovery is not a firmware build and must not install
+    platform packages into the persistent PlatformIO build cache.
+    Download the exact selected platform archive into an isolated
+    temporary location, extract only its board JSON definitions, and
+    remove the archive and temporary extraction after processing.
+    A small normalized board-catalog cache may be used separately.
+-   Install the exact platform version selected in the immutable
+    firmware configuration only when a firmware compilation job
+    requires it. Reuse an already installed exact version and its
+    dependencies. Never silently substitute another platform version.
+-   Keep PlatformIO's package cache shared across build containers.
+    Protect concurrent package installation and cache operations using
+    PlatformIO-supported locking/coordination; do not delete or prune
+    packages that an active build may be using.
+-   Report build preparation as distinct truthful stages: checking the
+    persistent cache, downloading the selected platform when missing,
+    installing platform/framework/toolchain dependencies, compiling,
+    and validating/storing the firmware artifacts.
+-   Show the selected platform version and current package or operation
+    in the build monitor when available. Use a determinate download
+    percentage only when reliable byte-level progress is available.
+    Otherwise show an accessible indeterminate progress indicator and
+    the current stage; never invent a download percentage or imply that
+    dependency installation is compilation.
+-   Keep download/dependency preparation progress separate from the
+    approximate compilation progress. Do not report the build as
+    complete until the firmware binary has been validated and stored.
+-   Preserve the persistent cache across normal container lifecycle.
+    Any cache cleanup or pruning must be a controlled maintenance
+    operation that checks active builds and never removes packages
+    required by retained build inputs.
 
 ### Build Monitor, History, Downloads, and Free Limits
 
@@ -247,8 +295,7 @@ Treat the following as planned work, not as existing functionality:
     Git URL as a manual dependency. Support branches, tags, and commits
     where PlatformIO supports them, and preserve the exact selected
     reference.
--   Allow direct archive URLs only where the selected PlatformIO
-    dependency format supports them. Validate the URL and supported
+-   Allow direct archive URLs only where the selected PlatformIO    dependency format supports them. Validate the URL and supported
     scheme, handle redirects and download limits safely, and capture a
     content checksum so the resolved archive can be verified for
     reproducible builds.
@@ -498,7 +545,6 @@ Use PHPUnit 11.
     ``` powershell
     php bin/console asset-map:compile
     ```
-
 -   Whenever an entity changes, apply the migrations in the test
     environment:
 
@@ -678,26 +724,94 @@ the selected attempt.
 
 ### 13.2 Build Configuration Interface
 
--   [ ] **Step 2.1 --- Platform and board settings.** Provide the
-    complete board list available for the selected PlatformIO platform
-    and platform version; do not limit users to a hardcoded short list
-    of board identifiers. Obtain board identifiers and board metadata
-    from the authoritative PlatformIO platform data for the selected
-    platform/version, and present all supported entries with useful
-    board names. Validate the selected board against that catalog on
-    the server. Provide PlatformIO platform/version, supported
-    framework, physical flash capacity, flash mode, flash frequency,
-    serial monitor baud rate, and other verified board-specific
-    settings. Keep the board catalog compatible with the selected
-    platform version and framework.
+-   [ ] **Step 2.1 --- Platform and board settings.** **Status:
+    In Progress (approved implementation scope).** Implement the
+    following behavior:
+    -   Discover supported PlatformIO platform versions dynamically
+        from the authoritative PlatformIO Registry package metadata.
+        Initialize the selector to `espressif32@7.1.2` as a configurable
+        UI default only. Never hardcode this version in generators,
+        application services, or build logic. Allow the user to select
+        any supported discovered version and preserve that exact version
+        through the immutable configuration revision, generated
+        `platformio.ini`, and subsequent build. The Registry means
+        the official public PlatformIO Registry, not an OmniESP-owned
+        registry. Query the official package
+        `platformio/platform/espressif32` and show the user the
+        currently available versions returned by its Registry metadata.
+        If the configured default is not present, do not silently select
+        another version: explain that the default is unavailable and
+        present the available Registry versions for the user to choose
+        from. If the Registry cannot be reached, show a clear retrieval
+        error and do not invent or silently substitute a version.
+    -   Obtain the board catalog from the exact selected platform
+        package version, not from a global board list and not from a
+        hardcoded short list. For ESP32, use the Registry package
+        `platformio/platform/espressif32`, resolve the exact selected
+        version, and obtain its board definitions from that version's
+        package archive.
+    -   Parse every valid board definition in that package's
+        `boards/` directory. Expose each board's stable identifier and
+        readable name in a searchable selector. Do not silently
+        substitute a different board or platform version.
+    -   Filter board choices and available framework choices using
+        verified compatibility metadata from the selected platform
+        version and board definition. Do not offer a framework merely
+        because it is supported by another platform version.
+    -   Load verified board metadata and use it to initialize
+        board-specific defaults, including physical flash capacity,
+        flash mode, flash frequency, and other supported settings.
+        Preserve the existing Flash Size override behavior and the
+        distinction between physical flash capacity and the derived
+        application partition limit described in Step 2.2.
+    -   Persist the selected platform identifier, exact platform
+        version, framework, board identifier, and validated effective
+        board settings in the immutable firmware configuration revision
+        and generation snapshot. Ensure the source generator and
+        subsequent BuildJob use those captured values rather than
+        hardcoded or current mutable defaults.
+    -   Validate the selected platform/version/framework/board
+        combination on the server against the same version-specific
+        catalog used by the selector. Reject unknown, incompatible, or
+        malformed identifiers; never trust client-supplied board
+        metadata.
+    -   Cache version-specific board catalogs using the platform
+        identifier and exact version as the cache identity. Handle
+        unavailable Registry metadata, missing versions, invalid
+        archives, and missing board definitions as explicit actionable
+        errors; do not silently fall back to another version or a
+        global catalog.
+    -   Apply bounded HTTP timeouts and download sizes. Accept only
+        HTTPS downloads from approved PlatformIO Registry/package
+        hosts, verify the Registry-provided SHA-256 checksum when
+        present, and safely inspect/extract package archives. Reject
+        path traversal, unsafe links, excessive file counts, oversized
+        files, and excessive total uncompressed size. Parse only board
+        JSON files from the expected package directory.
+    -   Add combined regression and security coverage for version
+        discovery, exact-version board extraction, complete catalog
+        parsing, readable names and identifiers, framework filtering,
+        metadata defaults, caching, server-side compatibility
+        validation, immutable revision/snapshot preservation, generator
+        and build use of saved values, Registry failures, checksum
+        handling, and malicious or oversized archives.
 -   [ ] **Step 2.2 --- Flash capacity and derived values.** The user
-    selects physical flash capacity in MB, not bytes. Convert MB to
-    bytes using `MB * 1,048,576` for generated flash-size settings.
-    Physical flash capacity is independent of board model. Derive
-    `board_upload.maximum_size` from the effective application partition
-    and applicable board/platform rules; do not assume it equals total
-    physical flash capacity. Validate that the partition layout fits the
-    selected physical capacity.
+    selects physical flash capacity in MB, not bytes. Initialize the
+    existing Flash Size UI field from the selected board JSON
+    `upload.flash_size` metadata, while allowing an explicit user
+    override for custom boards whose physical flash differs from the
+    board definition. Convert the effective MB value to bytes using
+    `MB * 1,048,576` for generated flash-size settings.
+    `board_upload.maximum_size` is a system-calculated PlatformIO build
+    value, not a user setting: never expose it as a manually editable
+    field or ask the user to enter it. Recalculate it automatically from
+    the effective physical flash capacity, selected application
+    partition, and applicable board/platform rules whenever the board,    flash capacity, or partition layout changes. Generate the calculated
+    value in `platformio.ini` so PlatformIO's compilation memory report
+    uses the correct application-size limit. Do not equate
+    `upload.maximum_size` with total physical flash capacity.
+    Validate that the partition layout fits the selected physical
+    capacity.
 
 ### 13.3 Partition Table Management
 
@@ -887,13 +1001,14 @@ Validation Pending because their complete validation results have not
 been recorded here. Do not mark them Completed until the user supplies
 or confirms the relevant test results.
 
-**Next planned step:** Step 2.1 --- Platform and board settings. Source
-inspection is complete. The implementation design has been proposed, but
-implementation is awaiting the user's approval. Once approved, inspect
-the current `Hardware` device assignment, `PlatformCatalog`, firmware
-configuration revision, controller, and ESP32 generator before making
-changes. Preserve the selected platform version and board settings in
-the immutable configuration revision and generation snapshot.
+**Current implementation step:** Step 2.1 --- Platform and board
+settings. The user approved the dynamic, exact-version PlatformIO board
+catalog design on 2026-12-28. The scope is recorded in Section 13.2.
+Initial source inspection is complete; implementation is In Progress.
+Preserve the selected platform version, framework, board, and validated
+board settings in the immutable configuration revision and generation
+snapshot. Do not mark Step 2.1 Completed until the combined functional,
+integration, and security acceptance tests have passed.
 
 ## 14. Exact File Editing Instructions and Chat Code Formatting
 
