@@ -149,25 +149,17 @@ final readonly class PlatformIoBoardCatalogProvider
      */
     private function readBoardDefinitions(string $boardsDirectory): array
     {
-        if (
-            !is_dir($boardsDirectory)
-            || is_link($boardsDirectory)
-        ) {
-            throw new RuntimeException(
-                'The installed PlatformIO package has no safe boards directory.',
-            );
+        if (!is_dir($boardsDirectory) || is_link($boardsDirectory)) {
+            throw new RuntimeException('The installed PlatformIO package has no safe boards directory.',);
         }
 
         $realBoardsDirectory = realpath($boardsDirectory);
 
         if ($realBoardsDirectory === false) {
-            throw new RuntimeException(
-                'The installed PlatformIO boards directory is unavailable.',
-            );
+            throw new RuntimeException('The installed PlatformIO boards directory is unavailable.',);
         }
 
-        $prefix = rtrim($realBoardsDirectory, DIRECTORY_SEPARATOR)
-            . DIRECTORY_SEPARATOR;
+        $prefix = rtrim($realBoardsDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 
         $boards = [];
         $boardFileCount = 0;
@@ -192,7 +184,10 @@ final readonly class PlatformIoBoardCatalogProvider
 
                 $relativePath = substr($realPath, strlen($prefix));
 
-                if ($relativePath === '' || strlen($relativePath) > self::MAX_RELATIVE_PATH_LENGTH || str_contains($relativePath, "\0") || str_contains($relativePath, '\\')) {
+                // Normalize Windows separators before validating the relative path.
+                $relativePath = str_replace('\\', '/', $relativePath);
+
+                if ($relativePath === '' || strlen($relativePath) > self::MAX_RELATIVE_PATH_LENGTH || str_contains($relativePath, "\0")) {
                     throw new RuntimeException('The PlatformIO boards directory contains an invalid path.',);
                 }
 
