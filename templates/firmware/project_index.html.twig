@@ -106,7 +106,7 @@
                             {% elseif latestBuild and latestBuild.status == 'FAILED' %}{{ 'Build failed'|trans }}
                             {% elseif latestBuild and latestBuild.status == 'RUNNING' %}{{ 'Generating'|trans }}
                             {% elseif latestBuild and latestBuild.status == 'QUEUED' %}{{ 'Queued'|trans }}
-                            {% elseif firmware.status.value == 'generated' %}{{ 'Source generated'|trans }}
+                            {% elseif not firmware.deleted and firmware.status.value == 'generated' %}{{ 'Source generated'|trans }}
                             {% else %}{{ firmware.status.value|trans }}{% endif %}
                             </span>
                         </p>
@@ -125,7 +125,7 @@
                                 <p data-generation-message>{{ firmware.generationMessage|default('Waiting for a generation worker.')|trans }}</p>
                                 <p data-generation-error role="alert" hidden></p>
                             </div>
-                        {% elseif firmware.status.value == 'generated' %}
+                        {% elseif not firmware.deleted and firmware.status.value == 'generated' %}
                             <p role="status">{{ 'Source generation completed. The compiled firmware has not been generated yet.'|trans }}</p>
                         {% elseif firmware.status.value == 'invalid' and firmware.generationError %}
                             <p class="firmware-generation-error" role="alert">{{ firmware.generationError|trans }}</p>
