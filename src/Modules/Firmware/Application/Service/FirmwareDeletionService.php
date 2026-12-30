@@ -36,180 +36,105 @@ final readonly class FirmwareDeletionService
     ) {
     }
 
-    public function delete(
-        string $projectId,
-        string $firmwareId,
-    ): FirmwareDeletionResult {
+    public function delete(string $projectId, string $firmwareId,): FirmwareDeletionResult {
+
         $initial = $this->firmwares->findById($firmwareId);
 
-        if (
-            !$initial instanceof Firmware
-            || $initial->getProjectId() !== $projectId
-            || $initial->isDeleted()
-        ) {
+        if (!$initial instanceof Firmware || $initial->getProjectId() !== $projectId || $initial->isDeleted()) {
             throw new DomainException('Firmware was not found.');
         }
 
         $initialAttempt = $initial->getGenerationAttemptId();
         $attemptId = $initialAttempt?->getValue();
 
-        if (
-            $initial->getStatus() === FirmwareStatus::QUEUED
-            || $initial->getStatus() === FirmwareStatus::GENERATING
-            || $this->attempts->hasActiveForFirmware($firmwareId)
-        ) {
-            throw new DomainException(
-                'Firmware cannot be deleted while source generation is active.',
-            );
+        if ($initial->getStatus() === FirmwareStatus::QUEUED || $initial->getStatus() === FirmwareStatus::GENERATING || $this->attempts->hasActiveForFirmware($firmwareId)) {
+            throw new DomainException('Firmware cannot be deleted while source generation is active.',);
         }
 
-        if (
-            $attemptId !== null
-            && !$this->sourceStorage->acquireWorkerLock($firmwareId, $attemptId)
-        ) {
-            throw new RuntimeException(
-                'The firmware generation worker is still active. Try again after it has stopped.',
-            );
+        if ($attemptId !== null && !$this->sourceStorage->acquireWorkerLock($firmwareId, $attemptId)) {
+            throw new RuntimeException('The firmware generation worker is still active. Try again after it has stopped.',);
         }
+
 
         try {
-            $result = $this->transaction->transactional(
-                function () use (
-                    $projectId,
-                    $firmwareId,
-                    $attemptId,
-                ): FirmwareDeletionResult {
-                    $firmware = $this->firmwares->findByIdForUpdate($firmwareId);
+            $result = $this->transaction->transactional(function () use ($projectId, $firmwareId, $attemptId,): FirmwareDeletionResult {
 
-                    if (
-                        !$firmware instanceof Firmware
-                        || $firmware->getProjectId() !== $projectId
-                        || $firmware->isDeleted()
-                    ) {
-                        throw new DomainException('Firmware was not found.');
+                $firmware = $this->firmwares->findByIdForUpdate($firmwareId);
+
+                if (!$firmware instanceof Firmware || $firmware->getProjectId() !== $projectId || $firmware->isDeleted()) {
+                    throw new DomainException('Firmware was not found.');
+                }
+
+                $currentAttemptId = $firmware->getGenerationAttemptId()?->getValue();
+
+                if ($currentAttemptId !== $attemptId) {
+                    throw new DomainException('The firmware generation attempt changed. Reload the page and try again.',);
+                }
+
+                if ($firmware->getStatus() === FirmwareStatus::QUEUED || $firmware->getStatus() === FirmwareStatus::GENERATING || $this->attempts->hasActiveForFirmware($firmwareId)) {
+                    throw new DomainException('Firmware cannot be deleted while source generation is active.',);
+                }
+
+                if ($this->buildJobs->hasActiveByProjectAndFirmware($projectId, $firmwareId,) || $this->deploymentJobs->hasActiveByProjectAndFirmware($projectId, $firmwareId,)) {
+                    throw new DomainException('Firmware cannot be deleted while a build or deployment is active.',);
+                }
+
+                $device = $this->devices->findByIdForUpdate($firmware->getDeviceId(),);
+
+                if ($device === null || $device->getProjectId() !== $projectId) {
+                    throw new DomainException('Firmware device was not found.');
+                }
+
+                $totalJobs = $this->buildJobs->countByProjectAndFirmware($projectId, $firmwareId,);
+
+                if ($totalJobs > self::MAX_BUILD_JOBS) {
+                    throw new DomainException('This firmware has more than 500 build records. Its complete artifact history cannot be safely cleaned up yet.',);
+                }
+
+                $jobs = $this->buildJobs->findAllByProjectAndFirmware($projectId, $firmwareId, self::MAX_BUILD_JOBS,);
+
+                if (count($jobs) !== $totalJobs) {
+                    throw new DomainException('The complete firmware build history could not be retrieved. Deletion has been stopped.',);
+                }
+
+                $jobIds = [];
+
+                foreach ($jobs as $job) {
+
+                    if ($job->getProjectId() !== $projectId || $job->getFirmwareId() !== $firmwareId) {
+                        throw new DomainException('The build history contains an invalid firmware association.',);
                     }
 
-                    $currentAttemptId = $firmware->getGenerationAttemptId()?->getValue();
+                    $jobIds[] = $job->getId();
+                }
 
-                    if ($currentAttemptId !== $attemptId) {
-                        throw new DomainException(
-                            'The firmware generation attempt changed. Reload the page and try again.',
-                        );
-                    }
+                $assessment = $this->integrityAssessment->assess($firmware,);
 
-                    if (
-                        $firmware->getStatus() === FirmwareStatus::QUEUED
-                        || $firmware->getStatus() === FirmwareStatus::GENERATING
-                        || $this->attempts->hasActiveForFirmware($firmwareId)
-                    ) {
-                        throw new DomainException(
-                            'Firmware cannot be deleted while source generation is active.',
-                        );
-                    }
+                $archiveCreated = false;
 
-                    if (
-                        $this->buildJobs->hasActiveByProjectAndFirmware(
-                            $projectId,
-                            $firmwareId,
-                        )
-                        || $this->deploymentJobs->hasActiveByProjectAndFirmware(
-                            $projectId,
-                            $firmwareId,
-                        )
-                    ) {
-                        throw new DomainException(
-                            'Firmware cannot be deleted while a build or deployment is active.',
-                        );
-                    }
+                if ($assessment->corrupted) {
+                    // archive() verifies an existing archive against the current
+                    // BuildJob artifacts and reuses it only when every entry matches.
+                    // A mismatch or failed integrity check stops deletion.
+                    $archiveCreated = $this->binaryArchive->archive($firmware);
+                }
 
-                    $device = $this->devices->findByIdForUpdate(
-                        $firmware->getDeviceId(),
-                    );
+                $firmware->markDeleted();
+                $this->firmwares->save($firmware);
 
-                    if (
-                        $device === null
-                        || $device->getProjectId() !== $projectId
-                    ) {
-                        throw new DomainException('Firmware device was not found.');
-                    }
-
-                    $totalJobs = $this->buildJobs->countByProjectAndFirmware(
-                        $projectId,
-                        $firmwareId,
-                    );
-
-                    if ($totalJobs > self::MAX_BUILD_JOBS) {
-                        throw new DomainException(
-                            'This firmware has more than 500 build records. Its complete artifact history cannot be safely cleaned up yet.',
-                        );
-                    }
-
-                    $jobs = $this->buildJobs->findAllByProjectAndFirmware(
-                        $projectId,
-                        $firmwareId,
-                        self::MAX_BUILD_JOBS,
-                    );
-
-                    if (count($jobs) !== $totalJobs) {
-                        throw new DomainException(
-                            'The complete firmware build history could not be retrieved. Deletion has been stopped.',
-                        );
-                    }
-
-                    $jobIds = [];
-
-                    foreach ($jobs as $job) {
-                        if (
-                            $job->getProjectId() !== $projectId
-                            || $job->getFirmwareId() !== $firmwareId
-                        ) {
-                            throw new DomainException(
-                                'The build history contains an invalid firmware association.',
-                            );
-                        }
-
-                        $jobIds[] = $job->getId();
-                    }
-
-                    $assessment = $this->integrityAssessment->assess(
-                        $firmware,
-                    );
-
-                    $archiveCreated = false;
-
-                    if ($assessment->corrupted) {
-                        if ($this->binaryArchive->hasArchive($firmwareId)) {
-                            throw new DomainException(
-                                'A binary archive already exists for this firmware. Its contents must be reconciled before another deletion attempt.',
-                            );
-                        }
-
-                        // Archive and verify every recorded .bin before
-                        // marking the firmware deleted or removing artifacts.
-                        $archiveCreated = $this->binaryArchive->archive(
-                            $firmware,
-                        );
-                    }
-
-                    $firmware->markDeleted();
-                    $this->firmwares->save($firmware);
-
-                    return new FirmwareDeletionResult(
-                        firmware: $firmware,
-                        wasCorrupted: $assessment->corrupted,
-                        binaryArchiveCreated: $archiveCreated,
-                        buildJobIds: $jobIds,
-                    );
-                },
-            );
-        } finally {
+                return new FirmwareDeletionResult(
+                    firmware: $firmware,
+                    wasCorrupted: $assessment->corrupted,
+                    binaryArchiveCreated: $archiveCreated,
+                    buildJobIds: $jobIds,
+                );
+            },);
+        }
+        finally {
             // Release the worker lock before deleting the storage directory:
             // the lock file itself is inside that directory.
             if ($attemptId !== null) {
-                $this->sourceStorage->releaseWorkerLock(
-                    $firmwareId,
-                    $attemptId,
-                );
+                $this->sourceStorage->releaseWorkerLock($firmwareId, $attemptId,);
             }
         }
 
