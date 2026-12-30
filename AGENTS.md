@@ -266,13 +266,56 @@ success/failure, and build queue submission together.
     `firmware.map`, `partitions.bin`, and `bootloader.bin`. Show the
     build environment and completion time, and retain the existing
     `.bin` validation before success.
--   Firmware-version deletion is a soft delete: preserve database
-    records and build/deployment history, mark the version as deleted,
-    and remove its generated source and compiled artifact files with
-    path-safe storage APIs. Block deletion while source generation or a
-    related build/deployment is active. Ask for confirmation and offer
-    `.bin` download, ZIP download, cancel, or delete anyway. Deleted
-    versions do not count toward the Free quota.
+-   Distinguish corrupted firmware deletion from normal firmware
+    deletion. Determine corruption using authoritative persisted
+    generation/build integrity checks; do not classify a firmware as
+    corrupted solely from an assumed status label or fabricate missing
+    generation attempts, revisions, or artifact metadata.
+-   When deleting a corrupted firmware version:
+    -   Before deleting or cleaning up its BuildJob artifacts, archive
+        every `.bin` artifact belonging only to that firmware's
+        BuildJobs. Never include artifacts from another firmware version
+        or project.
+    -   Verify each archived file against its recorded integrity
+        metadata (including SHA-256 where available) and verify the
+        completed archive before allowing deletion to continue. If
+        copying, verification, or archive creation fails, abort deletion
+        and leave the original artifacts intact.
+    -   Preserve the verified archive in dedicated storage independent
+        of the normal Build artifact cleanup. Keep it available after the
+        firmware version is soft-deleted, with authorized download
+        access for `firmware.bin` (the latest successful binary, when
+        available) and `firmware-binaries.zip` (all archived `.bin`
+        files).
+    -   Do not automatically delete the preserved archive when deleting
+        the firmware or when cleaning ordinary BuildJob artifacts. Give
+        the user a separate, explicit, authorized action to permanently
+        delete the archived files later. Scope that action to this
+        firmware's archive only and protect it against accidental
+        activation.
+    -   If no eligible `.bin` artifacts exist, explain that no binary
+        archive can be created and do not invent an archive.
+-   When deleting a normal (non-corrupted) firmware version:
+    -   Ask for confirmation and offer the user the choice to download
+        the latest successful `firmware.bin`, download all eligible
+        `.bin` files as a ZIP, or continue deletion without downloading.
+    -   Downloads must be completed through separate download requests
+        before the user confirms deletion; do not start a download and
+        delete the source artifacts in the same response.
+    -   Do not automatically create or retain a permanent binary archive
+        for normal firmware deletion.
+-   For both deletion workflows, preserve database records and
+    build/deployment history as a soft delete, mark the firmware version
+    as deleted, and remove its generated source and compiled artifact
+    files only through path-safe storage APIs after required preservation
+    or download steps. Block deletion while source generation or a
+    related build/deployment is active. Deleted versions do not count
+    toward the Free quota.
+-   Keep archive and download authorization scoped to the owning project
+    and firmware, including after soft deletion. Prevent path traversal,
+    symlink escape, cross-firmware access, and archive-name collisions.
+    Keep archive creation and cleanup recoverable; never delete original
+    artifacts before successful archive verification.
 -   Enforce Free limits on the server: 2 projects per user, 3 devices
     per project, and 2 active firmware versions per device in each
     project. Enforce limits under database locking/transactions so
