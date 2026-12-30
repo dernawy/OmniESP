@@ -397,6 +397,154 @@ final class FirmwareDeletionServiceTest extends TestCase
         self::assertFalse($firmware->isDeleted());
     }
 
+    public function testItCanRetryDeletionCleanupAfterSourceAndBuildArtifactRemovalFailures(): void
+    {
+        $projectId = Uuid::v4()->toRfc4122();
+        $deviceId = Uuid::v4()->toRfc4122();
+
+        $firmware = Firmware::create(
+            $projectId,
+            $deviceId,
+            'Firmware with interrupted cleanup',
+            new FirmwareVersion('1.0.0'),
+        );
+
+        $firmware->markDeleted();
+
+        $job = $this->createSuccessfulBuildJob(
+            $firmware,
+            'firmware-binary-content',
+        );
+
+        $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
+        $firmwares->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+        $firmwares->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwares->expects(self::once())
+            ->method('save')
+            ->with($firmware);
+
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+        $transaction->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $sources = $this->createMock(FirmwareArtifactStorageInterface::class);
+
+        $sources->expects(self::never())->method('acquireWorkerLock');
+        $sources->expects(self::never())->method('releaseWorkerLock');
+
+        $sourceCleanupAttempts = 0;
+
+        $sources->expects(self::exactly(3))
+            ->method('deleteForFirmware')
+            ->with($firmware->getId())
+            ->willReturnCallback(
+                static function () use (&$sourceCleanupAttempts): void {
+                    ++$sourceCleanupAttempts;
+
+                    if ($sourceCleanupAttempts === 1) {
+                        throw new RuntimeException(
+                            'Simulated source cleanup interruption.',
+                        );
+                    }
+                },
+            );
+
+        $buildStorage = $this->createMock(BuildArtifactStorageInterface::class);
+
+        $buildCleanupAttempts = 0;
+
+        $buildStorage->expects(self::exactly(2))
+            ->method('deleteForBuild')
+            ->with($job->getId())
+            ->willReturnCallback(
+                static function () use (&$buildCleanupAttempts): void {
+                    ++$buildCleanupAttempts;
+
+                    if ($buildCleanupAttempts === 1) {
+                        throw new RuntimeException(
+                            'Simulated BuildJob cleanup interruption.',
+                        );
+                    }
+                },
+            );
+
+        $buildJobs = $this->createMock(BuildJobRepositoryInterface::class);
+        $buildJobs->method('hasActiveByProjectAndFirmware')->willReturn(false);
+        $buildJobs->method('countByProjectAndFirmware')->willReturn(1);
+        $buildJobs->method('findAllByProjectAndFirmware')->willReturn([$job]);
+
+        $deployments = $this->createMock(DeploymentJobRepositoryInterface::class);
+        $deployments->method('hasActiveByProjectAndFirmware')->willReturn(false);
+
+        $devices = $this->createMock(DeviceRepositoryInterface::class);
+
+        $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $attempts->method('hasActiveForFirmware')->willReturn(false);
+
+        $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $archiveStorage->expects(self::never())->method('store');
+
+        $service = $this->createDeletionService(
+            $firmwares,
+            $transaction,
+            $sources,
+            $buildStorage,
+            $buildJobs,
+            $deployments,
+            $devices,
+            $attempts,
+            $revisions,
+            $archiveStorage,
+        );
+
+        // First attempt: source artifact cleanup fails.
+        try {
+            $service->cleanupDeletedFirmware($projectId, $firmware->getId());
+
+            self::fail('The first cleanup attempt should fail.');
+        } catch (RuntimeException $exception) {
+            self::assertSame(
+                'Simulated source cleanup interruption.',
+                $exception->getMessage(),
+            );
+        }
+
+        self::assertTrue($firmware->isDeleted());
+        self::assertFalse($firmware->isDeletionCleanupCompleted());
+
+        // Second attempt: source cleanup succeeds, but BuildJob cleanup fails.
+        try {
+            $service->cleanupDeletedFirmware($projectId, $firmware->getId());
+
+            self::fail('The second cleanup attempt should fail.');
+        } catch (RuntimeException $exception) {
+            self::assertSame(
+                'Simulated BuildJob cleanup interruption.',
+                $exception->getMessage(),
+            );
+        }
+
+        self::assertTrue($firmware->isDeleted());
+        self::assertFalse($firmware->isDeletionCleanupCompleted());
+
+        // Third attempt: both cleanup stages succeed.
+        $service->cleanupDeletedFirmware($projectId, $firmware->getId());
+
+        self::assertTrue($firmware->isDeleted());
+        self::assertTrue($firmware->isDeletionCleanupCompleted());
+        self::assertSame(3, $sourceCleanupAttempts);
+        self::assertSame(2, $buildCleanupAttempts);
+    }
+
     private function markFirmwareAsCorrupted(Firmware $firmware): string
     {
         $attemptId = FirmwareGenerationAttemptId::generate();

@@ -246,4 +246,195 @@ final class ProjectFirmwareControllerTest extends TestCase
             $route->getRequirements(),
         );
     }
+
+    public function testEditableProjectHelperUsesCentralProjectAuthorization(): void
+    {
+        $source = $this->getControllerMethodSource('getEditableProject');
+
+        self::assertStringContainsString(
+            '$this->projectAuthorization->assertCanEdit(',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            '$user->getId()',
+            $source,
+        );
+    }
+
+    public function testFirmwareLookupRejectsFirmwareFromAnotherProject(): void
+    {
+        $source = $this->getControllerMethodSource('getProjectFirmware');
+
+        self::assertStringContainsString(
+            '$firmware->getProjectId() !== $projectId',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            'Firmware not found.',
+            $source,
+        );
+    }
+
+    public function testBinaryDownloadEndpointsRequireProjectEditAccessAndFirmwareOwnership(): void
+    {
+        foreach ([
+                     'downloadAllBinaries',
+                     'downloadArchivedBinary',
+                     'downloadArchivedBinaries',
+                 ] as $methodName) {
+            $source = $this->getControllerMethodSource($methodName);
+
+            self::assertStringContainsString(
+                '$this->getEditableProject($projectId);',
+                $source,
+                $methodName,
+            );
+
+            self::assertStringContainsString(
+                '$this->getProjectFirmware($firmwareId, $projectId);',
+                $source,
+                $methodName,
+            );
+        }
+    }
+
+    public function testArchivedBinaryDownloadsRemainAvailableAfterFirmwareSoftDeletion(): void
+    {
+        foreach ([
+                     'downloadArchivedBinary',
+                     'downloadArchivedBinaries',
+                 ] as $methodName) {
+            $source = $this->getControllerMethodSource($methodName);
+
+            self::assertStringContainsString(
+                '$this->getProjectFirmware($firmwareId, $projectId);',
+                $source,
+            );
+
+            self::assertStringNotContainsString(
+                '$firmware->isDeleted()',
+                $source,
+                sprintf(
+                    'The preserved archive download must remain available after soft deletion (%s).',
+                    $methodName,
+                ),
+            );
+        }
+    }
+
+    public function testOrdinaryBinaryDownloadRejectsDeletedFirmware(): void
+    {
+        $source = $this->getControllerMethodSource('downloadAllBinaries');
+
+        self::assertStringContainsString(
+            '$firmware->isDeleted()',
+            $source,
+        );
+    }
+
+    /**
+     * @throws \ReflectionException
+     */
+    public function testDeletionAndCleanupRetryRequireCsrfProtectionAndProjectOwnership(): void
+    {
+        $deleteSource = $this->getControllerMethodSource('delete');
+
+        self::assertStringContainsString(
+            '$this->getEditableProject($projectId);',
+            $deleteSource,
+        );
+
+        self::assertStringContainsString(
+            '$this->getProjectFirmware($firmwareId, $projectId)',
+            $deleteSource,
+        );
+
+        self::assertStringContainsString(
+            'delete_project_firmware_',
+            $deleteSource,
+        );
+
+        $retrySource = $this->getControllerMethodSource('retryDeletionCleanup');
+
+        self::assertStringContainsString(
+            '$this->getEditableProject($projectId);',
+            $retrySource,
+        );
+
+        self::assertStringContainsString(
+            '$this->getProjectFirmware($firmwareId, $projectId)',
+            $retrySource,
+        );
+
+        self::assertStringContainsString(
+            '$firmware->isDeleted()',
+            $retrySource,
+        );
+
+        self::assertStringContainsString(
+            'retry_firmware_deletion_cleanup_',
+            $retrySource,
+        );
+    }
+
+    public function testPermanentArchiveDeletionRequiresCsrfAndExplicitConfirmation(): void
+    {
+        $source = $this->getControllerMethodSource('deleteBinaryArchive');
+
+        self::assertStringContainsString(
+            '$this->getEditableProject($projectId);',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            '$this->getProjectFirmware($firmwareId, $projectId)',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            '$firmware->isDeleted()',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            'delete_firmware_binary_archive_',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            "$request->request->get('confirmation') !== 'yes'",
+            $source,
+        );
+
+        self::assertStringContainsString(
+            '$this->binaryArchive->deleteArchive($firmwareId);',
+            $source,
+        );
+    }
+
+    /**
+     * @throws \ReflectionException
+     */
+    private function getControllerMethodSource(string $methodName): string
+    {
+        $reflection = new \ReflectionMethod(
+            ProjectFirmwareController::class,
+            $methodName,
+        );
+
+        $lines = file($reflection->getFileName());
+
+        self::assertIsArray($lines);
+
+        return implode(
+            '',
+            array_slice(
+                $lines,
+                $reflection->getStartLine() - 1,
+                $reflection->getEndLine() - $reflection->getStartLine() + 1,
+            ),
+        );
+    }
 }
