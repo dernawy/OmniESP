@@ -498,4 +498,15 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
 
         return $callback($this->boardsDirectory);
     }
+
+    public function withPlatformDiscoveryContext(
+        string $version,
+        string $framework,
+        callable $callback,
+        ?callable $onStage = null,
+    ): mixed {
+        throw new RuntimeException(
+            'The board catalog provider test double does not support discovery contexts.',
+        );
+    }
 }
