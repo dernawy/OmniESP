@@ -1,7 +1,19 @@
-const REQUEST_FAILURE = 'The requested PlatformIO information could not be retrieved. Please try again.';
+const REQUEST_FAILURE =
+    'The requested PlatformIO information could not be retrieved. Please try again.';
 
 const SELECT_VERSION = 'Select a platform version';
 const SELECT_BOARD = 'Select a development board';
+
+const STAGE_MESSAGES = {
+    starting: 'Starting PlatformIO catalog retrieval...',
+    checking: 'Checking the selected PlatformIO version and catalog cache...',
+    downloading: 'Downloading the selected PlatformIO platform package...',
+    downloaded: 'Platform package downloaded and exact version verified.',
+    retrieving: 'Retrieving compatible board definitions...',
+    cached: 'Using the cached board catalog...',
+    success: 'Compatible board catalog retrieved successfully.',
+    error: 'PlatformIO board catalog retrieval failed.',
+};
 
 function setStatus(element, message, isError = false) {
     element.textContent = message;
@@ -9,15 +21,30 @@ function setStatus(element, message, isError = false) {
 }
 
 function createOption(value, label) {
-
     const option = document.createElement('option');
     option.value = value;
     option.textContent = label;
+
     return option;
 }
 
-async function fetchJson(url) {
+function createProgressId() {
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
 
+    return Array.from(
+        bytes,
+        (byte) => byte.toString(16).padStart(2, '0'),
+    ).join('');
+}
+
+function delay(milliseconds) {
+    return new Promise((resolve) => {
+        window.setTimeout(resolve, milliseconds);
+    });
+}
+
+async function fetchJson(url) {
     const response = await fetch(url, {
         method: 'GET',
         credentials: 'same-origin',
@@ -31,105 +58,299 @@ async function fetchJson(url) {
 
     try {
         payload = await response.json();
-    }
-    catch {
+    } catch {
         throw new Error(REQUEST_FAILURE);
     }
 
     if (!response.ok) {
-        throw new Error(typeof payload.error === 'string' ? payload.error : REQUEST_FAILURE);
+        throw new Error(
+            typeof payload.error === 'string'
+                ? payload.error
+                : REQUEST_FAILURE,
+        );
     }
 
     return payload;
 }
 
-for (const container of document.querySelectorAll('[data-platform-board-selector]')) {
-
+for (const container of document.querySelectorAll(
+    '[data-platform-board-selector]',
+)) {
     const versionsUrl = container.dataset.versionsUrl;
     const boardsUrl = container.dataset.boardsUrl;
+    const progressUrlTemplate = container.dataset.progressUrl;
 
-    const versionSelect = container.querySelector('[data-platform-version]');
+    const versionSelect = container.querySelector(
+        '[data-platform-version]',
+    );
 
-    const boardSearch = container.querySelector('[data-board-search]');
+    const versionIndicator = container.querySelector(
+        '[data-version-indicator]',
+    );
 
-    const boardSelect = container.querySelector('[data-board-select]');
+    const versionStage = container.querySelector(
+        '[data-version-stage]',
+    );
 
-    const status = container.querySelector('[data-selector-status]');
+    const boardSearch = container.querySelector(
+        '[data-board-search]',
+    );
 
-    if (!versionsUrl || !boardsUrl || !versionSelect || !boardSearch || !boardSelect || !status) {
+    const boardSelect = container.querySelector(
+        '[data-board-select]',
+    );
+
+    const boardIndicator = container.querySelector(
+        '[data-board-indicator]',
+    );
+
+    const boardIndicatorStatus = container.querySelector(
+        '[data-board-indicator-status]',
+    );
+
+    const status = container.querySelector(
+        '[data-selector-status]',
+    );
+
+    if (
+        !versionsUrl
+        || !boardsUrl
+        || !progressUrlTemplate
+        || !versionSelect
+        || !versionIndicator
+        || !versionStage
+        || !boardSearch
+        || !boardSelect
+        || !boardIndicator
+        || !boardIndicatorStatus
+        || !status
+    ) {
         continue;
     }
 
     let availableBoards = [];
     let boardRequestSequence = 0;
 
-    function resetBoards(message = SELECT_VERSION) {
+    function setVersionIndicator(state, message) {
+        versionIndicator.dataset.state = state;
+        versionStage.textContent = message;
+    }
 
+    function setBoardIndicator(state, message) {
+        boardIndicator.dataset.state = state;
+        boardIndicatorStatus.textContent = message;
+    }
+
+    function resetBoards(message = SELECT_VERSION) {
         availableBoards = [];
 
         boardSearch.value = '';
         boardSearch.disabled = true;
 
-        boardSelect.replaceChildren(createOption('', message));
+        boardSelect.replaceChildren(
+            createOption('', message),
+        );
 
         boardSelect.disabled = true;
+
+        setBoardIndicator('idle', '');
     }
 
     function renderBoards(searchTerm = '') {
-
-        const normalizedTerm = searchTerm.trim().toLocaleLowerCase();
+        const normalizedTerm = searchTerm
+            .trim()
+            .toLocaleLowerCase();
 
         const filteredBoards = availableBoards.filter((board) => {
-
-            const searchableText = [board.id, board.name,].filter(Boolean).join(' ').toLocaleLowerCase();
+            const searchableText = [
+                board.id,
+                board.name,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLocaleLowerCase();
 
             return searchableText.includes(normalizedTerm);
         });
 
         const previousSelection = boardSelect.value;
 
-        boardSelect.replaceChildren(createOption('', SELECT_BOARD));
+        boardSelect.replaceChildren(
+            createOption('', SELECT_BOARD),
+        );
 
         for (const board of filteredBoards) {
+            const label = board.name
+                ? `${board.name} (${board.id})`
+                : board.id;
 
-            const label = board.name ? `${board.name} (${board.id})` : board.id;
-
-            boardSelect.appendChild(createOption(board.id, label));
+            boardSelect.appendChild(
+                createOption(board.id, label),
+            );
         }
 
-        const selectionStillExists = filteredBoards.some((board) => board.id === previousSelection);
+        const selectionStillExists = filteredBoards.some(
+            (board) => board.id === previousSelection,
+        );
 
-        boardSelect.value = selectionStillExists ? previousSelection : '';
+        boardSelect.value = selectionStillExists
+            ? previousSelection
+            : '';
 
         if (filteredBoards.length === 0) {
-            setStatus(status, 'No boards match the current search.');
+            setStatus(
+                status,
+                'No boards match the current search.',
+            );
+        } else {
+            setStatus(
+                status,
+                `${filteredBoards.length} compatible board(s) available.`,
+            );
         }
-        else
-        {
-            setStatus(status, `${filteredBoards.length} compatible board(s) available.`);
+    }
+
+    function applyProgressStage(stage) {
+        const message = STAGE_MESSAGES[stage];
+
+        if (!message) {
+            return;
+        }
+
+        if (stage === 'error') {
+            setVersionIndicator('error', message);
+            setBoardIndicator('error', message);
+
+            return;
+        }
+
+        if (
+            stage === 'downloaded'
+            || stage === 'cached'
+            || stage === 'success'
+        ) {
+            setVersionIndicator('success', message);
+            return;
+        }
+
+        if (stage === 'retrieving') {
+            versionStage.textContent = message;
+            return;
+        }
+
+        if (
+            stage === 'starting'
+            || stage === 'checking'
+            || stage === 'downloading'
+        ) {
+            setVersionIndicator('working', message);
+        }
+    }
+
+    async function pollProgress(
+        progressId,
+        requestSequence,
+        isCancelled,
+    ) {
+        const progressUrl = progressUrlTemplate.replace(
+            /0{32}$/,
+            progressId,
+        );
+
+        while (
+            requestSequence === boardRequestSequence
+            && !isCancelled()
+            ) {
+            await delay(400);
+
+            if (
+                requestSequence !== boardRequestSequence
+                || isCancelled()
+            ) {
+                return;
+            }
+
+            try {
+                const payload = await fetchJson(progressUrl);
+
+                if (
+                    requestSequence !== boardRequestSequence
+                    || isCancelled()
+                ) {
+                    return;
+                }
+
+                if (typeof payload.stage === 'string') {
+                    applyProgressStage(payload.stage);
+                }
+
+                if (payload.terminal === true) {
+                    return;
+                }
+            } catch {
+                /*
+                 * A temporary polling failure must not cancel the
+                 * actual board request. The board endpoint remains
+                 * authoritative for the final result.
+                 */
+            }
         }
     }
 
     async function loadBoards(platformVersion) {
-
         const requestSequence = ++boardRequestSequence;
 
         resetBoards('Loading compatible boards...');
 
         if (!platformVersion) {
+            setVersionIndicator(
+                'idle',
+                SELECT_VERSION,
+            );
+
             setStatus(status, SELECT_VERSION);
+
             return;
         }
 
-        setStatus(status, 'Retrieving boards for the selected platform version...');
+        const progressId = createProgressId();
+
+        let pollingCancelled = false;
+
+        setVersionIndicator(
+            'working',
+            STAGE_MESSAGES.starting,
+        );
+
+        setBoardIndicator(
+            'working',
+            'Retrieving compatible boards...',
+        );
+
+        setStatus(
+            status,
+            'Retrieving boards for the selected platform version...',
+        );
+
+        const polling = pollProgress(
+            progressId,
+            requestSequence,
+            () => pollingCancelled,
+        );
 
         try {
+            const url = new URL(
+                boardsUrl,
+                window.location.origin,
+            );
 
-            const url = new URL(boardsUrl, window.location.origin);
-
-            url.searchParams.set('platform_version', platformVersion);
+            url.searchParams.set(
+                'platform_version',
+                platformVersion,
+            );
 
             url.searchParams.set('framework', 'arduino');
+            url.searchParams.set('progress_id', progressId);
 
             const payload = await fetchJson(url.toString());
 
@@ -137,17 +358,49 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
                 return;
             }
 
-            if (payload.platformVersion !== platformVersion || payload.framework !== 'arduino' || !Array.isArray(payload.boards)) {
-                throw new Error('The returned board catalog does not match the selected platform configuration.');
+            pollingCancelled = true;
+
+            if (
+                payload.platformVersion !== platformVersion
+                || payload.framework !== 'arduino'
+                || !Array.isArray(payload.boards)
+            ) {
+                throw new Error(
+                    'The returned board catalog does not match the selected platform configuration.',
+                );
             }
 
-            availableBoards = payload.boards.filter((board) => (board && typeof board.id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(board.id) && (typeof board.name === 'string' || board.name === null || typeof board.name === 'undefined')));
+            availableBoards = payload.boards.filter(
+                (board) => (
+                    board
+                    && typeof board.id === 'string'
+                    && /^[a-zA-Z0-9_-]{1,64}$/.test(board.id)
+                    && (
+                        typeof board.name === 'string'
+                        || board.name === null
+                        || typeof board.name === 'undefined'
+                    )
+                ),
+            );
 
             if (availableBoards.length === 0) {
-
                 resetBoards('No compatible boards found.');
 
-                setStatus(status, 'No Arduino-compatible boards were found for this platform version.', true);
+                setVersionIndicator(
+                    'success',
+                    STAGE_MESSAGES.success,
+                );
+
+                setBoardIndicator(
+                    'success',
+                    'Board catalog retrieved, but no Arduino-compatible boards were found.',
+                );
+
+                setStatus(
+                    status,
+                    'No Arduino-compatible boards were found for this platform version.',
+                    true,
+                );
 
                 return;
             }
@@ -156,8 +409,18 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
             boardSelect.disabled = false;
 
             renderBoards(boardSearch.value);
-        }
-        catch (error) {
+
+            setVersionIndicator(
+                'success',
+                STAGE_MESSAGES.success,
+            );
+
+            setBoardIndicator(
+                'success',
+                `${availableBoards.length} compatible board(s) retrieved.`,
+            );
+        } catch (error) {
+            pollingCancelled = true;
 
             if (requestSequence !== boardRequestSequence) {
                 return;
@@ -165,66 +428,140 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
 
             resetBoards('Board catalog unavailable');
 
-            setStatus(status, error instanceof Error ? error.message : REQUEST_FAILURE, true);
+            setVersionIndicator(
+                'error',
+                STAGE_MESSAGES.error,
+            );
+
+            setBoardIndicator(
+                'error',
+                'Board catalog retrieval failed.',
+            );
+
+            setStatus(
+                status,
+                error instanceof Error
+                    ? error.message
+                    : REQUEST_FAILURE,
+                true,
+            );
+        } finally {
+            pollingCancelled = true;
+            await polling;
         }
     }
 
     async function loadVersions() {
-
         versionSelect.disabled = true;
+
         resetBoards();
 
-        setStatus(status, 'Retrieving available PlatformIO versions...');
+        setVersionIndicator(
+            'working',
+            'Checking available PlatformIO versions...',
+        );
+
+        setStatus(
+            status,
+            'Retrieving available PlatformIO versions...',
+        );
 
         try {
             const payload = await fetchJson(versionsUrl);
 
             if (!Array.isArray(payload.versions)) {
-                throw new Error('The PlatformIO Registry returned an invalid version list.');
+                throw new Error(
+                    'The PlatformIO Registry returned an invalid version list.',
+                );
             }
 
             const versions = [
-                ...new Set(payload.versions.filter((version) => (typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)))),
+                ...new Set(
+                    payload.versions.filter(
+                        (version) => (
+                            typeof version === 'string'
+                            && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)
+                        ),
+                    ),
+                ),
             ];
 
             if (versions.length === 0) {
-                throw new Error('No valid PlatformIO platform versions are currently available.');
+                throw new Error(
+                    'No valid PlatformIO platform versions are currently available.',
+                );
             }
 
             const previousSelection = versionSelect.value;
 
-            versionSelect.replaceChildren(createOption('', SELECT_VERSION));
+            versionSelect.replaceChildren(
+                createOption('', SELECT_VERSION),
+            );
 
             for (const version of versions) {
-                versionSelect.appendChild(createOption(version, `espressif32 ${version}`));
+                versionSelect.appendChild(
+                    createOption(
+                        version,
+                        `espressif32 ${version}`,
+                    ),
+                );
             }
 
             versionSelect.disabled = false;
 
-            const selectedVersion = versions.includes(previousSelection) ? previousSelection : (typeof payload.defaultVersion === 'string' && versions.includes(payload.defaultVersion) ? payload.defaultVersion : '');
+            const selectedVersion = versions.includes(
+                previousSelection,
+            )
+                ? previousSelection
+                : (
+                    typeof payload.defaultVersion === 'string'
+                    && versions.includes(payload.defaultVersion)
+                        ? payload.defaultVersion
+                        : ''
+                );
 
             versionSelect.value = selectedVersion;
 
             if (!selectedVersion) {
-
                 resetBoards();
 
-                setStatus(status, 'The default platform version is unavailable. Please select an available version.');
+                setVersionIndicator(
+                    'idle',
+                    'Select an available PlatformIO version.',
+                );
+
+                setStatus(
+                    status,
+                    'The default platform version is unavailable. Please select an available version.',
+                );
 
                 return;
             }
 
             await loadBoards(selectedVersion);
-
         } catch (error) {
-
-            versionSelect.replaceChildren(createOption('', 'Versions unavailable'));
+            versionSelect.replaceChildren(
+                createOption('', 'Versions unavailable'),
+            );
 
             versionSelect.disabled = true;
 
             resetBoards();
 
-            setStatus(status, error instanceof Error ? error.message : REQUEST_FAILURE, true);
+            setVersionIndicator(
+                'error',
+                error instanceof Error
+                    ? error.message
+                    : REQUEST_FAILURE,
+            );
+
+            setStatus(
+                status,
+                error instanceof Error
+                    ? error.message
+                    : REQUEST_FAILURE,
+                true,
+            );
         }
     }
 

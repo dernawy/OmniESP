@@ -45,13 +45,14 @@ final readonly class PlatformIoBoardCatalogProvider
      *
      * @throws InvalidArgumentException
      */
-    public function getBoards(string $platformVersion, ?string $framework = null,): array {
-
+    public function getBoards(
+        string $platformVersion,
+        ?string $framework = null,
+        ?callable $onStage = null,
+    ): array {
         $platformVersion = trim($platformVersion);
 
-        if (
-            preg_match(self::VERSION_PATTERN, $platformVersion) !== 1
-        ) {
+        if (preg_match(self::VERSION_PATTERN, $platformVersion) !== 1) {
             throw new RuntimeException(
                 'A valid exact PlatformIO platform version is required.',
             );
@@ -70,18 +71,33 @@ final readonly class PlatformIoBoardCatalogProvider
             }
         }
 
+        if ($onStage !== null) {
+            $onStage('checking');
+        }
+
         $cacheKey = self::CACHE_PREFIX
             . 'espressif32_'
             . hash('sha256', $platformVersion);
 
+        $cacheMiss = false;
+
         $boards = $this->cache->get(
             $cacheKey,
-            function (ItemInterface $item) use ($platformVersion): array {
+            function (ItemInterface $item) use (
+                $platformVersion,
+                $onStage,
+                &$cacheMiss,
+            ): array {
+                $cacheMiss = true;
                 $item->expiresAfter($this->catalogTtlSeconds);
 
-                return $this->loadCatalog($platformVersion);
+                return $this->loadCatalog($platformVersion, $onStage);
             },
         );
+
+        if (!$cacheMiss && $onStage !== null) {
+            $onStage('cached');
+        }
 
         if (!is_array($boards) || !array_is_list($boards)) {
             throw new RuntimeException(
@@ -90,10 +106,14 @@ final readonly class PlatformIoBoardCatalogProvider
         }
 
         if ($framework === null) {
+            if ($onStage !== null) {
+                $onStage('success');
+            }
+
             return $boards;
         }
 
-        return array_values(
+        $filteredBoards = array_values(
             array_filter(
                 $boards,
                 static function (array $board) use ($framework): bool {
@@ -107,6 +127,12 @@ final readonly class PlatformIoBoardCatalogProvider
                 },
             ),
         );
+
+        if ($onStage !== null) {
+            $onStage('success');
+        }
+
+        return $filteredBoards;
     }
 
     /**
@@ -117,13 +143,21 @@ final readonly class PlatformIoBoardCatalogProvider
      *     metadata: array<string, mixed>
      * }>
      */
-    private function loadCatalog(string $platformVersion): array
-    {
+    private function loadCatalog(
+        string $platformVersion,
+        ?callable $onStage = null,
+    ): array {
         try {
             return $this->packageInstaller->withPlatformBoardDirectory(
                 $platformVersion,
-                fn (string $boardsDirectory): array =>
-                $this->readBoardDefinitions($boardsDirectory),
+                function (string $boardsDirectory) use ($onStage): array {
+                    if ($onStage !== null) {
+                        $onStage('retrieving');
+                    }
+
+                    return $this->readBoardDefinitions($boardsDirectory);
+                },
+                $onStage,
             );
         } catch (RuntimeException $exception) {
             throw $exception;

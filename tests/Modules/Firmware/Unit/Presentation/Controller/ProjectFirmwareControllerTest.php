@@ -44,6 +44,7 @@ final class ProjectFirmwareControllerTest extends TestCase
             'delete',
             'platformVersions',
             'boards',
+            'boardsProgress',
         ];
 
         $reflection = new \ReflectionClass(ProjectFirmwareController::class);
@@ -173,5 +174,26 @@ final class ProjectFirmwareControllerTest extends TestCase
         self::assertSame('boards', $route->getName());
         self::assertSame('/boards', $route->getPath());
         self::assertSame(['GET'], $route->getMethods());
+    }
+
+    public function testBoardCatalogProgressRouteIsGetOnly(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $route = $reflection
+            ->getMethod('boardsProgress')
+            ->getAttributes(Route::class)[0]
+            ->newInstance();
+
+        self::assertSame('boards_progress', $route->getName());
+        self::assertSame(
+            '/boards/progress/{progressId}',
+            $route->getPath(),
+        );
+        self::assertSame(['GET'], $route->getMethods());
+        self::assertSame(
+            ['progressId' => '[a-f0-9]{32}'],
+            $route->getRequirements(),
+        );
     }
 }

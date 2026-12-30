@@ -15,6 +15,9 @@ final class PlatformIoCorePackageInstallerTest extends TestCase
 {
     private string $temporaryRoot;
 
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void
     {
         $this->temporaryRoot = sys_get_temp_dir()
@@ -33,27 +36,52 @@ final class PlatformIoCorePackageInstallerTest extends TestCase
     /**
      * @throws RandomException
      */
+    /**
+     * @throws RandomException
+     */
     public function testItInstallsTheExactVersionAndProvidesTheVerifiedBoardsDirectory(): void
     {
         $runner = new FakePlatformIoProcessRunner();
 
         $installer = $this->createInstaller($runner);
 
-        $receivedBoardsDirectory = $installer->withPlatformBoardDirectory('7.0.1', static function (string $boardsDirectory): string {
+        $stages = [];
 
+        $receivedBoardsDirectory = $installer->withPlatformBoardDirectory(
+            '7.0.1',
+            static function (string $boardsDirectory): string {
                 self::assertDirectoryExists($boardsDirectory);
-                self::assertFileExists($boardsDirectory . DIRECTORY_SEPARATOR . 'esp32dev.json',);
+
+                self::assertFileExists(
+                    $boardsDirectory . DIRECTORY_SEPARATOR . 'esp32dev.json',
+                );
 
                 return $boardsDirectory;
-        },);
+            },
+            static function (string $stage) use (&$stages): void {
+                $stages[] = $stage;
+            },
+        );
 
-        self::assertStringContainsString('platformio/espressif32@7.0.1', implode(' ', $runner->commands[0]),);
+        self::assertSame(
+            ['downloading', 'downloaded'],
+            $stages,
+        );
+
+        self::assertStringContainsString(
+            'platformio/espressif32@7.0.1',
+            implode(' ', $runner->commands[0]),
+        );
 
         self::assertContains('--skip-dependencies', $runner->commands[0]);
         self::assertContains('--global', $runner->commands[0]);
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
-        self::assertStringStartsWith($this->temporaryRoot, $receivedBoardsDirectory,);
+
+        self::assertStringStartsWith(
+            $this->temporaryRoot,
+            $receivedBoardsDirectory,
+        );
     }
 
     public function testItRejectsAnInvalidVersionBeforeExecutingDocker(): void

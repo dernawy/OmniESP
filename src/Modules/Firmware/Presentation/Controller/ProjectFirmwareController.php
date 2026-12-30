@@ -21,6 +21,7 @@ use App\Modules\Firmware\Application\Service\FirmwareGenerationSubmissionService
 use App\Modules\Firmware\Application\Service\FirmwareDeletionService;
 use App\Modules\Firmware\Application\Contract\FirmwareTransactionInterface;
 use App\Modules\Project\Application\Service\ProjectAccessAuthorizationService;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCatalogProgressStore;
 use App\Modules\Project\Domain\Entity\Project;
 use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
@@ -60,6 +61,7 @@ final class ProjectFirmwareController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly PlatformIoRegistryClient $platformIoRegistry,
         private readonly PlatformIoBoardCatalogProvider $platformIoBoardCatalog,
+        private readonly PlatformIoBoardCatalogProgressStore $boardCatalogProgress,
     ) {
     }
 
@@ -125,6 +127,9 @@ final class ProjectFirmwareController extends AbstractController
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     #[Route('/boards', name: 'boards', methods: ['GET'])]
     public function boards(Request $request, string $projectId): JsonResponse
     {
@@ -134,30 +139,100 @@ final class ProjectFirmwareController extends AbstractController
             (string) $request->query->get('platform_version', ''),
         );
 
-        $framework = strtolower(trim((string) $request->query->get('framework', 'arduino'),));
+        $framework = strtolower(
+            trim((string) $request->query->get('framework', 'arduino')),
+        );
+
+        $progressId = trim(
+            (string) $request->query->get('progress_id', ''),
+        );
+
+        if (
+            $progressId !== ''
+            && preg_match('/^[a-f0-9]{32}$/D', $progressId) !== 1
+        ) {
+            return new JsonResponse([
+                'error' => 'The board catalog progress identifier is invalid.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
 
         if ($platformVersion === '') {
             return new JsonResponse([
                 'error' => 'Select a PlatformIO platform version first.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
         }
 
         if ($framework !== 'arduino') {
             return new JsonResponse([
                 'error' => 'The selected framework is not supported by this firmware target.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        if ($progressId !== '') {
+            $this->boardCatalogProgress->start(
+                $progressId,
+                $projectId,
+                $platformVersion,
+            );
+
+            $this->boardCatalogProgress->setStage(
+                $progressId,
+                'checking',
+            );
+        }
+
+        /*
+         * The board catalog request can spend several minutes installing
+         * a platform package. Release the PHP session lock so the browser's
+         * separate progress-polling requests can run concurrently.
+         */
+        if (
+            $request->hasSession()
+            && $request->getSession()->isStarted()
+        ) {
+            $request->getSession()->save();
         }
 
         try {
             $availableVersions = $this->platformIoRegistry->getAvailableVersions();
 
             if (!in_array($platformVersion, $availableVersions, true)) {
+                if ($progressId !== '') {
+                    $this->boardCatalogProgress->setStage(
+                        $progressId,
+                        'error',
+                    );
+                }
+
                 return new JsonResponse([
                     'error' => 'The selected PlatformIO version is not available in the Registry.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                ], Response::HTTP_UNPROCESSABLE_ENTITY, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
             }
 
-            $boards = $this->platformIoBoardCatalog->getBoards($platformVersion, $framework,);
+            $onStage = $progressId === ''
+                ? null
+                : fn (string $stage) => $this->boardCatalogProgress->setStage(
+                    $progressId,
+                    $stage,
+                );
+
+            $boards = $this->platformIoBoardCatalog->getBoards(
+                $platformVersion,
+                $framework,
+                $onStage,
+            );
 
             return new JsonResponse([
                 'platformVersion' => $platformVersion,
@@ -167,8 +242,14 @@ final class ProjectFirmwareController extends AbstractController
                 'Cache-Control' => 'private, no-store',
                 'X-Content-Type-Options' => 'nosniff',
             ]);
-        }
-        catch (Throwable $exception) {
+        } catch (Throwable $exception) {
+            if ($progressId !== '') {
+                $this->boardCatalogProgress->setStage(
+                    $progressId,
+                    'error',
+                );
+            }
+
             $this->logger->error(
                 'The PlatformIO board catalog could not be retrieved.',
                 [
@@ -182,10 +263,31 @@ final class ProjectFirmwareController extends AbstractController
             return new JsonResponse([
                 'error' => 'The board catalog is temporarily unavailable. Please try again.',
             ], Response::HTTP_SERVICE_UNAVAILABLE, [
-                'Cache-Control' => 'no-store',
+                'Cache-Control' => 'private, no-store',
                 'X-Content-Type-Options' => 'nosniff',
             ]);
         }
+    }
+
+    #[Route('/boards/progress/{progressId}', name: 'boards_progress', requirements: ['progressId' => '[a-f0-9]{32}'], methods: ['GET'],)]
+    public function boardsProgress(string $projectId, string $progressId,): JsonResponse {
+
+        $this->getEditableProject($projectId);
+
+        $progress = $this->boardCatalogProgress->findForProject($progressId, $projectId,);
+
+        if ($progress === null) {
+            throw $this->createNotFoundException('Board catalog progress was not found.',);
+        }
+
+        return new JsonResponse([
+            'platformVersion' => $progress['platformVersion'],
+            'stage' => $progress['stage'],
+            'terminal' => $progress['terminal'],
+        ], Response::HTTP_OK, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     #[Route('/{firmwareId}', name: 'show', methods: ['GET'])]
@@ -629,10 +731,7 @@ final class ProjectFirmwareController extends AbstractController
         return $project;
     }
 
-    private function getProjectFirmware(
-        string $firmwareId,
-        string $projectId,
-    ): Firmware {
+    private function getProjectFirmware(string $firmwareId, string $projectId,): Firmware {
         $firmware = $this->firmwareRepository->findById($firmwareId);
 
         if (!$firmware instanceof Firmware
@@ -644,10 +743,7 @@ final class ProjectFirmwareController extends AbstractController
         return $firmware;
     }
 
-    private function assertActiveProjectDevice(
-        string $deviceId,
-        string $projectId,
-    ): void {
+    private function assertActiveProjectDevice(string $deviceId, string $projectId,): void {
         $activeDevices = $this->deviceManagement->listActiveByProject(
             $projectId,
         );

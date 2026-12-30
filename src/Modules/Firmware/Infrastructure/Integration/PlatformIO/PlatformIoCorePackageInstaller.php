@@ -67,15 +67,21 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
      * @template T
      *
      * @param callable(string): T $callback
+     * @param null|callable(string): void $onStage
      *
      * @return T
      *
      * @throws RandomException
      */
-    public function withPlatformBoardDirectory(string $version, callable $callback,): mixed {
-
+    public function withPlatformBoardDirectory(
+        string $version,
+        callable $callback,
+        ?callable $onStage = null,
+    ): mixed {
         if (preg_match(self::VERSION_PATTERN, $version) !== 1) {
-            throw new RuntimeException('The requested PlatformIO platform version is invalid.',);
+            throw new RuntimeException(
+                'The requested PlatformIO platform version is invalid.',
+            );
         }
 
         $temporaryRoot = $this->temporaryStorageRoot ?? sys_get_temp_dir();
@@ -94,54 +100,75 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             );
         }
 
-        $temporaryDirectory = rtrim($realTemporaryRoot, DIRECTORY_SEPARATOR,) . DIRECTORY_SEPARATOR . 'omniesp-pio-catalog-' . bin2hex(random_bytes(16));
+        $temporaryDirectory = rtrim(
+                $realTemporaryRoot,
+                DIRECTORY_SEPARATOR,
+            ) . DIRECTORY_SEPARATOR . 'omniesp-pio-catalog-' . bin2hex(random_bytes(16));
 
         if (!mkdir($temporaryDirectory, 0700, true)) {
-            throw new RuntimeException('Temporary PlatformIO storage could not be created.',);
+            throw new RuntimeException(
+                'Temporary PlatformIO storage could not be created.',
+            );
         }
 
         try {
-
             $this->assertSafeTemporaryDirectory($temporaryDirectory);
 
-            $this->installExactPlatform($temporaryDirectory, $version);
+            $this->installExactPlatform(
+                $temporaryDirectory,
+                $version,
+                $onStage,
+            );
 
-            $platformDirectory = $temporaryDirectory . DIRECTORY_SEPARATOR . 'espressif32';
+            $platformDirectory = $temporaryDirectory
+                . DIRECTORY_SEPARATOR . 'espressif32';
 
-            $this->assertVerifiedPlatform($platformDirectory, $version,);
+            $this->assertVerifiedPlatform($platformDirectory, $version);
+
+            if ($onStage !== null) {
+                $onStage('downloaded');
+            }
 
             $this->assertSafePlatformPackageTree($platformDirectory);
 
-            $boardsDirectory = $platformDirectory . DIRECTORY_SEPARATOR . 'boards';
+            $boardsDirectory = $platformDirectory
+                . DIRECTORY_SEPARATOR . 'boards';
 
             if (!is_dir($boardsDirectory) || is_link($boardsDirectory)) {
-                throw new RuntimeException('The installed PlatformIO platform has no valid boards directory.',);
+                throw new RuntimeException(
+                    'The installed PlatformIO platform has no valid boards directory.',
+                );
             }
 
             return $callback($boardsDirectory);
-        }
-        catch (ProcessTimedOutException $exception) {
-            throw new RuntimeException('PlatformIO Core timed out while installing the selected platform version.', 0, $exception,);
-        }
-        catch (Throwable $exception) {
-
+        } catch (ProcessTimedOutException $exception) {
+            throw new RuntimeException(
+                'PlatformIO Core timed out while installing the selected platform version.',
+                0,
+                $exception,
+            );
+        } catch (Throwable $exception) {
             if ($exception instanceof RuntimeException) {
                 throw $exception;
             }
 
-            throw new RuntimeException('PlatformIO Core could not install or inspect the selected platform version.', 0, $exception,);
-        }
-        finally {
+            throw new RuntimeException(
+                'PlatformIO Core could not install or inspect the selected platform version.',
+                0,
+                $exception,
+            );
+        } finally {
             $this->removeTemporaryDirectory($temporaryDirectory);
         }
     }
 
     /**
-     * @throws RandomException
+     * @throws RandomException|Throwable
      */
     private function installExactPlatform(
         string $storageDirectory,
         string $version,
+        ?callable $onStage = null,
     ): void {
         if (str_contains($storageDirectory, ',')) {
             throw new RuntimeException(
@@ -182,6 +209,10 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             '/opt/platformio',
             '--skip-dependencies',
         ];
+
+        if ($onStage !== null) {
+            $onStage('downloading');
+        }
 
         try {
             $result = $this->processRunner->run(

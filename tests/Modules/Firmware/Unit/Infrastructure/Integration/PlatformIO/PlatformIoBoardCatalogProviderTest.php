@@ -338,6 +338,81 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
     /**
      * @throws RandomException
      */
+    public function testItReportsInstallationAndCacheStages(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+
+            mkdir($boardsDirectory);
+
+            $this->writeBoard(
+                $boardsDirectory,
+                'esp32dev',
+                [
+                    'name' => 'ESP32 Dev Module',
+                    'frameworks' => ['arduino'],
+                ],
+            );
+
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                new ArrayAdapter(),
+            );
+
+            $firstStages = [];
+
+            $provider->getBoards(
+                '7.1.2',
+                'arduino',
+                static function (string $stage) use (&$firstStages): void {
+                    $firstStages[] = $stage;
+                },
+            );
+
+            self::assertSame(
+                [
+                    'checking',
+                    'downloading',
+                    'downloaded',
+                    'retrieving',
+                    'success',
+                ],
+                $firstStages,
+            );
+
+            $cachedStages = [];
+
+            $provider->getBoards(
+                '7.1.2',
+                'arduino',
+                static function (string $stage) use (&$cachedStages): void {
+                    $cachedStages[] = $stage;
+                },
+            );
+
+            self::assertSame(
+                [
+                    'checking',
+                    'cached',
+                    'success',
+                ],
+                $cachedStages,
+            );
+
+            self::assertSame(1, $installer->installationCount);
+        } catch (InvalidArgumentException|\JsonException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
     private function createTemporaryDirectory(): string
     {
         $directory = sys_get_temp_dir()
@@ -411,9 +486,15 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
     public function withPlatformBoardDirectory(
         string $version,
         callable $callback,
+        ?callable $onStage = null,
     ): mixed {
         ++$this->installationCount;
         $this->requestedVersions[] = $version;
+
+        if ($onStage !== null) {
+            $onStage('downloading');
+            $onStage('downloaded');
+        }
 
         return $callback($this->boardsDirectory);
     }
