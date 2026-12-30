@@ -199,6 +199,134 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         }
     }
 
+    /**
+     * @param list<array{
+     *     buildJobId: string,
+     *     fileName: string,
+     *     contents: string,
+     *     sizeBytes: int,
+     *     sha256: string,
+     *     latestSuccessful: bool
+     * }> $artifacts
+     */
+    public function matches(string $firmwareId, array $artifacts): bool
+    {
+        $directory = $this->resolveArchiveDirectory($firmwareId);
+
+        if ($directory === null) {
+            return false;
+        }
+
+        if ($artifacts === []) {
+            return false;
+        }
+
+        $manifest = $this->readManifest($directory);
+
+        if (!isset($manifest['files']) || !is_array($manifest['files']) || !isset($manifest['zip']) || !is_array($manifest['zip'])) {
+            throw new RuntimeException('The existing firmware archive manifest is incomplete.',);
+        }
+
+        $expectedFiles = [];
+        $expectedZipEntries = [];
+        $latestBinary = null;
+        $latestBinaryChecksum = null;
+
+        foreach ($artifacts as $index => $artifact) {
+            $this->validateArtifact($artifact);
+
+            $contents = $artifact['contents'];
+            $checksum = hash('sha256', $contents);
+            $size = strlen($contents);
+
+            if ($size !== $artifact['sizeBytes'] || !hash_equals(strtolower($artifact['sha256']), $checksum,)) {
+                throw new RuntimeException('The expected binary artifact failed integrity verification.',);
+            }
+
+            $entryName = sprintf('builds/%s/%04d-%s', strtolower($artifact['buildJobId']), $index, $artifact['fileName'],);
+
+            if (isset($expectedZipEntries[$entryName])) {
+                throw new RuntimeException(
+                    'Duplicate binary archive entry detected.',);
+            }
+
+            $expectedZipEntries[$entryName] = [
+                'contents' => $contents,
+                'sha256' => $checksum,
+                'sizeBytes' => $size,
+            ];
+
+            $expectedFiles[] = [
+                'build_job_id' => strtolower($artifact['buildJobId']),
+                'file_name' => $artifact['fileName'],
+                'archive_path' => $entryName,
+                'size_bytes' => $size,
+                'sha256' => $checksum,
+                'latest_successful' => $artifact['latestSuccessful'],
+            ];
+
+            if ($artifact['latestSuccessful']) {
+
+                if ($latestBinary !== null) {
+                    throw new RuntimeException('More than one latest successful firmware binary was selected.',);
+                }
+
+                $latestBinary = $contents;
+                $latestBinaryChecksum = $checksum;
+            }
+        }
+
+        if ($manifest['files'] !== $expectedFiles) {
+            return false;
+        }
+
+        $expectedLatestMetadata = $latestBinary === null
+            ? null
+            : [
+                'file_name' => 'firmware.bin',
+                'size_bytes' => strlen($latestBinary),
+                'sha256' => $latestBinaryChecksum,
+            ];
+
+        if (($manifest['latest_binary'] ?? null) !== $expectedLatestMetadata) {
+            return false;
+        }
+
+        if (($manifest['zip']['file_name'] ?? null) !== 'firmware-binaries.zip') {
+            return false;
+        }
+
+        // Verify the stored ZIP's own size and SHA-256 first.
+        $zipContents = $this->readZip($firmwareId);
+
+        if ($zipContents === null) {
+            return false;
+        }
+
+        // Then verify every ZIP entry against the expected source contents.
+        $zipPath = $directory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
+        $this->verifyZip($zipPath, $expectedZipEntries,);
+
+        if ($latestBinary === null) {
+
+            $binaryPath = $directory . DIRECTORY_SEPARATOR . 'firmware.bin';
+
+            if (file_exists($binaryPath) || is_link($binaryPath)) {
+                return false;
+            }
+
+            return true;
+        }
+
+        $storedLatestBinary = $this->readLatestBinary($firmwareId);
+
+        if ($storedLatestBinary === null || strlen($storedLatestBinary) !== strlen($latestBinary) || !hash_equals($latestBinaryChecksum, hash('sha256', $storedLatestBinary),) || !hash_equals($latestBinary, $storedLatestBinary)) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function readLatestBinary(string $firmwareId): ?string
     {
         $directory = $this->resolveArchiveDirectory($firmwareId);

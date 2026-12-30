@@ -131,20 +131,13 @@ final readonly class FirmwareBinaryArchiveService
                 }
             }
 
-            $physicalBinaryPaths = $this->buildStorage->listBinaryFiles(
-                $job->getId(),
-            );
+            $physicalBinaryPaths = $this->buildStorage->listBinaryFiles($job->getId(),);
 
             sort($recordedBinaryPaths, SORT_STRING);
             sort($physicalBinaryPaths, SORT_STRING);
 
             if ($recordedBinaryPaths !== $physicalBinaryPaths) {
-                throw new RuntimeException(
-                    sprintf(
-                        'The physical binary files for build "%s" do not match its recorded artifact metadata. Deletion must be stopped.',
-                        $job->getId(),
-                    ),
-                );
+                throw new RuntimeException(sprintf('The physical binary files for build "%s" do not match its recorded artifact metadata. Deletion must be stopped.', $job->getId(),),);
             }
         }
 
@@ -152,10 +145,21 @@ final readonly class FirmwareBinaryArchiveService
             return false;
         }
 
-        $this->archiveStorage->store($firmwareId, $archiveEntries);
+        if ($this->archiveStorage->hasArchive($firmwareId)) {
 
-        if (!$this->archiveStorage->hasArchive($firmwareId)) {
-            throw new RuntimeException('The completed firmware binary archive could not be verified.',);
+            if (!$this->archiveStorage->matches($firmwareId, $archiveEntries,)) {
+                throw new RuntimeException('An existing firmware binary archive does not match the current build artifacts. The archive was preserved and deletion must be stopped.',);
+            }
+
+            // The archive was created by an earlier interrupted deletion.
+            // It is already verified and can safely be reused.
+            return true;
+        }
+
+        $this->archiveStorage->store($firmwareId, $archiveEntries,);
+
+        if (!$this->archiveStorage->hasArchive($firmwareId) || !$this->archiveStorage->matches($firmwareId, $archiveEntries,)) {
+            throw new RuntimeException('The completed firmware binary archive could not be fully verified.',);
         }
 
         return true;
