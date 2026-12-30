@@ -741,10 +741,15 @@ final class ProjectFirmwareController extends AbstractController
     }
 
     #[Route('/{firmwareId}/archive/bin', name: 'download_archived_bin', methods: ['GET'])]
-    public function downloadArchivedBinary(string $projectId, string $firmwareId,): Response {
-
+    public function downloadArchivedBinary(string $projectId, string $firmwareId): Response
+    {
         $this->getEditableProject($projectId);
-        $this->getProjectFirmware($firmwareId, $projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if (!$firmware->isDeleted()) {
+            throw $this->createNotFoundException('The preserved firmware archive is not available.');
+        }
 
         $contents = $this->binaryArchive->readLatestBinary($firmwareId);
 
@@ -761,19 +766,31 @@ final class ProjectFirmwareController extends AbstractController
     }
 
     #[Route('/{firmwareId}/archive/binaries', name: 'download_archived_binaries', methods: ['GET'])]
-    public function downloadArchivedBinaries(string $projectId, string $firmwareId,): Response {
-
+    public function downloadArchivedBinaries(string $projectId, string $firmwareId): Response
+    {
         $this->getEditableProject($projectId);
-        $this->getProjectFirmware($firmwareId, $projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if (!$firmware->isDeleted()) {
+            throw $this->createNotFoundException('The preserved firmware archive is not available.');
+        }
 
         $path = $this->binaryArchive->getZipFilePath($firmwareId);
 
         if ($path === null) {
-            throw $this->createNotFoundException('The preserved firmware binary ZIP is unavailable.',);
+            throw $this->createNotFoundException(
+                'The preserved firmware binary ZIP is unavailable.',
+            );
         }
 
         $response = new BinaryFileResponse($path);
-        $response->setContentDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-binaries.zip',);
+
+        $response->setContentDisposition(
+            HeaderUtils::DISPOSITION_ATTACHMENT,
+            'firmware-binaries.zip',
+        );
+
         $response->headers->set('Content-Type', 'application/zip');
         $response->headers->set('Cache-Control', 'private, no-store');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
@@ -793,6 +810,10 @@ final class ProjectFirmwareController extends AbstractController
 
         if (!$firmware->isDeleted()) {
             throw $this->createAccessDeniedException('The preserved archive can only be removed after firmware deletion.',);
+        }
+
+        if (!$firmware->isDeletionCleanupCompleted()) {
+            throw $this->createAccessDeniedException('The preserved archive cannot be removed until firmware file cleanup has completed.',);
         }
 
         if (!$this->isCsrfTokenValid('delete_firmware_binary_archive_' . $firmwareId, (string) $request->request->get('_token'),)) {
@@ -816,17 +837,18 @@ final class ProjectFirmwareController extends AbstractController
         catch (DomainException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
-        catch (Throwable $exception) {
-
-            $this->logger->error('The preserved firmware binary archive could not be deleted.', ['firmware_id' => $firmwareId, 'exception' => $exception,],);
+        catch (Throwable $exception) {$this->logger->error('The preserved firmware binary archive could not be deleted.', ['firmware_id' => $firmwareId, 'exception' => $exception,],);
 
             $this->addFlash('error', 'The preserved archive could not be deleted. Check the application logs.',);
         }
 
-        return $this->redirectToRoute('app_project_firmware_index', [
-            '_locale' => $_locale,
-            'projectId' => $projectId,
-        ]);
+        return $this->redirectToRoute(
+            'app_project_firmware_index',
+            [
+                '_locale' => $_locale,
+                'projectId' => $projectId,
+            ],
+        );
     }
 
     private function findArtifact(?\App\Modules\Build\Domain\Entity\BuildJob $build, string $fileName): ?\App\Modules\Build\Domain\ValueObject\BuildArtifact

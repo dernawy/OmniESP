@@ -20,6 +20,7 @@ use App\Modules\User\Domain\Entity\User;
 use App\Modules\User\Domain\Enum\UserStatus;
 use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use PHPUnit\Framework\MockObject\MockObject;
+use Random\RandomException;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
 use Symfony\Component\HttpFoundation\Response;
@@ -394,6 +395,9 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
     public function testOwnerCanPermanentlyDeleteArchiveWithValidCsrfAndConfirmation(): void
     {
+
+        $this->firmware->markDeletionCleanupCompleted();
+
         $this->archiveStorage
             ->expects(self::once())
             ->method('hasArchive')
@@ -420,6 +424,9 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         );
     }
 
+    /**
+     * @throws RandomException
+     */
     private function createActiveUser(string $prefix): User
     {
         $suffix = bin2hex(random_bytes(6));
@@ -460,5 +467,81 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
     private function archiveDeletionTokenId(): string
     {
         return 'delete_firmware_binary_archive_' . $this->firmware->getId();
+    }
+
+    public function testArchivedDownloadsAreUnavailableBeforeFirmwareSoftDeletion(): void
+    {
+        $activeFirmware = Firmware::create(
+            $this->project->getId(),
+            Uuid::v4()->toRfc4122(),
+            'Active firmware',
+            new FirmwareVersion('4.0.0'),
+        );
+
+        $this->firmwares[$activeFirmware->getId()] = $activeFirmware;
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('readLatestBinary');
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('getZipFilePath');
+
+        $this->client->request(
+            'GET',
+            $this->url(
+                'app_project_firmware_download_archived_bin',
+                ['firmwareId' => $activeFirmware->getId()],
+            ),
+        );
+
+        self::assertSame(
+            Response::HTTP_NOT_FOUND,
+            $this->client->getResponse()->getStatusCode(),
+        );
+
+        $this->client->request(
+            'GET',
+            $this->url(
+                'app_project_firmware_download_archived_binaries',
+                ['firmwareId' => $activeFirmware->getId()],
+            ),
+        );
+
+        self::assertSame(
+            Response::HTTP_FOUND,
+            $this->client->getResponse()->getStatusCode(),
+        );
+    }
+
+    public function testPermanentArchiveDeletionIsBlockedWhileFileCleanupIsPending(): void
+    {
+        // setUp() soft-deletes the fixture but deliberately leaves its
+        // deletion cleanup pending.
+        self::assertTrue($this->firmware->isDeleted());
+        self::assertFalse($this->firmware->isDeletionCleanupCompleted());
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('hasArchive');
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('delete');
+
+        $this->client->request(
+            'POST',
+            $this->url('app_project_firmware_delete_binary_archive'),
+            [
+                '_token' => 'valid-test-token',
+                'confirmation' => 'yes',
+            ],
+        );
+
+        self::assertSame(
+            Response::HTTP_FORBIDDEN,
+            $this->client->getResponse()->getStatusCode(),
+        );
     }
 }
