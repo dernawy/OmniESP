@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 19:20 (Europe/Paris) --- AGENTS.md version 16**
+**Last updated: 2026-12-30 19:54 (Europe/Paris) --- AGENTS.md version 17**
 
 # OmniESP Project Instructions
 
@@ -1122,7 +1122,47 @@ PlatformIO. The next verification is an actual BuildJob compilation using
 the immutable generated source attempt and its exact selected custom-library
 snapshot.
 
-## 14. Exact File Editing Instructions and Chat Code Formatting
+## 14. Phase 2 --- Firmware Deletion, Binary Preservation, and Archive Security
+
+**Phase objective:** Implement safe normal and corrupted firmware deletion, preserve eligible binaries for corrupted firmware, provide authorized archive downloads and explicit archive removal, and protect archive operations against integrity failures and concurrency races.
+
+**Phase status: Implementation Completed; final acceptance checks remain.**
+
+### 14.1 Completed implementation steps
+
+-   [x] **Step 2.1 --- Persisted integrity assessment.** Determine whether a firmware is corrupted using persisted generation attempts, configuration revisions, immutable snapshot checksums, and successful BuildJob bindings. Never invent missing attempt/revision records or classify corruption from a status label alone.
+-   [x] **Step 2.2 --- Firmware-scoped binary inventory.** Enumerate only .bin artifacts belonging to the selected firmware's BuildJobs. Validate project/firmware associations, recorded metadata, physical inventory, safe paths, file sizes, and SHA-256 checksums.
+-   [x] **Step 2.3 --- Verified binary archive.** Preserve eligible binaries in a dedicated archive independent of ordinary Build artifact storage. Verify each archived entry, the manifest, ZIP size and checksum, and the completed archive before allowing corrupted-firmware deletion to proceed. Abort safely and retain original artifacts on any failure.
+-   [x] **Step 2.4 --- Preserved downloads.** Retain the latest successful firmware.bin when available and a firmware-binaries.zip containing all eligible .bin files. Keep the archive after firmware soft deletion; do not remove it during ordinary source/build cleanup.
+-   [x] **Step 2.5 --- Recoverable deletion and cleanup.** Soft-delete firmware while retaining database/build/deployment history. Remove generated source and BuildJob files only through path-safe storage APIs after required preservation. Track incomplete cleanup and provide a retry operation without affecting the preserved archive.
+-   [x] **Step 2.6 --- Normal firmware deletion.** Provide separate pre-deletion download requests for the latest successful binary and all eligible .bin files as a ZIP, while allowing deletion without downloading. Do not create a permanent archive for normal firmware deletion.
+-   [x] **Step 2.7 --- Authorized archive actions.** Provide project-scoped archived binary/ZIP downloads after soft deletion and a separate CSRF-protected, explicitly confirmed permanent archive deletion action. Require file cleanup to be complete before permanent archive removal.
+-   [x] **Step 2.8 --- Concurrency and filesystem hardening.** Serialize the complete archive creation/verification workflow and permanent archive removal with a stable per-firmware lock outside the archive directory. Reject unsafe or symlinked lock paths, fail safely on lock contention, and release locks in finally blocks.
+
+### 14.2 User-reported regression verification
+
+The user reported the following successful PHPUnit results on 2026-12-30:
+
+| Test suite | Tests | Assertions | Result |
+| --- | ---: | ---: | --- |
+| FirmwareDeletionServiceTest | 4 | 92 | Passed |
+| FirmwareBinaryArchiveServiceTest | 7 | 73 | Passed |
+| FilesystemFirmwareBinaryArchiveStorageTest | 11 | 23 | Passed; 1 skipped |
+| ProjectFirmwareArchiveHttpTest | 10 | 59 | Passed |
+| ProjectFirmwareControllerTest | 18 | 118 | Passed |
+| Complete tests/Modules/Firmware suite | **243** | **1,364** | **Passed; 2 skipped** |
+
+The filesystem storage suite's symlink test is skipped on Windows when the operating system does not permit creating the required symbolic link. The reported complete Firmware suite has no failures. These are user-reported local test results; they do not establish that the full application test suite has passed or replace browser-based acceptance testing.
+
+### 14.3 Remaining acceptance checks
+
+-   [ ] **Step 2.9 --- Full application regression.** Run the complete PHPUnit suite across all modules and resolve any regressions. Record the exact test, assertion, failure, error, and skipped counts.
+-   [ ] **Step 2.10 --- Browser end-to-end verification.** Using real project-owned firmware records, verify normal deletion choices and downloads; corrupted firmware archive creation; archive downloads after soft deletion; retry of incomplete cleanup; authorization failures; and explicit permanent archive deletion.
+-   [ ] **Step 2.11 --- Symlink security verification.** Run the filesystem archive-storage symlink-path regression on an environment that permits symlink creation, and confirm the test rejects the symlinked lock path. Keep the Windows skip documented where the OS disallows symlink creation.
+
+**Phase completion rule:** Do not mark Phase 2 fully accepted until Steps 2.9–2.11 have been verified and their results recorded here.
+
+## 15. Exact File Editing Instructions and Chat Code Formatting
 
 ### 14.1 Exact File Editing Instructions
 
