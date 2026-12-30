@@ -178,7 +178,7 @@ final class FirmwareDeletionServiceTest extends TestCase
             ->with($job->getId())
             ->willReturn([$job->getId() . '/firmware.bin']);
 
-        $buildStorage->expects(self::exactly(4))
+        $buildStorage->expects(self::exactly(2))
             ->method('read')
             ->willReturnCallback(
                 static fn (BuildArtifact $artifact): ?string =>
@@ -364,10 +364,7 @@ final class FirmwareDeletionServiceTest extends TestCase
         $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
-        $archiveStorage->expects(self::once())
-            ->method('hasArchive')
-            ->with($firmware->getId())
-            ->willReturn(false);
+        $archiveStorage->expects(self::never())->method('hasArchive');
         $archiveStorage->expects(self::never())->method('store');
         $archiveStorage->expects(self::never())->method('matches');
 
