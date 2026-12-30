@@ -26,11 +26,8 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
     /**
      * @throws RandomException
      */
-    public function store(
-        string $buildJobId,
-        string $sourceFilePath,
-        BuildArtifactType $type,
-    ): BuildArtifact {
+    public function store(string $buildJobId, string $sourceFilePath, BuildArtifactType $type,): BuildArtifact {
+
         $this->assertBuildJobId($buildJobId);
 
         // Check the original path before realpath() resolves symlinks.
@@ -40,11 +37,7 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
 
         $source = realpath($sourceFilePath);
 
-        if (
-            $source === false
-            || !is_file($source)
-            || !is_readable($source)
-        ) {
+        if ($source === false || !is_file($source) || !is_readable($source)) {
             throw new RuntimeException('Build artifact source file is unavailable.');
         }
 
@@ -70,10 +63,7 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
 
         $resolvedBuildDirectory = realpath($buildDirectory);
 
-        if (
-            $resolvedBuildDirectory === false
-            || dirname($resolvedBuildDirectory) !== $root
-        ) {
+        if ($resolvedBuildDirectory === false || dirname($resolvedBuildDirectory) !== $root) {
             throw new RuntimeException('Build artifact directory is outside the configured storage root.');
         }
 
@@ -84,12 +74,10 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
             throw new RuntimeException('An artifact with this file name already exists for this build.');
         }
 
-        $temporaryFile = $resolvedBuildDirectory
-            . DIRECTORY_SEPARATOR
-            . '.tmp-'
-            . bin2hex(random_bytes(12));
+        $temporaryFile = $resolvedBuildDirectory . DIRECTORY_SEPARATOR . '.tmp-' . bin2hex(random_bytes(12));
 
         try {
+
             if (!copy($source, $temporaryFile)) {
                 throw new RuntimeException('Unable to copy build artifact.');
             }
@@ -101,7 +89,9 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
             if (!rename($temporaryFile, $destination)) {
                 throw new RuntimeException('Unable to finalize stored build artifact.');
             }
-        } finally {
+        }
+        finally {
+
             if (is_file($temporaryFile) || is_link($temporaryFile)) {
                 @unlink($temporaryFile);
             }
@@ -124,6 +114,79 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
             sizeBytes: $size,
             sha256: $checksum,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function listBinaryFiles(string $buildJobId): array
+    {
+        $this->assertBuildJobId($buildJobId);
+
+        if (is_link($this->artifactRoot)) {
+            throw new RuntimeException('Build artifact root must not be a symbolic link.',);
+        }
+
+        $root = realpath($this->artifactRoot);
+
+        if ($root === false) {
+            return [];
+        }
+
+        $directory = $root . DIRECTORY_SEPARATOR . $buildJobId;
+
+        if (is_link($directory)) {
+            throw new RuntimeException('Build artifact directory must not be a symbolic link.',);
+        }
+
+        if (!is_dir($directory)) {
+            return [];
+        }
+
+        $realDirectory = realpath($directory);
+
+        if ($realDirectory === false || dirname($realDirectory) !== $root) {
+            throw new RuntimeException('Build artifact directory is outside the configured storage root.',);
+        }
+
+        $files = [];
+
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($realDirectory, FilesystemIterator::SKIP_DOTS,), RecursiveIteratorIterator::SELF_FIRST,);
+
+        foreach ($iterator as $item) {
+
+            $path = $item->getPathname();
+
+            if ($item->isLink()) {
+                throw new RuntimeException('Symbolic links are not permitted in build artifact storage.',);
+            }
+
+            if (!$item->isFile()) {
+                continue;
+            }
+
+            if (strtolower(pathinfo($item->getFilename(), PATHINFO_EXTENSION)) !== 'bin') {
+                continue;
+            }
+
+            $realPath = realpath($path);
+
+            if ($realPath === false || !is_file($realPath) || !str_starts_with($realPath, $realDirectory . DIRECTORY_SEPARATOR,)) {
+                throw new RuntimeException('A binary artifact is outside its BuildJob directory.',);
+            }
+
+            $relativePath = substr($realPath, strlen($realDirectory) + 1,);
+
+            if ($relativePath === false || $relativePath === '') {
+                throw new RuntimeException('Unable to determine a binary artifact relative path.',);
+            }
+
+            $files[] = $buildJobId . '/' . str_replace(DIRECTORY_SEPARATOR, '/', $relativePath);
+        }
+
+        sort($files, SORT_STRING);
+
+        return $files;
     }
 
     public function deleteForBuild(string $buildJobId): void
@@ -152,25 +215,18 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
 
         $realDirectory = realpath($directory);
 
-        if (
-            $realDirectory === false
-            || dirname($realDirectory) !== $root
-        ) {
+        if ($realDirectory === false || dirname($realDirectory) !== $root) {
             throw new RuntimeException('Refusing to delete artifacts outside the configured storage root.');
         }
 
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator(
-                $realDirectory,
-                FilesystemIterator::SKIP_DOTS,
-            ),
-            RecursiveIteratorIterator::CHILD_FIRST,
-        );
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($realDirectory, FilesystemIterator::SKIP_DOTS,), RecursiveIteratorIterator::CHILD_FIRST,);
 
         foreach ($iterator as $item) {
+
             $path = $item->getPathname();
 
             if ($item->isLink() || $item->isFile()) {
+
                 if (!unlink($path)) {
                     throw new RuntimeException('Unable to delete stored artifact file.');
                 }
@@ -219,10 +275,7 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
         }
 
         if (!is_dir($this->artifactRoot)) {
-            if (
-                !mkdir($this->artifactRoot, 0700, true)
-                && !is_dir($this->artifactRoot)
-            ) {
+            if (!mkdir($this->artifactRoot, 0700, true) && !is_dir($this->artifactRoot)) {
                 throw new RuntimeException('Unable to create build artifact root.');
             }
         }
@@ -237,19 +290,12 @@ final readonly class FilesystemBuildArtifactStorage implements BuildArtifactStor
         $fileInfo = new \finfo(FILEINFO_MIME_TYPE);
         $mediaType = $fileInfo->file($filePath);
 
-        return is_string($mediaType) && $mediaType !== ''
-            ? $mediaType
-            : 'application/octet-stream';
+        return is_string($mediaType) && $mediaType !== '' ? $mediaType : 'application/octet-stream';
     }
 
     private function assertBuildJobId(string $buildJobId): void
     {
-        if (
-            preg_match(
-                '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
-                $buildJobId,
-            ) !== 1
-        ) {
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $buildJobId,) !== 1) {
             throw new RuntimeException('Invalid build job identifier.');
         }
     }

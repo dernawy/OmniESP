@@ -27,4 +27,14 @@ interface BuildArtifactStorageInterface
 
     /** Reads and verifies one artifact belonging to its recorded build. */
     public function read(BuildArtifact $artifact): ?string;
+
+    /**
+     * Lists every physical .bin file belonging to one BuildJob.
+     *
+     * Paths are returned relative to the artifact root, using forward
+     * slashes. Symbolic links and unsafe paths must cause an exception.
+     *
+     * @return list<string>
+     */
+    public function listBinaryFiles(string $buildJobId): array;
 }

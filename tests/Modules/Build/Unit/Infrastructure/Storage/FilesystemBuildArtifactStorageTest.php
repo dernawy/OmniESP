@@ -118,6 +118,52 @@ final class FilesystemBuildArtifactStorageTest extends TestCase
         }
     }
 
+    public function testItListsEveryPhysicalBinaryFileIncludingUnregisteredFiles(): void
+    {
+        $id = '44444444-4444-4444-8444-444444444444';
+
+        $artifact = $this->storage->store(
+            $id,
+            $this->source,
+            BuildArtifactType::FIRMWARE_BINARY,
+        );
+
+        $unregisteredPath = $this->root
+            . '/'
+            . $id
+            . '/unregistered.bin';
+
+        file_put_contents($unregisteredPath, 'unregistered-binary');
+
+        $files = $this->storage->listBinaryFiles($id);
+
+        self::assertSame(
+            [
+                $id . '/' . basename($this->source),
+                $id . '/unregistered.bin',
+            ],
+            $files,
+        );
+
+        self::assertSame(
+            'firmware-binary-content',
+            $this->storage->read($artifact),
+        );
+    }
+
+    public function testItReturnsAnEmptyListForAnUnknownBuild(): void
+    {
+        self::assertSame(
+            [],
+            $this->storage->listBinaryFiles(
+                '44444444-4444-4444-8444-444444444444',
+            ),
+        );
+    }
+
+    /**
+     * @throws RandomException
+     */
     public function testItDeletesAllArtifactsForABuild(): void
     {
         $id = '44444444-4444-4444-8444-444444444444';
