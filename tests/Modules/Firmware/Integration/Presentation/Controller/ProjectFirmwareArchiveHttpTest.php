@@ -52,6 +52,9 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
     /** @var list<string> */
     private array $temporaryFiles = [];
 
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void
     {
         parent::setUp();
@@ -134,6 +137,18 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         $this->archiveStorage = $this->createMock(
             FirmwareBinaryArchiveStorageInterface::class,
         );
+
+        // Execute the callback immediately in HTTP tests.
+        // Real filesystem locking is tested separately by
+        // FilesystemFirmwareBinaryArchiveStorageTest.
+        $this->archiveStorage
+            ->method('synchronized')
+            ->willReturnCallback(
+                static fn (
+                    string $firmwareId,
+                    callable $operation,
+                ): mixed => $operation(),
+            );
 
         $container->set(
             FirmwareBinaryArchiveStorageInterface::class,
