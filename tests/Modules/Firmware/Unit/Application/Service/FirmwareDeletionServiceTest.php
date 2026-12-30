@@ -23,9 +23,13 @@ use App\Modules\Firmware\Application\Service\FirmwareBinaryArchiveService;
 use App\Modules\Firmware\Application\Service\FirmwareDeletionService;
 use App\Modules\Firmware\Application\Service\FirmwareIntegrityAssessmentService;
 use App\Modules\Firmware\Domain\Entity\Firmware;
+use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -37,12 +41,23 @@ final class FirmwareDeletionServiceTest extends TestCase
     {
         $projectId = Uuid::v4()->toRfc4122();
         $deviceId = Uuid::v4()->toRfc4122();
-        $firmware = Firmware::create($projectId, $deviceId, 'Test', new FirmwareVersion('1.0.0'));
+        $firmware = Firmware::create(
+            $projectId,
+            $deviceId,
+            'Test',
+            new FirmwareVersion('1.0.0'),
+        );
 
         $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
-        $firmwares->method('findById')->with($firmware->getId())->willReturn($firmware);
-        $firmwares->method('findByIdForUpdate')->with($firmware->getId())->willReturn($firmware);
-        $firmwares->expects(self::once())->method('save')->with($firmware);
+        $firmwares->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+        $firmwares->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+        $firmwares->expects(self::exactly(2))
+            ->method('save')
+            ->with($firmware);
 
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
         $transaction->method('transactional')->willReturnCallback(
@@ -50,9 +65,12 @@ final class FirmwareDeletionServiceTest extends TestCase
         );
 
         $sources = $this->createMock(FirmwareArtifactStorageInterface::class);
-        $sources->expects(self::once())->method('deleteForFirmware')->with($firmware->getId());
+        $sources->expects(self::once())
+            ->method('deleteForFirmware')
+            ->with($firmware->getId());
 
         $buildStorage = $this->createMock(BuildArtifactStorageInterface::class);
+
         $buildJobs = $this->createMock(BuildJobRepositoryInterface::class);
         $buildJobs->method('hasActiveByProjectAndFirmware')->willReturn(false);
         $buildJobs->method('countByProjectAndFirmware')->willReturn(0);
@@ -62,12 +80,15 @@ final class FirmwareDeletionServiceTest extends TestCase
         $deployments->method('hasActiveByProjectAndFirmware')->willReturn(false);
 
         $devices = $this->createMock(DeviceRepositoryInterface::class);
-        $devices->method('findByIdForUpdate')->willReturn(Device::create($projectId, new DeviceName('Device')));
+        $devices->method('findByIdForUpdate')->willReturn(
+            Device::create($projectId, new DeviceName('Device')),
+        );
 
         $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
         $attempts->method('hasActiveForFirmware')->willReturn(false);
 
         $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
         $archiveStorage->expects(self::never())->method('hasArchive');
         $archiveStorage->expects(self::never())->method('store');
@@ -101,20 +122,38 @@ final class FirmwareDeletionServiceTest extends TestCase
     {
         $projectId = Uuid::v4()->toRfc4122();
         $deviceId = Uuid::v4()->toRfc4122();
-        $firmware = Firmware::create($projectId, $deviceId, 'Corrupted firmware', new FirmwareVersion('1.0.0'));
+
+        $firmware = Firmware::create(
+            $projectId,
+            $deviceId,
+            'Corrupted firmware',
+            new FirmwareVersion('1.0.0'),
+        );
+
+        $attemptId = $this->markFirmwareAsCorrupted($firmware);
 
         $contents = 'verified-firmware-binary';
         $job = $this->createSuccessfulBuildJob($firmware, $contents);
         $events = [];
 
         $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
-        $firmwares->method('findById')->with($firmware->getId())->willReturn($firmware);
-        $firmwares->method('findByIdForUpdate')->with($firmware->getId())->willReturn($firmware);
-        $firmwares->expects(self::once())->method('save')->with($firmware)->willReturnCallback(
-            static function () use (&$events): void {
-                $events[] = 'soft_delete';
-            },
-        );
+        $firmwares->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+        $firmwares->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwares->expects(self::exactly(2))
+            ->method('save')
+            ->with($firmware)
+            ->willReturnCallback(
+                static function (Firmware $saved) use (&$events): void {
+                    $events[] = $saved->isDeletionCleanupCompleted()
+                        ? 'cleanup_complete'
+                        : 'soft_delete';
+                },
+            );
 
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
         $transaction->method('transactional')->willReturnCallback(
@@ -122,20 +161,32 @@ final class FirmwareDeletionServiceTest extends TestCase
         );
 
         $sources = $this->createMock(FirmwareArtifactStorageInterface::class);
-        $sources->expects(self::once())->method('deleteForFirmware')->with($firmware->getId());
+        $sources->expects(self::exactly(2))
+            ->method('acquireWorkerLock')
+            ->with($firmware->getId(), $attemptId)
+            ->willReturn(true);
+        $sources->expects(self::exactly(2))
+            ->method('releaseWorkerLock')
+            ->with($firmware->getId(), $attemptId);
+        $sources->expects(self::once())
+            ->method('deleteForFirmware')
+            ->with($firmware->getId());
 
         $buildStorage = $this->createMock(BuildArtifactStorageInterface::class);
         $buildStorage->expects(self::once())
             ->method('listBinaryFiles')
             ->with($job->getId())
             ->willReturn([$job->getId() . '/firmware.bin']);
+
         $buildStorage->expects(self::exactly(4))
             ->method('read')
             ->willReturnCallback(
-                static fn (BuildArtifact $artifact): ?string => $artifact->fileName === 'firmware.bin'
+                static fn (BuildArtifact $artifact): ?string =>
+                $artifact->fileName === 'firmware.bin'
                     ? $contents
                     : null,
             );
+
         $buildStorage->expects(self::once())
             ->method('deleteForBuild')
             ->with($job->getId())
@@ -154,7 +205,9 @@ final class FirmwareDeletionServiceTest extends TestCase
         $deployments->method('hasActiveByProjectAndFirmware')->willReturn(false);
 
         $devices = $this->createMock(DeviceRepositoryInterface::class);
-        $devices->method('findByIdForUpdate')->willReturn(Device::create($projectId, new DeviceName('Device')));
+        $devices->method('findByIdForUpdate')->willReturn(
+            Device::create($projectId, new DeviceName('Device')),
+        );
 
         $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
         $attempts->method('hasActiveForFirmware')->willReturn(false);
@@ -162,37 +215,53 @@ final class FirmwareDeletionServiceTest extends TestCase
         $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+
         $archiveChecks = 0;
         $archiveStorage->expects(self::exactly(2))
             ->method('hasArchive')
             ->with($firmware->getId())
-            ->willReturnCallback(static function () use (&$archiveChecks): bool {
-                ++$archiveChecks;
-                return $archiveChecks === 2;
-            });
+            ->willReturnCallback(
+                static function () use (&$archiveChecks): bool {
+                    ++$archiveChecks;
+
+                    return $archiveChecks === 2;
+                },
+            );
 
         $archiveStorage->expects(self::once())
             ->method('store')
-            ->with($firmware->getId(), self::isInstanceOf(\Generator::class))
+            ->with(
+                $firmware->getId(),
+                self::isInstanceOf(\Generator::class),
+            )
             ->willReturnCallback(
                 static function (string $firmwareId, iterable $artifacts) use (&$events): void {
                     $entries = iterator_to_array($artifacts, false);
+
                     self::assertCount(1, $entries);
                     self::assertSame('firmware.bin', $entries[0]['fileName']);
                     self::assertTrue($entries[0]['latestSuccessful']);
+
                     $events[] = 'archive_store';
                 },
             );
 
         $archiveStorage->expects(self::once())
             ->method('matches')
-            ->with($firmware->getId(), self::isInstanceOf(\Generator::class))
+            ->with(
+                $firmware->getId(),
+                self::isInstanceOf(\Generator::class),
+            )
             ->willReturnCallback(
                 static function (string $firmwareId, iterable $artifacts): bool {
                     $entries = iterator_to_array($artifacts, false);
+
                     return count($entries) === 1
                         && $entries[0]['fileName'] === 'firmware.bin'
-                        && hash_equals($entries[0]['sha256'], hash('sha256', $entries[0]['contents']));
+                        && hash_equals(
+                            $entries[0]['sha256'],
+                            hash('sha256', $entries[0]['contents']),
+                        );
                 },
             );
 
@@ -216,19 +285,41 @@ final class FirmwareDeletionServiceTest extends TestCase
         self::assertSame([$job->getId()], $result->buildJobIds);
         self::assertTrue($firmware->isDeleted());
         self::assertTrue($firmware->isDeletionCleanupCompleted());
-        self::assertSame(['archive_store', 'soft_delete', 'build_cleanup'], $events);
+
+        self::assertSame(
+            [
+                'archive_store',
+                'soft_delete',
+                'build_cleanup',
+                'cleanup_complete',
+            ],
+            $events,
+        );
     }
 
     public function testItAbortsCorruptedFirmwareDeletionWhenPhysicalBinaryInventoryDoesNotMatchMetadata(): void
     {
         $projectId = Uuid::v4()->toRfc4122();
         $deviceId = Uuid::v4()->toRfc4122();
-        $firmware = Firmware::create($projectId, $deviceId, 'Corrupted firmware', new FirmwareVersion('1.0.0'));
+
+        $firmware = Firmware::create(
+            $projectId,
+            $deviceId,
+            'Corrupted firmware',
+            new FirmwareVersion('1.0.0'),
+        );
+
+        $attemptId = $this->markFirmwareAsCorrupted($firmware);
 
         $job = $this->createSuccessfulBuildJob($firmware, 'firmware-binary');
+
         $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
-        $firmwares->method('findById')->with($firmware->getId())->willReturn($firmware);
-        $firmwares->method('findByIdForUpdate')->with($firmware->getId())->willReturn($firmware);
+        $firmwares->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+        $firmwares->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
         $firmwares->expects(self::never())->method('save');
 
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
@@ -237,6 +328,13 @@ final class FirmwareDeletionServiceTest extends TestCase
         );
 
         $sources = $this->createMock(FirmwareArtifactStorageInterface::class);
+        $sources->expects(self::once())
+            ->method('acquireWorkerLock')
+            ->with($firmware->getId(), $attemptId)
+            ->willReturn(true);
+        $sources->expects(self::once())
+            ->method('releaseWorkerLock')
+            ->with($firmware->getId(), $attemptId);
         $sources->expects(self::never())->method('deleteForFirmware');
 
         $buildStorage = $this->createMock(BuildArtifactStorageInterface::class);
@@ -256,7 +354,9 @@ final class FirmwareDeletionServiceTest extends TestCase
         $deployments->method('hasActiveByProjectAndFirmware')->willReturn(false);
 
         $devices = $this->createMock(DeviceRepositoryInterface::class);
-        $devices->method('findByIdForUpdate')->willReturn(Device::create($projectId, new DeviceName('Device')));
+        $devices->method('findByIdForUpdate')->willReturn(
+            Device::create($projectId, new DeviceName('Device')),
+        );
 
         $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
         $attempts->method('hasActiveForFirmware')->willReturn(false);
@@ -264,7 +364,10 @@ final class FirmwareDeletionServiceTest extends TestCase
         $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
-        $archiveStorage->expects(self::once())->method('hasArchive')->with($firmware->getId())->willReturn(false);
+        $archiveStorage->expects(self::once())
+            ->method('hasArchive')
+            ->with($firmware->getId())
+            ->willReturn(false);
         $archiveStorage->expects(self::never())->method('store');
         $archiveStorage->expects(self::never())->method('matches');
 
@@ -283,12 +386,47 @@ final class FirmwareDeletionServiceTest extends TestCase
 
         try {
             $service->delete($projectId, $firmware->getId());
-            self::fail('Deletion should stop when physical binary inventory does not match recorded metadata.');
+
+            self::fail(
+                'Deletion should stop when physical binary inventory does not match recorded metadata.',
+            );
         } catch (RuntimeException $exception) {
-            self::assertStringContainsString('do not match their recorded artifact metadata', $exception->getMessage());
+            self::assertStringContainsString(
+                'do not match their recorded artifact metadata',
+                $exception->getMessage(),
+            );
         }
 
         self::assertFalse($firmware->isDeleted());
+    }
+
+    private function markFirmwareAsCorrupted(Firmware $firmware): string
+    {
+        $attemptId = FirmwareGenerationAttemptId::generate();
+
+        $configuration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32dev',
+            'platformio',
+            'arduino',
+        );
+
+        $snapshot = new FirmwareGenerationSnapshot([
+            'test_fixture' => 'generation-history-without-configuration-revision',
+        ]);
+
+        $firmware->queueGeneration(
+            $configuration,
+            $snapshot,
+            $attemptId,
+        );
+
+        $firmware->failQueuedGeneration(
+            'Test fixture: generation was rejected before a configuration revision was persisted.',
+        );
+
+        return $attemptId->getValue();
     }
 
     private function createDeletionService(
@@ -303,8 +441,17 @@ final class FirmwareDeletionServiceTest extends TestCase
         FirmwareConfigurationRevisionRepositoryInterface $revisions,
         FirmwareBinaryArchiveStorageInterface $archiveStorage,
     ): FirmwareDeletionService {
-        $integrityAssessment = new FirmwareIntegrityAssessmentService($attempts, $revisions, $buildJobs);
-        $binaryArchive = new FirmwareBinaryArchiveService($buildJobs, $buildStorage, $archiveStorage);
+        $integrityAssessment = new FirmwareIntegrityAssessmentService(
+            $attempts,
+            $revisions,
+            $buildJobs,
+        );
+
+        $binaryArchive = new FirmwareBinaryArchiveService(
+            $buildJobs,
+            $buildStorage,
+            $archiveStorage,
+        );
 
         return new FirmwareDeletionService(
             $firmwares,
@@ -320,8 +467,10 @@ final class FirmwareDeletionServiceTest extends TestCase
         );
     }
 
-    private function createSuccessfulBuildJob(Firmware $firmware, string $contents): BuildJob
-    {
+    private function createSuccessfulBuildJob(
+        Firmware $firmware,
+        string $contents,
+    ): BuildJob {
         $job = BuildJob::create(
             $firmware->getId(),
             $firmware->getProjectId(),
@@ -338,7 +487,12 @@ final class FirmwareDeletionServiceTest extends TestCase
         );
 
         $job->start();
-        $job->succeed(BuildResult::success(100, artifacts: [$artifact]));
+        $job->succeed(
+            BuildResult::success(
+                100,
+                artifacts: [$artifact],
+            ),
+        );
 
         return $job;
     }
