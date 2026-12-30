@@ -22,6 +22,11 @@ use App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareSourceGener
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
+use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
+use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
+use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
+use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 
 final class Esp32FirmwareGenerationIntegrationTest extends TestCase
 {
@@ -52,11 +57,40 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
             'features' => [],
         ]);
 
+        $revision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $configuration,
+        );
+
+        $firmware->applyConfigurationRevision($revision);
+
+        $attemptId = FirmwareGenerationAttemptId::generate();
+
+        $attempt = FirmwareGenerationAttempt::create(
+            $firmware->getId(),
+            $revision->getId(),
+            $snapshot,
+            $attemptId,
+        );
+
+        $firmware->queueGeneration(
+            $configuration,
+            $snapshot,
+            $attemptId,
+        );
+
         $repository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
         $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
         $artifactStorage = $this->createMock(FirmwareArtifactStorageInterface::class);
         $librarySourceProvider = $this->createMock(FirmwareLibrarySourceProviderInterface::class);
-        $librarySourceProvider->method('provide')->willReturn([]);
+
+        $librarySourceProvider
+            ->method('provide')
+            ->with($snapshot)
+            ->willReturn([]);
 
         $repository
             ->method('findById')
@@ -70,31 +104,40 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
 
         $repository
             ->method('save')
-            ->willReturnCallback(static function (Firmware $savedFirmware): void {
-                // The in-memory aggregate is the test persistence boundary.
-            });
+            ->willReturnCallback(
+                static function (Firmware $savedFirmware): void {
+                },
+            );
+
+        $attemptRepository
+            ->method('findByIdForUpdate')
+            ->with($attemptId->getValue())
+            ->willReturn($attempt);
+
+        $attemptRepository
+            ->method('save')
+            ->willReturnCallback(
+                static function (FirmwareGenerationAttempt $savedAttempt): void {
+                },
+            );
 
         $contextProvider
-            ->expects(self::once())
-            ->method('createSnapshot')
-            ->with(
-                $firmware->getProjectId(),
-                $firmware->getDeviceId(),
-            )
-            ->willReturn($snapshot);
+            ->expects(self::never())
+            ->method('createSnapshot');
 
         $artifactStorage
             ->expects(self::once())
             ->method('acquireWorkerLock')
             ->with(
                 $firmware->getId(),
-                self::isType('string'),
+                $attemptId->getValue(),
             )
             ->willReturn(true);
 
         $storedFiles = [];
 
-        $artifactStorage->expects(self::exactly(5))
+        $artifactStorage
+            ->expects(self::exactly(5))
             ->method('store')
             ->willReturnCallback(
                 static function (
@@ -111,7 +154,6 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
             ->method('releaseWorkerLock');
 
         $generator = new Esp32ArduinoSourceGenerator();
-
         $router = new FirmwareSourceGeneratorRouter([$generator]);
 
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
@@ -125,6 +167,7 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
         $heartbeatService = new FirmwareGenerationHeartbeatService(
             $repository,
             $transaction,
+            $attemptRepository,
         );
 
         $service = new FirmwareGenerationService(
@@ -136,22 +179,26 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
             $heartbeatService,
             $transaction,
             $this->createPlatformLookup(),
+            $attemptRepository,
+            $revisionRepository,
         );
 
         $result = $service->generate(
             $firmware->getId(),
             $configuration,
+            $attemptId,
         );
 
         self::assertSame($firmware, $result);
         self::assertSame('generated', $result->getStatus()->value);
+        self::assertSame('GENERATED', $attempt->getStatus()->value);
         self::assertCount(5, $storedFiles);
 
         self::assertArrayHasKey('platformio.ini', $storedFiles);
         self::assertArrayHasKey('media_box_16MB.csv', $storedFiles);
         self::assertArrayHasKey('src/main.cpp', $storedFiles);
         self::assertArrayHasKey('omni-firmware-manifest.json', $storedFiles);
-        self::assertArrayHasKey('include/omni/communication/uart_config.hpp', $storedFiles,);
+        self::assertArrayHasKey('include/omni/communication/uart_config.hpp', $storedFiles);
 
         self::assertNotNull($result->getManifestChecksum());
         self::assertNotNull($result->getGeneratedAt());

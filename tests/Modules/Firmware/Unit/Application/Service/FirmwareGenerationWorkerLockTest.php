@@ -19,6 +19,12 @@ use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Uid\Uuid;
+use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
+use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
+use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
+use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 
 final class FirmwareGenerationWorkerLockTest extends TestCase
 {
@@ -40,7 +46,38 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
             [],
         );
 
+        $snapshot = new FirmwareGenerationSnapshot([
+            'project_id' => $firmware->getProjectId(),
+            'device_id' => $firmware->getDeviceId(),
+            'features' => [],
+        ]);
+
+        $revision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $configuration,
+        );
+
+        $firmware->applyConfigurationRevision($revision);
+
+        $attemptId = FirmwareGenerationAttemptId::generate();
+
+        $attempt = FirmwareGenerationAttempt::create(
+            $firmware->getId(),
+            $revision->getId(),
+            $snapshot,
+            $attemptId,
+        );
+
+        $firmware->queueGeneration(
+            $configuration,
+            $snapshot,
+            $attemptId,
+        );
+
         $repository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
         $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
         $sourceGenerator = $this->createMock(FirmwareSourceGeneratorInterface::class);
         $artifactStorage = $this->createMock(FirmwareArtifactStorageInterface::class);
@@ -55,6 +92,18 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
 
         $repository
             ->expects(self::never())
+            ->method('findByIdForUpdate');
+
+        $repository
+            ->expects(self::never())
+            ->method('save');
+
+        $attemptRepository
+            ->expects(self::never())
+            ->method('findByIdForUpdate');
+
+        $attemptRepository
+            ->expects(self::never())
             ->method('save');
 
         $contextProvider
@@ -65,12 +114,16 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
             ->expects(self::never())
             ->method('generate');
 
+        $librarySourceProvider
+            ->expects(self::never())
+            ->method('provide');
+
         $artifactStorage
             ->expects(self::once())
             ->method('acquireWorkerLock')
             ->with(
                 $firmware->getId(),
-                self::isType('string'),
+                $attemptId->getValue(),
             )
             ->willReturn(false);
 
@@ -81,6 +134,7 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
         $heartbeatService = new FirmwareGenerationHeartbeatService(
             $repository,
             $transaction,
+            $attemptRepository,
         );
 
         $service = new FirmwareGenerationService(
@@ -92,12 +146,15 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
             $heartbeatService,
             $transaction,
             $this->createPlatformLookup(),
+            $attemptRepository,
+            $revisionRepository,
         );
 
         try {
             $service->generate(
                 $firmware->getId(),
                 $configuration,
+                $attemptId,
             );
 
             self::fail('Generation should fail when the worker lock is unavailable.');
@@ -106,16 +163,24 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
                 'worker lock could not be acquired',
                 $exception->getMessage(),
             );
-        } catch (\Throwable $e) {
         }
 
         self::assertSame(
-            'draft',
+            'queued',
             $firmware->getStatus()->value,
-            'The firmware must remain in DRAFT when lock acquisition fails.',
+            'The firmware must remain QUEUED when worker lock acquisition fails.',
         );
 
-        self::assertNull($firmware->getGenerationAttemptId());
+        self::assertTrue(
+            $firmware->getGenerationAttemptId()?->equals($attemptId),
+        );
+
+        self::assertSame(
+            'QUEUED',
+            $attempt->getStatus()->value,
+            'The persisted attempt must remain QUEUED until a worker starts it.',
+        );
+
         self::assertNull($firmware->getGenerationStartedAt());
     }
 

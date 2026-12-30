@@ -26,6 +26,11 @@ use App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareSourceGener
 use App\Modules\Firmware\Infrastructure\Generation\Generator\InternetRadioFeatureSourceGenerator;
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
 use PHPUnit\Framework\TestCase;
+use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
+use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
+use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
+use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 
 final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
 {
@@ -93,10 +98,36 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
             ],
         ]);
 
+        $revision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $configuration,
+        );
+
+        $firmware->applyConfigurationRevision($revision);
+
+        $attemptId = FirmwareGenerationAttemptId::generate();
+
+        $attempt = FirmwareGenerationAttempt::create(
+            $firmware->getId(),
+            $revision->getId(),
+            $snapshot,
+            $attemptId,
+        );
+
+        $firmware->queueGeneration(
+            $configuration,
+            $snapshot,
+            $attemptId,
+        );
+
         $repository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
         $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
         $artifactStorage = $this->createMock(FirmwareArtifactStorageInterface::class);
         $librarySourceProvider = $this->createMock(FirmwareLibrarySourceProviderInterface::class);
+
         $header = '#pragma once' . "\n";
         $implementation = '#include "Audio.h"' . "\n";
 
@@ -114,6 +145,7 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
                     $implementation,
                 ),
             ]);
+
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
 
         $repository
@@ -124,9 +156,7 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
         $repository
             ->method('findByIdForUpdate')
             ->with($firmware->getId())
-            ->willReturnCallback(
-                static fn (): Firmware => $firmware,
-            );
+            ->willReturn($firmware);
 
         $repository
             ->method('save')
@@ -135,11 +165,21 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
                 },
             );
 
+        $attemptRepository
+            ->method('findByIdForUpdate')
+            ->with($attemptId->getValue())
+            ->willReturn($attempt);
+
+        $attemptRepository
+            ->method('save')
+            ->willReturnCallback(
+                static function (FirmwareGenerationAttempt $savedAttempt): void {
+                },
+            );
+
         $contextProvider
-            ->expects(self::once())
-            ->method('createSnapshot')
-            ->with($projectId, $deviceId)
-            ->willReturn($snapshot);
+            ->expects(self::never())
+            ->method('createSnapshot');
 
         $transaction
             ->method('transactional')
@@ -152,6 +192,7 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
         $artifactStorage
             ->expects(self::once())
             ->method('acquireWorkerLock')
+            ->with($firmware->getId(), $attemptId->getValue())
             ->willReturn(true);
 
         $artifactStorage
@@ -182,6 +223,7 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
         $heartbeatService = new FirmwareGenerationHeartbeatService(
             $repository,
             $transaction,
+            $attemptRepository,
         );
 
         $generationService = new FirmwareGenerationService(
@@ -193,23 +235,31 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
             $heartbeatService,
             $transaction,
             $this->createPlatformLookup(),
+            $attemptRepository,
+            $revisionRepository,
         );
 
         $result = $generationService->generate(
             $firmware->getId(),
             $configuration,
+            $attemptId,
         );
 
         self::assertSame($firmware, $result);
         self::assertSame(FirmwareStatus::GENERATED, $result->getStatus());
+        self::assertSame('GENERATED', $attempt->getStatus()->value);
 
         self::assertArrayHasKey('platformio.ini', $storedFiles);
         self::assertArrayHasKey('src/main.cpp', $storedFiles);
         self::assertArrayHasKey('omni-firmware-manifest.json', $storedFiles);
-        self::assertArrayHasKey('include/omni/features/internet_radio_config.hpp', $storedFiles,);
-        self::assertArrayHasKey('lib/omni-user-11111111-1111-4111-8111-111111111111/ESP32-audioI2S/src/Audio.h', $storedFiles,);
-        self::assertArrayHasKey('lib/omni-user-11111111-1111-4111-8111-111111111111/ESP32-audioI2S/src/Audio.cpp', $storedFiles,);
-        self::assertStringContainsString('https://example.com/radio-stream', $storedFiles['include/omni/features/internet_radio_config.hpp']->getContent(),);
+        self::assertArrayHasKey('include/omni/features/internet_radio_config.hpp', $storedFiles);
+        self::assertArrayHasKey('lib/omni-user-11111111-1111-4111-8111-111111111111/ESP32-audioI2S/src/Audio.h', $storedFiles);
+        self::assertArrayHasKey('lib/omni-user-11111111-1111-4111-8111-111111111111/ESP32-audioI2S/src/Audio.cpp', $storedFiles);
+
+        self::assertStringContainsString(
+            'https://example.com/radio-stream',
+            $storedFiles['include/omni/features/internet_radio_config.hpp']->getContent(),
+        );
     }
 
     private function createPlatformLookup(): PlatformLookupInterface
