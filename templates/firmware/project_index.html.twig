@@ -143,25 +143,15 @@
                             <a class="firmware-action-button" href="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download build files (.zip)'|trans }}</a>
                         {% endif %}
 
-                        <p>
-                            <a class="firmware-action-button" href="{{ path('app_project_firmware_show', {
-                                '_locale': locale,
-                                'projectId': project.id,
-                                'firmwareId': firmware.id
-                            }) }}">
-                                {{ 'View firmware'|trans }}
-                            </a>
-                        </p>
+                        {% if not firmware.deleted %}
+                            <p>
+                                <a class="firmware-action-button" href="{{ path('app_project_firmware_show', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">{{ 'View firmware'|trans }}</a>
+                            </p>
 
-                        <p>
-                            <a class="firmware-action-button" href="{{ path('app_project_deployment_index', {
-                                '_locale': locale,
-                                'projectId': project.id,
-                                'firmwareId': firmware.id
-                            }) }}">
-                                {{ 'View deployments'|trans }}
-                            </a>
-                        </p>
+                            <p>
+                                <a class="firmware-action-button" href="{{ path('app_project_deployment_index', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">{{ 'View deployments'|trans }}</a>
+                            </p>
+                        {% endif %}
 
                         <p>
                             {{ 'Firmware ID'|trans }}:
