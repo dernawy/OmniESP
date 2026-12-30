@@ -440,10 +440,8 @@
 /* PlatformIO catalog retrieval indicators */
 
 .firmware-build-configuration .firmware-version-select-control {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.65rem;
+    position: relative;
+    display: block;
     min-width: 0;
 }
 
@@ -512,8 +510,8 @@
    Position only its indicator over the select control. */
 .firmware-board-select-control [data-board-indicator] {
     position: absolute;
-    top: 50%;
-    right: 0.75rem;
+    top: 1.195rem;
+    right: 2.1rem;
     z-index: 1;
     transform: translateY(-50%);
     pointer-events: none;
@@ -521,8 +519,8 @@
 
 .firmware-version-select-control [data-version-indicator] {
     position: absolute;
-    top: 50%;
-    right: 0.75rem;
+    top: 1.195rem;
+    right: 2.1rem;
     z-index: 1;
     transform: translateY(-50%);
     pointer-events: none;
