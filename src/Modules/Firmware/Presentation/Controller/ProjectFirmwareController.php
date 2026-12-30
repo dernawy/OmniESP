@@ -543,7 +543,9 @@ final class ProjectFirmwareController extends AbstractController
     }
 
     #[Route('/{firmwareId}/build', name: 'build', methods: ['POST'])]
-    public function build(Request $request, string $_locale, string $projectId, string $firmwareId,): Response {
+    public function build(Request $request, string $_locale, string $projectId, string $firmwareId): Response
+    {
+        $isAjax = $request->isXmlHttpRequest();
 
         $this->getEditableProject($projectId);
 
@@ -553,23 +555,32 @@ final class ProjectFirmwareController extends AbstractController
             throw $this->createNotFoundException('Firmware not found.');
         }
 
-        if (!$this->isCsrfTokenValid('submit_project_firmware_build_' . $firmwareId, (string) $request->request->get('_token'),)) {
+        if (!$this->isCsrfTokenValid(
+            'submit_project_firmware_build_' . $firmwareId,
+            (string) $request->request->get('_token'),
+        )) {
+            if ($isAjax) {
+                return new JsonResponse([
+                    'error' => 'Your request could not be verified. Refresh the page and try again.',
+                ], Response::HTTP_FORBIDDEN, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
         try {
+            $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId);
 
-            $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId,);
-
-            $environment = trim((string) $request->request->get('environment', ''),);
+            $environment = trim((string) $request->request->get('environment', ''));
 
             if ($firmware->getStatus()->canStartGeneration()) {
+                $platformVersion = trim((string) $request->request->get('platform_version', ''));
+                $boardId = trim((string) $request->request->get('board', ''));
 
-                $platformVersion = trim((string) $request->request->get('platform_version', ''),);
-
-                $boardId = trim((string) $request->request->get('board', ''),);
-
-                $this->assertSupportedPlatformBoard($platformVersion, $boardId,);
+                $this->assertSupportedPlatformBoard($platformVersion, $boardId);
 
                 $target = new BuildTarget('ESP32', $environment);
 
@@ -586,56 +597,117 @@ final class ProjectFirmwareController extends AbstractController
                     ],
                 );
 
-                $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration,);
+                $queued = $this->firmwareGenerationSubmission->submit(
+                    $firmwareId,
+                    $configuration,
+                );
 
                 if ($queued->getStatus() !== FirmwareStatus::QUEUED) {
-                    throw new DomainException('Firmware source generation was not queued successfully.',);
+                    throw new DomainException(
+                        'Firmware source generation was not queued successfully.',
+                    );
                 }
 
-                $this->addFlash('success', 'Firmware source generation was queued. Generate firmware will be available when source generation completes.',);
-            }
-            elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
-
+                $this->addFlash(
+                    'success',
+                    'Firmware source generation was queued. Generate firmware will be available when source generation completes.',
+                );
+            } elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
                 $configuration = $firmware->getGenerationConfiguration();
 
                 if ($configuration === null) {
-                    throw new DomainException('The firmware has no saved generation configuration.',);
+                    throw new DomainException(
+                        'The firmware has no saved generation configuration.',
+                    );
                 }
 
                 $savedEnvironment = $configuration->options['build_environment'] ?? null;
 
-                $environment = is_string($savedEnvironment) && $savedEnvironment !== '' ? $savedEnvironment : $environment;
+                if (is_string($savedEnvironment) && $savedEnvironment !== '') {
+                    $environment = $savedEnvironment;
+                }
 
-                $target = new BuildTarget(strtoupper($configuration->platformCode), $environment,);
+                $target = new BuildTarget(
+                    strtoupper($configuration->platformCode),
+                    $environment,
+                );
 
                 $user = $this->getUser();
 
                 if (!$user instanceof User) {
-                    throw $this->createAccessDeniedException('Authentication is required.',);
+                    if ($isAjax) {
+                        return new JsonResponse([
+                            'error' => 'Your session has expired. Sign in again and retry the build.',
+                        ], Response::HTTP_UNAUTHORIZED, [
+                            'Cache-Control' => 'private, no-store',
+                            'X-Content-Type-Options' => 'nosniff',
+                        ]);
+                    }
+
+                    throw $this->createAccessDeniedException('Authentication is required.');
                 }
 
-                $job = $this->buildSubmission->submit($firmware->getId(), $projectId, $target, $user->getId(),);
+                $job = $this->buildSubmission->submit(
+                    $firmware->getId(),
+                    $projectId,
+                    $target,
+                    $user->getId(),
+                );
 
-                if ($request->isXmlHttpRequest()) {
-
+                if ($isAjax) {
                     return new JsonResponse([
                         'jobId' => $job->getId(),
                         'status' => $job->getStatus()->value,
+                    ], Response::HTTP_ACCEPTED, [
+                        'Cache-Control' => 'private, no-store',
+                        'X-Content-Type-Options' => 'nosniff',
                     ]);
                 }
 
-                $this->addFlash('success', sprintf('Build job "%s" is QUEUED.', $job->getId()),);
+                $this->addFlash(
+                    'success',
+                    sprintf('Build job "%s" is QUEUED.', $job->getId()),
+                );
+            } else {
+                throw new DomainException(
+                    'Firmware must be a draft or generated source before this action can continue.',
+                );
             }
-            else
-            {
-                throw new DomainException('Firmware must be a draft or generated source before this action can continue.',);
+        } catch (DomainException | \InvalidArgumentException $exception) {
+            if ($isAjax) {
+                return new JsonResponse([
+                    'error' => $exception->getMessage(),
+                ], Response::HTTP_UNPROCESSABLE_ENTITY, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
             }
-        }
-        catch (DomainException | \InvalidArgumentException | RuntimeException $exception) {
-            $this->addFlash('error', $exception->getMessage());
-        }
-        catch (Throwable $exception) {
 
+            $this->addFlash('error', $exception->getMessage());
+        } catch (RuntimeException $exception) {
+            $this->logger->warning(
+                'Firmware build submission could not be completed.',
+                [
+                    'exception' => $exception,
+                    'firmware_id' => $firmwareId,
+                    'project_id' => $projectId,
+                ],
+            );
+
+            if ($isAjax) {
+                return new JsonResponse([
+                    'error' => 'The build service is temporarily unavailable. Please try again.',
+                ], Response::HTTP_SERVICE_UNAVAILABLE, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+
+            $this->addFlash(
+                'error',
+                'The build service is temporarily unavailable. Please try again.',
+            );
+        } catch (Throwable $exception) {
             $this->logger->error(
                 'Firmware build workflow could not be submitted.',
                 [
@@ -645,7 +717,19 @@ final class ProjectFirmwareController extends AbstractController
                 ],
             );
 
-            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.',);
+            if ($isAjax) {
+                return new JsonResponse([
+                    'error' => 'The operation failed unexpectedly. Check the application logs.',
+                ], Response::HTTP_INTERNAL_SERVER_ERROR, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
+            }
+
+            $this->addFlash(
+                'error',
+                'The operation failed unexpectedly. Check the application logs.',
+            );
         }
 
         return $this->redirectToRoute('app_project_firmware_index', [
