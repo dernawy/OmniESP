@@ -508,8 +508,9 @@
     content: "!";
 }
 
-.firmware-board-select-control,
-.firmware-selector-indicator {
+/* Keep the board selector in the normal layout.
+   Position only its indicator over the select control. */
+.firmware-board-select-control [data-board-indicator] {
     position: absolute;
     top: 50%;
     right: 0.75rem;
