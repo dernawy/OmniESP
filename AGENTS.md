@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 23:19 (Europe/Paris) --- AGENTS.md version 21**
+**Last updated: 2026-12-30 23:55 (Europe/Paris) --- AGENTS.md version 23**
 
 # OmniESP Project Instructions
 
@@ -193,32 +193,55 @@ success/failure, and build queue submission together.
     `PLATFORMIO_CORE_DIR=/opt/platformio`, so installed platforms and
     packages survive container removal and can be reused by subsequent
     build containers.
--   Board-catalog discovery is not a firmware build and must not use
-    direct PlatformIO Registry archive downloads. The Registry requires
-    package installation through PlatformIO Core; use the existing
-    isolated PlatformIO Docker runtime to install the exact selected
-    `platformio/espressif32@<version>` package into a dedicated temporary
-    Core/package-storage directory mounted only for that catalog request.
+-   PlatformIO configuration discovery is not a firmware build and must
+    not use direct PlatformIO Registry archive downloads. Use the existing
+    isolated PlatformIO Docker runtime and PlatformIO Core to install the
+    exact selected `platformio/espressif32@<version>` package into a
+    dedicated temporary Core/package-storage directory on a cache miss.
     Never mount or write to the persistent firmware-build cache for
-    catalog discovery.
--   Install only the exact requested platform package needed to read board
-    definitions; skip unrelated platform dependencies such as framework
-    and toolchain packages when the PlatformIO CLI supports doing so.
-    Verify the installed package manifest identifies the requested
-    platform and exact version before reading any board definitions.
--   Read and validate board JSON definitions from the installed platform
-    package without trusting package paths or manifest contents. Enforce
-    archive/package file-count, size, path, JSON, and duplicate-identifier
-    limits. Cache only the normalized board catalog separately, keyed by
-    platform identifier and exact version.
--   Remove the temporary Core/package-storage directory after processing,
-    including on timeout, command failure, malformed package, or catalog
-    parsing failure. Do not retain downloaded platform archives or
-    package dependencies from board-catalog discovery.
--   Preserve the exact Registry-selected version. Never fall back to a
-    different version if installation or verification fails. Return a
-    safe actionable catalog error and keep diagnostic command output in
-    protected logs.
+    discovery.
+-   Store normalized PlatformIO discovery data in a dedicated persistent,
+    versioned directory shared by all users:
+    `var/build/platform-catalog/espressif32/<exact-version>/`.
+    Keep it independent of `var/build/platformio-cache`, which remains
+    reserved for actual firmware compilation and its PlatformIO packages.
+-   Cache verified platform metadata, board JSON definitions, supported
+    framework metadata, and discovered default partition-table data.
+    Key every entry by the exact platform identifier and version. Never
+    reuse data from another version or silently substitute a version.
+-   On a cache miss, tell the user that platform data is being downloaded
+    for the first time. Show a loading/download indicator and truthful
+    progress stages until the data has been verified and stored.
+-   On a cache hit, show a distinct cache/retrieval indicator and message,
+    such as `Platform data found in cache. Retrieving...`. Do not show a
+    first-time download message or repeat the package download.
+-   Expose distinct accessible progress stages for checking, downloading,
+    downloaded, retrieving, cached retrieval, success, and error. Use
+    status announcements and readable messages; do not fabricate a
+    percentage when reliable byte-level progress is unavailable.
+-   Verify the installed platform manifest identifies the exact requested
+    platform and version before reading package data. Resolve supported
+    framework package metadata from that exact platform version and
+    discover its default partition-table data using the exact compatible
+    framework package; do not infer defaults from another version.
+-   Validate cached manifests, exact versions, file paths, file sizes,
+    JSON, and checksums before using cached data. Enforce package and
+    catalog file-count, size, path, JSON, and duplicate-identifier limits.
+    Write cache entries atomically and coordinate concurrent requests so
+    no user can observe a partially populated entry.
+-   If cache data is missing, corrupt, or incompatible, never report it as
+    a cache hit or ready. Rebuild it from the exact requested version or
+    fail safely with an actionable error. Never silently substitute a
+    different version; keep diagnostic command output in protected logs.
+-   Remove temporary Core/package-storage directories after processing,
+    including on timeout, command failure, malformed package, or cache
+    population failure. Do not retain downloaded package archives or
+    dependencies in the discovery cache; retain only verified normalized
+    discovery data.
+-   Install the exact platform version selected in the immutable firmware
+    configuration into the persistent build cache only when a firmware
+    compilation job requires it. Reuse an already installed exact version
+    and its dependencies. Never silently substitute another version.
 -   Install the exact platform version selected in the immutable
     firmware configuration only when a firmware compilation job
     requires it. Reuse an already installed exact version and its
@@ -1164,7 +1187,7 @@ These results establish automated service and HTTP coverage. They do not replace
 ### 14.3 Remaining acceptance checks
 
 -   [x] **Step 2.9 --- Full application regression.** The user reported the complete PHPUnit suite passing across all modules: **1,055 tests, 4,232 assertions, 0 failures, 0 errors, 6 skipped** (PHPUnit 11.5.58; PHP 8.2.12; runtime 41.332 seconds).
--   [ ] **Step 2.10 --- Browser end-to-end verification.** The user confirmed normal firmware deletion, deleted-history display, corrupted firmware deletion with binary preservation, successful `firmware.bin` and ZIP downloads, repeat ZIP download persistence, and explicit permanent archive deletion. The browser test for retrying incomplete cleanup is **Pending for a future opportunity** because the user currently has no firmware in the incomplete-cleanup state; do not manufacture a failure or alter real firmware files merely to create this condition. Authorization-failure behavior in the browser also remains pending. Automated HTTP coverage for project ownership and CSRF rejection is recorded above; it does not replace these browser checks.
+-   [ ] **Step 2.10 --- Browser end-to-end verification.** The user confirmed normal firmware deletion, deleted-history display, corrupted firmware deletion with binary preservation, successful `firmware.bin` and ZIP downloads, repeat ZIP download persistence, and explicit permanent archive deletion. The user also confirmed that the `View firmware` and `View deployments` buttons are hidden for deleted firmware. **Browser retry of incomplete cleanup — Pending / pinned:** no suitable firmware currently exists in the incomplete-cleanup state; do not manufacture a failure or alter real firmware files merely to create this condition. **Browser authorization-failure check — Pending / pinned:** the user currently has no second account available to perform this check. Automated HTTP coverage for project ownership and CSRF rejection is recorded above; it does not replace these browser checks.
 -   [x] **Step 2.11 --- Symlink security verification.** The user ran `testItRejectsASymbolicLinkAsTheFirmwareLockFile` from an elevated PowerShell session after the ordinary Windows run was skipped because symbolic-link creation was not permitted. The elevated run executed successfully: **1 test, 3 assertions, 0 skipped, 0 failures**. This confirms rejection of the symlinked firmware lock-file path. Keep the ordinary Windows skip documented as an environment permission limitation.
 
 **Step 2.9 verification:** Completed based on the user's full-suite output on 2026-12-30: **1,056 tests, 4,236 assertions, 0 failures, 0 errors, 6 skipped**, runtime 42.531 seconds. The six skipped tests remain documented; the run reported no failures or errors.
