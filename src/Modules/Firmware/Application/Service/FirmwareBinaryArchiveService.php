@@ -120,6 +120,10 @@ final readonly class FirmwareBinaryArchiveService
                     );
                 }
 
+                if (strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION)) !== 'bin') {
+                    continue;
+                }
+
                 $expectedRelativePath = $job->getId() . '/' . $artifact->fileName;
                 $actualRelativePath = str_replace('\\', '/', $artifact->relativePath);
 
@@ -127,10 +131,6 @@ final readonly class FirmwareBinaryArchiveService
                     throw new RuntimeException(
                         'A binary artifact references a different build directory. The archive was not created.',
                     );
-                }
-
-                if (strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION)) !== 'bin') {
-                    continue;
                 }
 
                 $contents = $this->buildStorage->read($artifact);
