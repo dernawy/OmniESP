@@ -291,22 +291,40 @@
                                     {{ 'The database history will remain. Generated source and compiled files will be removed.'|trans }}
                                 </p>
 
-                                <h5>{{ 'Download binaries before deletion'|trans }}</h5>
+                                {% if firmware.status.value == 'draft' and firmwareBuilds is empty %}
+                                    <h5>{{ 'Draft firmware version'|trans }}</h5>
 
-                                {% if latestSuccessfulBuild %}
                                     <p>
-                                        <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
-                                            {{ 'Download latest firmware.bin'|trans }}
-                                        </a>
+                                        {{ 'This firmware version is still a draft. No compiled firmware binaries have been created, so there are no .bin or .zip files to download. You can safely delete this draft.'|trans }}
                                     </p>
-                                {% endif %}
+                                {% else %}
+                                    <h5>{{ 'Download binaries before deletion'|trans }}</h5>
 
-                                {% if firmwareBuilds is not empty %}
-                                    <p>
-                                        <a class="firmware-action-button" href="{{ path('app_project_firmware_download_binaries', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
-                                            {{ 'Download all .bin files (.zip)'|trans }}
-                                        </a>
-                                    </p>
+                                    {% if latestSuccessfulBuild %}
+                                        <p>
+                                            <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                                {{ 'Download latest firmware.bin'|trans }}
+                                            </a>
+                                        </p>
+                                    {% endif %}
+
+                                    {% if firmwareBuilds is not empty %}
+                                        <p>
+                                            <a class="firmware-action-button" href="{{ path('app_project_firmware_download_binaries', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                                {{ 'Download all .bin files (.zip)'|trans }}
+                                            </a>
+                                        </p>
+                                    {% endif %}
+
+                                    {% if not latestSuccessfulBuild and firmwareBuilds is empty %}
+                                        <p>
+                                            {{ 'No compiled firmware binaries are available for download. You can continue deleting this firmware version.'|trans }}
+                                        </p>
+                                    {% else %}
+                                        <p>
+                                            {{ 'Downloads must finish before you confirm deletion. Normal firmware deletion does not preserve a permanent binary archive.'|trans }}
+                                        </p>
+                                    {% endif %}
                                 {% endif %}
 
                                 <p>
