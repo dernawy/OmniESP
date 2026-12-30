@@ -572,13 +572,18 @@ final class ProjectFirmwareController extends AbstractController
             throw $this->createNotFoundException('Firmware not found.');
         }
 
+        $maximumBuildJobs = 500;
+        $maximumBinaryFiles = 1000;
+        $maximumBinaryFileBytes = 25 * 1024 * 1024;
+        $maximumTotalBinaryBytes = 100 * 1024 * 1024;
+
         $totalJobs = $this->buildJobs->countByProjectAndFirmware($projectId, $firmwareId,);
 
-        if ($totalJobs > 500) {
+        if ($totalJobs > $maximumBuildJobs) {
             throw new ServiceUnavailableHttpException(null, 'The complete build history is too large to prepare safely.',);
         }
 
-        $jobs = $this->buildJobs->findAllByProjectAndFirmware($projectId, $firmwareId, 500,);
+        $jobs = $this->buildJobs->findAllByProjectAndFirmware($projectId, $firmwareId, $maximumBuildJobs,);
 
         if (count($jobs) !== $totalJobs) {
             throw new ServiceUnavailableHttpException(null, 'The complete build history could not be retrieved.',);
@@ -588,21 +593,23 @@ final class ProjectFirmwareController extends AbstractController
             throw new ServiceUnavailableHttpException(null, 'ZIP support is unavailable.',);
         }
 
-        $temporary = tempnam(sys_get_temp_dir(), 'omniesp-firmware-binaries-');
+        $temporary = tempnam(sys_get_temp_dir(), 'omniesp-firmware-binaries-',);
 
         if ($temporary === false) {
-            throw new RuntimeException('Unable to prepare the binary download.');
+            throw new RuntimeException('Unable to prepare the binary download.',);
         }
 
+        $zip = new \ZipArchive();
         $zipOpened = false;
+        $keepTemporaryFile = false;
         $binaryCount = 0;
+        $totalBinaryBytes = 0;
+        $entryNames = [];
 
         try {
 
-            $zip = new \ZipArchive();
-
             if ($zip->open($temporary, \ZipArchive::OVERWRITE) !== true) {
-                throw new RuntimeException('Unable to create the binary ZIP.');
+                throw new RuntimeException('Unable to create the binary ZIP.',);
             }
 
             $zipOpened = true;
@@ -625,8 +632,23 @@ final class ProjectFirmwareController extends AbstractController
                         continue;
                     }
 
+                    ++$binaryCount;
+
+                    if ($binaryCount > $maximumBinaryFiles) {
+                        throw new RuntimeException('The firmware has more than 1,000 binary files. The download was stopped.',);
+                    }
+
+                    if ($artifact->sizeBytes < 0 || $artifact->sizeBytes > $maximumBinaryFileBytes) {
+                        throw new RuntimeException(sprintf('Binary artifact "%s" exceeds the 25 MB per-file download limit.', $artifact->fileName,),);
+                    }
+
+                    if ($artifact->sizeBytes > $maximumTotalBinaryBytes - $totalBinaryBytes) {
+                        throw new RuntimeException('The firmware binaries exceed the 100 MB total download limit.',);
+                    }
+
                     $expectedPath = $job->getId() . '/' . $artifact->fileName;
-                    $actualPath = str_replace('\\', '/', $artifact->relativePath);
+
+                    $actualPath = str_replace('\\', '/', $artifact->relativePath,);
 
                     if ($actualPath !== $expectedPath) {
                         throw new RuntimeException('A binary artifact references an unexpected build directory.',);
@@ -634,30 +656,39 @@ final class ProjectFirmwareController extends AbstractController
 
                     $recordedPaths[] = $actualPath;
 
+                    // read() verifies the artifact against its stored metadata.
+                    // Only one artifact's contents are held here at a time.
                     $contents = $this->buildArtifactStorage->read($artifact);
 
-                    if ($contents === null) {
+                    if ($contents === null || strlen($contents) !== $artifact->sizeBytes || !hash_equals(strtolower($artifact->sha256), hash('sha256', $contents),)) {
                         throw new RuntimeException(sprintf('Binary artifact "%s" could not be verified.', $artifact->fileName,),);
                     }
 
                     $entryName = sprintf('builds/%s/%s', $job->getId(), $artifact->fileName,);
 
+                    if (isset($entryNames[$entryName])) {
+                        throw new RuntimeException('Duplicate binary archive entry detected.',);
+                    }
+
                     if (!$zip->addFromString($entryName, $contents)) {
                         throw new RuntimeException('A binary artifact could not be added to the ZIP.',);
                     }
 
-                    ++$binaryCount;
+                    $entryNames[$entryName] = true;
+                    $totalBinaryBytes += strlen($contents);
+
+                    unset($contents);
                 }
 
-                // Do not silently omit physical binaries that have no matching
-                // BuildArtifact metadata.
+                // Reject unregistered physical .bin files instead of silently
+                // omitting them from the download.
                 $physicalPaths = $this->buildArtifactStorage->listBinaryFiles($job->getId(),);
 
                 sort($recordedPaths, SORT_STRING);
                 sort($physicalPaths, SORT_STRING);
 
                 if ($recordedPaths !== $physicalPaths) {
-                    throw new RuntimeException(sprintf('The physical binaries for build "%s" do not match their recorded metadata.', $job->getId(),),);
+                    throw new RuntimeException(sprintf('The physical binaries for build "%s" do not match their recorded artifact metadata.', $job->getId(),),);
                 }
             }
 
@@ -666,23 +697,36 @@ final class ProjectFirmwareController extends AbstractController
             }
 
             if (!$zip->close()) {
-                throw new RuntimeException('Unable to finalize the binary ZIP.');
+                throw new RuntimeException('Unable to finalize the binary ZIP.',);
             }
 
             $zipOpened = false;
 
-            $contents = file_get_contents($temporary);
-
-            if ($contents === false) {
-                throw new RuntimeException('Unable to read the completed binary ZIP.');
+            if (!is_file($temporary) || is_link($temporary) || !is_readable($temporary)) {
+                throw new RuntimeException('The completed binary ZIP is unavailable.',);
             }
 
-            return new Response($contents, Response::HTTP_OK, [
-                'Content-Type' => 'application/zip',
-                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-binaries.zip',),
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            $zipSize = filesize($temporary);
+
+            if ($zipSize === false || $zipSize <= 0) {
+                throw new RuntimeException('The completed binary ZIP is empty or could not be verified.',);
+            }
+
+            $response = new BinaryFileResponse($temporary);
+
+            $response->setContentDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-binaries.zip',);
+
+            $response->headers->set('Content-Type', 'application/zip',);
+
+            $response->headers->set('Cache-Control', 'private, no-store',);
+
+            $response->headers->set('X-Content-Type-Options', 'nosniff',);
+
+            // Symfony removes the temporary ZIP after it has been sent.
+            $response->deleteFileAfterSend(true);
+            $keepTemporaryFile = true;
+
+            return $response;
         }
         finally {
 
@@ -690,26 +734,22 @@ final class ProjectFirmwareController extends AbstractController
                 $zip->close();
             }
 
-            if (is_file($temporary)) {
+            if (!$keepTemporaryFile && is_file($temporary)) {
                 @unlink($temporary);
             }
         }
     }
 
     #[Route('/{firmwareId}/archive/bin', name: 'download_archived_bin', methods: ['GET'])]
-    public function downloadArchivedBinary(
-        string $projectId,
-        string $firmwareId,
-    ): Response {
+    public function downloadArchivedBinary(string $projectId, string $firmwareId,): Response {
+
         $this->getEditableProject($projectId);
         $this->getProjectFirmware($firmwareId, $projectId);
 
         $contents = $this->binaryArchive->readLatestBinary($firmwareId);
 
         if ($contents === null) {
-            throw $this->createNotFoundException(
-                'No preserved latest successful firmware.bin is available.',
-            );
+            throw $this->createNotFoundException('No preserved latest successful firmware.bin is available.',);
         }
 
         return new Response($contents, Response::HTTP_OK, [
