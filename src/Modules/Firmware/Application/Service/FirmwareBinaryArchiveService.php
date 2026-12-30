@@ -39,6 +39,14 @@ final readonly class FirmwareBinaryArchiveService
      */
     public function archive(Firmware $firmware): bool
     {
+        return $this->archiveStorage->synchronized(
+            $firmware->getId(),
+            fn (): bool => $this->archiveWhileLocked($firmware),
+        );
+    }
+
+    private function archiveWhileLocked(Firmware $firmware): bool
+    {
         $projectId = $firmware->getProjectId();
         $firmwareId = $firmware->getId();
 
