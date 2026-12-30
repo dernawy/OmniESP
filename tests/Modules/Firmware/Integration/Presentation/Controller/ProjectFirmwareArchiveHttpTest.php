@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Modules\Firmware\Integration\Presentation\Controller;
 
-use App\Modules\Device\Domain\ValueObject\DeviceName;
 use App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface;
 use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
-use App\Modules\Project\Application\Service\ProjectAccessAuthorizationService;
 use App\Modules\Project\Domain\Entity\Project;
 use App\Modules\Project\Domain\Repository\ProjectMemberRepositoryInterface;
 use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
@@ -17,8 +15,10 @@ use App\Modules\Project\Domain\ValueObject\ProjectDescription;
 use App\Modules\Project\Domain\ValueObject\ProjectMetadata;
 use App\Modules\Project\Domain\ValueObject\ProjectName;
 use App\Modules\Project\Domain\ValueObject\ProjectTypeCode;
+use App\Modules\Security\Infrastructure\Authentication\Provider\PlatformUserProvider;
 use App\Modules\User\Domain\Entity\User;
 use App\Modules\User\Domain\Enum\UserStatus;
+use App\Modules\User\Domain\Repository\UserRepositoryInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\AbstractBrowser;
@@ -38,6 +38,12 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
     private Firmware $firmware;
 
+    /** @var array<string, User> */
+    private array $users = [];
+
+    /** @var array<string, Firmware> */
+    private array $firmwares = [];
+
     private FirmwareBinaryArchiveStorageInterface&MockObject $archiveStorage;
 
     private CsrfTokenManagerInterface&MockObject $csrfTokenManager;
@@ -52,6 +58,7 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         $this->client = static::createClient();
 
         $this->owner = $this->createActiveUser('archive-owner');
+        $this->users[$this->owner->getId()] = $this->owner;
 
         $this->project = Project::create(
             $this->owner->getId(),
@@ -70,8 +77,32 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
         // Archived download routes must continue working after soft deletion.
         $this->firmware->markDeleted();
+        $this->firmwares[$this->firmware->getId()] = $this->firmware;
 
         $container = static::getContainer();
+
+        $userRepository = $this->createMock(UserRepositoryInterface::class);
+        $userRepository
+            ->method('findById')
+            ->willReturnCallback(
+                fn (string $userId): ?User => $this->users[$userId] ?? null,
+            );
+        $userRepository
+            ->method('findByLoginIdentifier')
+            ->willReturnCallback(function (string $identifier): ?User {
+                foreach ($this->users as $user) {
+                    if (
+                        $user->getUserIdentifier() === strtolower(trim($identifier))
+                        || $user->getUsername() === strtolower(trim($identifier))
+                    ) {
+                        return $user;
+                    }
+                }
+
+                return null;
+            });
+
+        $container->set(UserRepositoryInterface::class, $userRepository);
 
         $projectRepository = $this->createMock(ProjectRepositoryInterface::class);
         $projectRepository
@@ -88,14 +119,14 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
         $container->set(ProjectMemberRepositoryInterface::class, $memberRepository);
 
+        // Install this repository once. Individual tests add records to the
+        // map instead of trying to replace an already initialized service.
         $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
         $firmwareRepository
             ->method('findById')
-            ->willReturnCallback(function (string $firmwareId): ?Firmware {
-                return $firmwareId === $this->firmware->getId()
-                    ? $this->firmware
-                    : null;
-            });
+            ->willReturnCallback(
+                fn (string $firmwareId): ?Firmware => $this->firmwares[$firmwareId] ?? null,
+            );
 
         $container->set(FirmwareRepositoryInterface::class, $firmwareRepository);
 
@@ -166,7 +197,7 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
             (string) $response->headers->get('Content-Disposition'),
         );
         self::assertSame(
-            'private, no-store',
+            'max-age=0, must-revalidate, no-store, private',
             $response->headers->get('Cache-Control'),
         );
     }
@@ -216,6 +247,7 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
     public function testAnotherUserCannotDownloadTheProjectsArchivedBinary(): void
     {
         $attacker = $this->createActiveUser('archive-attacker');
+        $this->users[$attacker->getId()] = $attacker;
 
         $this->client->loginUser($attacker);
 
@@ -244,16 +276,7 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
             new FirmwareVersion('2.0.0'),
         );
 
-        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
-        $firmwareRepository
-            ->method('findById')
-            ->with($foreignFirmware->getId())
-            ->willReturn($foreignFirmware);
-
-        static::getContainer()->set(
-            FirmwareRepositoryInterface::class,
-            $firmwareRepository,
-        );
+        $this->firmwares[$foreignFirmware->getId()] = $foreignFirmware;
 
         $this->archiveStorage
             ->expects(self::never())
@@ -332,16 +355,7 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
             new FirmwareVersion('3.0.0'),
         );
 
-        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
-        $firmwareRepository
-            ->method('findById')
-            ->with($activeFirmware->getId())
-            ->willReturn($activeFirmware);
-
-        static::getContainer()->set(
-            FirmwareRepositoryInterface::class,
-            $firmwareRepository,
-        );
+        $this->firmwares[$activeFirmware->getId()] = $activeFirmware;
 
         $this->archiveStorage
             ->expects(self::never())
@@ -427,7 +441,11 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
         return static::getContainer()
             ->get('router')
-            ->generate($routeName, $parameters, UrlGeneratorInterface::ABSOLUTE_PATH);
+            ->generate(
+                $routeName,
+                $parameters,
+                UrlGeneratorInterface::ABSOLUTE_PATH,
+            );
     }
 
     private function archiveDeletionTokenId(): string
