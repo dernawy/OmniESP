@@ -7,7 +7,10 @@ namespace App\Modules\Firmware\Application\Contract;
 interface FirmwareBinaryArchiveStorageInterface
 {
     /**
-     * @param list<array{
+     * Each item contains one binary's contents and integrity metadata.
+     * Implementations must process entries incrementally.
+     *
+     * @param iterable<array{
      *     buildJobId: string,
      *     fileName: string,
      *     contents: string,
@@ -16,10 +19,13 @@ interface FirmwareBinaryArchiveStorageInterface
      *     latestSuccessful: bool
      * }> $artifacts
      */
-    public function store(string $firmwareId, array $artifacts): void;
+    public function store(string $firmwareId, iterable $artifacts): void;
 
     /**
-     * @param list<array{
+     * Compares an existing archive with an incrementally supplied artifact
+     * sequence. Implementations must not retain all binary contents.
+     *
+     * @param iterable<array{
      *     buildJobId: string,
      *     fileName: string,
      *     contents: string,
@@ -28,7 +34,7 @@ interface FirmwareBinaryArchiveStorageInterface
      *     latestSuccessful: bool
      * }> $artifacts
      */
-    public function matches(string $firmwareId, array $artifacts): bool;
+    public function matches(string $firmwareId, iterable $artifacts): bool;
 
     public function readLatestBinary(string $firmwareId): ?string;
 

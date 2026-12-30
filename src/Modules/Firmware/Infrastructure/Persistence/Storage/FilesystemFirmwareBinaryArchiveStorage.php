@@ -13,24 +13,21 @@ use ZipArchive;
 
 final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareBinaryArchiveStorageInterface
 {
-    public function __construct(
-        private string $archiveRoot,
-    ) {
+    public function __construct(private string $archiveRoot,) {
+
         if (trim($this->archiveRoot) === '') {
             throw new RuntimeException('Firmware binary archive root cannot be empty.');
         }
     }
 
-    public function store(string $firmwareId, array $artifacts): void
+    public function store(string $firmwareId, iterable $artifacts): void
     {
         $this->assertFirmwareId($firmwareId);
 
-        if ($artifacts === []) {
-            throw new RuntimeException('There are no binary artifacts to archive.');
-        }
-
         if (!class_exists(ZipArchive::class)) {
-            throw new RuntimeException('PHP ZIP support is required to archive firmware binaries.');
+            throw new RuntimeException(
+                'PHP ZIP support is required to archive firmware binaries.',
+            );
         }
 
         $this->ensureRoot();
@@ -38,13 +35,17 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         $root = realpath($this->archiveRoot);
 
         if ($root === false) {
-            throw new RuntimeException('Unable to resolve firmware archive storage.');
+            throw new RuntimeException(
+                'Unable to resolve firmware archive storage.',
+            );
         }
 
         $destination = $root . DIRECTORY_SEPARATOR . $firmwareId;
 
         if (file_exists($destination) || is_link($destination)) {
-            throw new RuntimeException('A firmware binary archive already exists.');
+            throw new RuntimeException(
+                'A firmware binary archive already exists.',
+            );
         }
 
         $temporaryDirectory = $root
@@ -55,24 +56,64 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             . bin2hex(random_bytes(12));
 
         if (!mkdir($temporaryDirectory, 0700)) {
-            throw new RuntimeException('Unable to create temporary firmware archive storage.');
+            throw new RuntimeException(
+                'Unable to create temporary firmware archive storage.',
+            );
         }
 
-        $zipPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
+        $zipPath = $temporaryDirectory
+            . DIRECTORY_SEPARATOR
+            . 'firmware-binaries.zip';
+
+        $zip = new ZipArchive();
+        $zipOpened = false;
         $latestBinary = null;
         $latestBinaryChecksum = null;
         $manifestFiles = [];
         $zipEntries = [];
+        $entryNames = [];
+        $binaryCount = 0;
+        $totalBinaryBytes = 0;
 
         try {
-            $zip = new ZipArchive();
-
-            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-                throw new RuntimeException('Unable to create the firmware binary ZIP.');
+            if (
+                $zip->open(
+                    $zipPath,
+                    ZipArchive::CREATE | ZipArchive::OVERWRITE,
+                ) !== true
+            ) {
+                throw new RuntimeException(
+                    'Unable to create the firmware binary ZIP.',
+                );
             }
+
+            $zipOpened = true;
 
             foreach ($artifacts as $index => $artifact) {
                 $this->validateArtifact($artifact);
+
+                ++$binaryCount;
+
+                if ($binaryCount > 1000) {
+                    throw new RuntimeException(
+                        'The firmware archive exceeds the 1,000 binary-file limit.',
+                    );
+                }
+
+                if ($artifact['sizeBytes'] > 25 * 1024 * 1024) {
+                    throw new RuntimeException(
+                        'A binary artifact exceeds the 25 MB per-file archive limit.',
+                    );
+                }
+
+                if (
+                    $artifact['sizeBytes']
+                    > 100 * 1024 * 1024 - $totalBinaryBytes
+                ) {
+                    throw new RuntimeException(
+                        'The firmware archive exceeds the 100 MB total binary limit.',
+                    );
+                }
 
                 $contents = $artifact['contents'];
                 $checksum = hash('sha256', $contents);
@@ -80,7 +121,10 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
 
                 if (
                     $size !== $artifact['sizeBytes']
-                    || !hash_equals(strtolower($artifact['sha256']), $checksum)
+                    || !hash_equals(
+                        strtolower($artifact['sha256']),
+                        $checksum,
+                    )
                 ) {
                     throw new RuntimeException(
                         sprintf(
@@ -97,19 +141,25 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                     $artifact['fileName'],
                 );
 
-                if (isset($zipEntries[$entryName])) {
-                    throw new RuntimeException('Duplicate binary archive entry detected.');
+                if (isset($entryNames[$entryName])) {
+                    throw new RuntimeException(
+                        'Duplicate binary archive entry detected.',
+                    );
                 }
 
                 if (!$zip->addFromString($entryName, $contents)) {
-                    throw new RuntimeException('Unable to add a binary artifact to the ZIP.');
+                    throw new RuntimeException(
+                        'Unable to add a binary artifact to the ZIP.',
+                    );
                 }
 
+                // Retain metadata only. Do not retain binary contents.
                 $zipEntries[$entryName] = [
-                    'contents' => $contents,
                     'sha256' => $checksum,
                     'sizeBytes' => $size,
                 ];
+
+                $entryNames[$entryName] = true;
 
                 $manifestFiles[] = [
                     'build_job_id' => strtolower($artifact['buildJobId']),
@@ -127,19 +177,37 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                         );
                     }
 
+                    // At most one binary is retained separately, and it is
+                    // already bounded by the 25 MB per-file limit.
                     $latestBinary = $contents;
                     $latestBinaryChecksum = $checksum;
                 }
+
+                $totalBinaryBytes += $size;
+
+                unset($contents);
+            }
+
+            if ($binaryCount === 0) {
+                throw new RuntimeException(
+                    'There are no binary artifacts to archive.',
+                );
             }
 
             if (!$zip->close()) {
-                throw new RuntimeException('Unable to finalize the firmware binary ZIP.');
+                throw new RuntimeException(
+                    'Unable to finalize the firmware binary ZIP.',
+                );
             }
+
+            $zipOpened = false;
 
             $this->verifyZip($zipPath, $zipEntries);
 
             if ($latestBinary !== null) {
-                $binaryPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'firmware.bin';
+                $binaryPath = $temporaryDirectory
+                    . DIRECTORY_SEPARATOR
+                    . 'firmware.bin';
 
                 $this->writeSecureFile($binaryPath, $latestBinary);
 
@@ -152,7 +220,9 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                     || !hash_equals($latestBinaryChecksum, $storedChecksum)
                     || $storedSize !== strlen($latestBinary)
                 ) {
-                    throw new RuntimeException('The latest firmware binary failed verification.');
+                    throw new RuntimeException(
+                        'The latest firmware binary failed verification.',
+                    );
                 }
             }
 
@@ -160,7 +230,9 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             $zipSize = filesize($zipPath);
 
             if ($zipChecksum === false || $zipSize === false) {
-                throw new RuntimeException('Unable to verify the completed firmware ZIP.');
+                throw new RuntimeException(
+                    'Unable to verify the completed firmware ZIP.',
+                );
             }
 
             $manifest = [
@@ -181,7 +253,10 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
 
             $manifestContents = json_encode(
                 $manifest,
-                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                JSON_THROW_ON_ERROR
+                | JSON_PRETTY_PRINT
+                | JSON_UNESCAPED_UNICODE
+                | JSON_UNESCAPED_SLASHES,
             );
 
             $this->writeSecureFile(
@@ -190,9 +265,15 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             );
 
             if (!rename($temporaryDirectory, $destination)) {
-                throw new RuntimeException('Unable to finalize the permanent firmware archive.');
+                throw new RuntimeException(
+                    'Unable to finalize the permanent firmware archive.',
+                );
             }
         } finally {
+            if ($zipOpened) {
+                $zip->close();
+            }
+
             if (is_dir($temporaryDirectory)) {
                 $this->removeTemporaryDirectory($temporaryDirectory);
             }
@@ -209,7 +290,7 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
      *     latestSuccessful: bool
      * }> $artifacts
      */
-    public function matches(string $firmwareId, array $artifacts): bool
+    public function matches(string $firmwareId, iterable $artifacts): bool
     {
         $directory = $this->resolveArchiveDirectory($firmwareId);
 
@@ -217,41 +298,84 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             return false;
         }
 
-        if ($artifacts === []) {
-            return false;
-        }
-
         $manifest = $this->readManifest($directory);
 
-        if (!isset($manifest['files']) || !is_array($manifest['files']) || !isset($manifest['zip']) || !is_array($manifest['zip'])) {
-            throw new RuntimeException('The existing firmware archive manifest is incomplete.',);
+        if (
+            !isset($manifest['files'])
+            || !is_array($manifest['files'])
+            || !isset($manifest['zip'])
+            || !is_array($manifest['zip'])
+        ) {
+            throw new RuntimeException(
+                'The existing firmware archive manifest is incomplete.',
+            );
         }
 
         $expectedFiles = [];
         $expectedZipEntries = [];
-        $latestBinary = null;
-        $latestBinaryChecksum = null;
+        $latestBinaryMetadata = null;
+        $entryNames = [];
+        $binaryCount = 0;
+        $totalBinaryBytes = 0;
 
         foreach ($artifacts as $index => $artifact) {
             $this->validateArtifact($artifact);
+
+            ++$binaryCount;
+
+            if ($binaryCount > 1000) {
+                throw new RuntimeException(
+                    'The expected archive exceeds the 1,000 binary-file limit.',
+                );
+            }
+
+            if ($artifact['sizeBytes'] > 25 * 1024 * 1024) {
+                throw new RuntimeException(
+                    'A binary artifact exceeds the 25 MB per-file archive limit.',
+                );
+            }
+
+            if (
+                $artifact['sizeBytes']
+                > 100 * 1024 * 1024 - $totalBinaryBytes
+            ) {
+                throw new RuntimeException(
+                    'The expected archive exceeds the 100 MB total binary limit.',
+                );
+            }
 
             $contents = $artifact['contents'];
             $checksum = hash('sha256', $contents);
             $size = strlen($contents);
 
-            if ($size !== $artifact['sizeBytes'] || !hash_equals(strtolower($artifact['sha256']), $checksum,)) {
-                throw new RuntimeException('The expected binary artifact failed integrity verification.',);
-            }
-
-            $entryName = sprintf('builds/%s/%04d-%s', strtolower($artifact['buildJobId']), $index, $artifact['fileName'],);
-
-            if (isset($expectedZipEntries[$entryName])) {
+            if (
+                $size !== $artifact['sizeBytes']
+                || !hash_equals(
+                    strtolower($artifact['sha256']),
+                    $checksum,
+                )
+            ) {
                 throw new RuntimeException(
-                    'Duplicate binary archive entry detected.',);
+                    'The expected binary artifact failed integrity verification.',
+                );
             }
+
+            $entryName = sprintf(
+                'builds/%s/%04d-%s',
+                strtolower($artifact['buildJobId']),
+                $index,
+                $artifact['fileName'],
+            );
+
+            if (isset($entryNames[$entryName])) {
+                throw new RuntimeException(
+                    'Duplicate binary archive entry detected.',
+                );
+            }
+
+            $entryNames[$entryName] = true;
 
             $expectedZipEntries[$entryName] = [
-                'contents' => $contents,
                 'sha256' => $checksum,
                 'sizeBytes' => $size,
             ];
@@ -266,65 +390,88 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             ];
 
             if ($artifact['latestSuccessful']) {
-
-                if ($latestBinary !== null) {
-                    throw new RuntimeException('More than one latest successful firmware binary was selected.',);
+                if ($latestBinaryMetadata !== null) {
+                    throw new RuntimeException(
+                        'More than one latest successful firmware binary was selected.',
+                    );
                 }
 
-                $latestBinary = $contents;
-                $latestBinaryChecksum = $checksum;
+                $latestBinaryMetadata = [
+                    'file_name' => 'firmware.bin',
+                    'size_bytes' => $size,
+                    'sha256' => $checksum,
+                ];
             }
+
+            $totalBinaryBytes += $size;
+
+            unset($contents);
+        }
+
+        if ($binaryCount === 0) {
+            return false;
         }
 
         if ($manifest['files'] !== $expectedFiles) {
             return false;
         }
 
-        $expectedLatestMetadata = $latestBinary === null
-            ? null
-            : [
-                'file_name' => 'firmware.bin',
-                'size_bytes' => strlen($latestBinary),
-                'sha256' => $latestBinaryChecksum,
-            ];
-
-        if (($manifest['latest_binary'] ?? null) !== $expectedLatestMetadata) {
+        if (($manifest['latest_binary'] ?? null) !== $latestBinaryMetadata) {
             return false;
         }
 
-        if (($manifest['zip']['file_name'] ?? null) !== 'firmware-binaries.zip') {
+        if (
+            ($manifest['zip']['file_name'] ?? null)
+            !== 'firmware-binaries.zip'
+        ) {
             return false;
         }
 
-        // Verify the stored ZIP's own size and SHA-256 first.
-        $zipContents = $this->readZip($firmwareId);
+        // Verify ZIP metadata using filesystem hashing. Do not load the
+        // complete ZIP into memory.
+        $zipPath = $this->getZipFilePath($firmwareId);
 
-        if ($zipContents === null) {
+        if ($zipPath === null) {
             return false;
         }
 
-        // Then verify every ZIP entry against the expected source contents.
-        $zipPath = $directory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
-        $this->verifyZip($zipPath, $expectedZipEntries,);
+        $this->verifyZip($zipPath, $expectedZipEntries);
 
-        if ($latestBinary === null) {
+        $latestBinaryPath = $directory
+            . DIRECTORY_SEPARATOR
+            . 'firmware.bin';
 
-            $binaryPath = $directory . DIRECTORY_SEPARATOR . 'firmware.bin';
-
-            if (file_exists($binaryPath) || is_link($binaryPath)) {
+        if ($latestBinaryMetadata === null) {
+            if (
+                file_exists($latestBinaryPath)
+                || is_link($latestBinaryPath)
+            ) {
                 return false;
             }
 
             return true;
         }
 
-        $storedLatestBinary = $this->readLatestBinary($firmwareId);
-
-        if ($storedLatestBinary === null || strlen($storedLatestBinary) !== strlen($latestBinary) || !hash_equals($latestBinaryChecksum, hash('sha256', $storedLatestBinary),) || !hash_equals($latestBinary, $storedLatestBinary)) {
+        if (
+            is_link($latestBinaryPath)
+            || !is_file($latestBinaryPath)
+            || !is_readable($latestBinaryPath)
+        ) {
             return false;
         }
 
-        return true;
+        $storedSize = filesize($latestBinaryPath);
+        $storedChecksum = hash_file('sha256', $latestBinaryPath);
+
+        return (
+            $storedSize !== false
+            && $storedChecksum !== false
+            && $storedSize === $latestBinaryMetadata['size_bytes']
+            && hash_equals(
+                $latestBinaryMetadata['sha256'],
+                $storedChecksum,
+            )
+        );
     }
 
     public function readLatestBinary(string $firmwareId): ?string
@@ -497,17 +644,40 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         $this->removeTemporaryDirectory($resolved);
     }
 
+
+    /**
+     * @param array<string, array{sha256: string, sizeBytes: int}> $expectedEntries
+     */
     private function verifyZip(string $zipPath, array $expectedEntries): void
     {
+        if (
+            is_link($zipPath)
+            || !is_file($zipPath)
+            || !is_readable($zipPath)
+        ) {
+            throw new RuntimeException(
+                'The completed firmware ZIP is unavailable.',
+            );
+        }
+
         $zip = new ZipArchive();
 
-        if ($zip->open($zipPath, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
-            throw new RuntimeException('The completed firmware ZIP is invalid.');
+        if (
+            $zip->open(
+                $zipPath,
+                ZipArchive::RDONLY | ZipArchive::CHECKCONS,
+            ) !== true
+        ) {
+            throw new RuntimeException(
+                'The completed firmware ZIP is invalid.',
+            );
         }
 
         try {
             if ($zip->numFiles !== count($expectedEntries)) {
-                throw new RuntimeException('The completed firmware ZIP has an unexpected entry count.');
+                throw new RuntimeException(
+                    'The completed firmware ZIP has an unexpected entry count.',
+                );
             }
 
             foreach ($expectedEntries as $entryName => $expected) {
@@ -516,12 +686,20 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                 if (
                     $contents === false
                     || strlen($contents) !== $expected['sizeBytes']
-                    || !hash_equals($expected['sha256'], hash('sha256', $contents))
+                    || !hash_equals(
+                        $expected['sha256'],
+                        hash('sha256', $contents),
+                    )
                 ) {
                     throw new RuntimeException(
-                        sprintf('ZIP entry "%s" failed integrity verification.', $entryName),
+                        sprintf(
+                            'ZIP entry "%s" failed integrity verification.',
+                            $entryName,
+                        ),
                     );
                 }
+
+                unset($contents);
             }
         } finally {
             $zip->close();
