@@ -277,6 +277,9 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
     }
 
+    /**
+     * @throws \ReflectionException
+     */
     public function testBinaryDownloadEndpointsRequireProjectEditAccessAndFirmwareOwnership(): void
     {
         foreach ([
@@ -300,7 +303,10 @@ final class ProjectFirmwareControllerTest extends TestCase
         }
     }
 
-    public function testArchivedBinaryDownloadsRemainAvailableAfterFirmwareSoftDeletion(): void
+    /**
+     * @throws \ReflectionException
+     */
+    public function testArchivedBinaryDownloadsRequireFirmwareSoftDeletion(): void
     {
         foreach ([
                      'downloadArchivedBinary',
@@ -311,19 +317,29 @@ final class ProjectFirmwareControllerTest extends TestCase
             self::assertStringContainsString(
                 '$this->getProjectFirmware($firmwareId, $projectId);',
                 $source,
+                $methodName,
             );
 
-            self::assertStringNotContainsString(
+            self::assertStringContainsString(
                 '$firmware->isDeleted()',
                 $source,
                 sprintf(
-                    'The preserved archive download must remain available after soft deletion (%s).',
+                    'Archived downloads must only be available after firmware soft deletion (%s).',
                     $methodName,
                 ),
+            );
+
+            self::assertStringContainsString(
+                '$this->createNotFoundException(',
+                $source,
+                $methodName,
             );
         }
     }
 
+    /**
+     * @throws \ReflectionException
+     */
     public function testOrdinaryBinaryDownloadRejectsDeletedFirmware(): void
     {
         $source = $this->getControllerMethodSource('downloadAllBinaries');
@@ -379,6 +395,9 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
     }
 
+    /**
+     * @throws \ReflectionException
+     */
     public function testPermanentArchiveDeletionRequiresCsrfAndExplicitConfirmation(): void
     {
         $source = $this->getControllerMethodSource('deleteBinaryArchive');
