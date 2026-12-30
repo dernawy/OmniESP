@@ -358,7 +358,7 @@
                                         <input type="hidden" name="_token" value="{{ csrf_token('delete_firmware_binary_archive_' ~ firmware.id) }}">
 
                                         <label>
-                                            <input type="checkbox" required>
+                                            <input type="checkbox" name="confirmation" value="yes" required>
                                             {{ 'I understand that the preserved binaries will be permanently deleted.'|trans }}
                                         </label>
 
@@ -369,6 +369,28 @@
                                 </details>
                             </section>
                         {% endif %}
+
+                        {% if firmware.deleted and firmware.deletionCleanupPending %}
+
+                            <section class="firmware-cleanup-pending" role="status">
+
+                                <h4>{{ 'Firmware file cleanup pending'|trans }}</h4>
+
+                                <p>
+                                    {{ 'The firmware remains deleted, but some generated source or build files could not yet be removed. Its preserved binary archive is not affected.'|trans }}
+                                </p>
+
+                                <form method="post" action="{{ path('app_project_firmware_retry_deletion_cleanup', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('retry_firmware_deletion_cleanup_' ~ firmware.id) }}">
+
+                                    <button type="submit">{{ 'Retry file cleanup'|trans }}</button>
+
+                                </form>
+
+                            </section>
+
+                        {% endif %}
+
                     </article>
 
                     <hr>

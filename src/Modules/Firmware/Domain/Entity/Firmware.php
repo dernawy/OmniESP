@@ -135,6 +135,9 @@ final class Firmware
     #[ORM\Column(name: 'deleted_at', type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $deletedAt = null;
 
+    #[ORM\Column(name: 'deletion_cleanup_completed', type: 'boolean', nullable: true)]
+    private ?bool $deletionCleanupCompleted = null;
+
     private function __construct(string $projectId, string $deviceId, string $name, FirmwareVersion $version) {
         $projectId = strtolower(trim($projectId));
         $deviceId = strtolower(trim($deviceId));
@@ -205,7 +208,39 @@ final class Firmware
         if ($this->status === FirmwareStatus::QUEUED || $this->status === FirmwareStatus::GENERATING) {
             throw new \DomainException('Firmware cannot be deleted while source generation is active.');
         }
-        $this->deletedAt ??= new \DateTimeImmutable();
+
+        if ($this->deletedAt === null) {
+            $this->deletedAt = new \DateTimeImmutable();
+            $this->deletionCleanupCompleted = false;
+            $this->touch();
+        }
+    }
+
+    public function isDeletionCleanupPending(): bool
+    {
+        return $this->deletedAt !== null && $this->deletionCleanupCompleted === false;
+    }
+
+    public function isDeletionCleanupCompleted(): bool
+    {
+        return $this->deletedAt !== null && $this->deletionCleanupCompleted === true;
+    }
+
+    public function markDeletionCleanupCompleted(): void
+    {
+        if ($this->deletedAt === null) {
+            throw new \DomainException('Deletion cleanup cannot be completed before firmware deletion.');
+        }
+
+        if ($this->deletionCleanupCompleted === true) {
+            return;
+        }
+
+        if ($this->deletionCleanupCompleted !== false) {
+            throw new \DomainException('This firmware has no pending deletion-cleanup record.');
+        }
+
+        $this->deletionCleanupCompleted = true;
         $this->touch();
     }
 

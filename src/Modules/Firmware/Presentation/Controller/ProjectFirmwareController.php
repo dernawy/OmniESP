@@ -764,6 +764,10 @@ final class ProjectFirmwareController extends AbstractController
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
+        if ($request->request->get('confirmation') !== 'yes') {
+            throw $this->createAccessDeniedException('Explicit confirmation is required to permanently delete the preserved archive.',);
+        }
+
         try {
 
             if (!$this->binaryArchive->hasArchive($firmwareId)) {
@@ -1028,9 +1032,49 @@ final class ProjectFirmwareController extends AbstractController
         }
         catch (Throwable $exception) {
             $this->logger->error('Firmware files could not be fully removed.', ['firmware_id' => $firmwareId, 'exception' => $exception]);
-            $this->addFlash('error', 'The version was marked for deletion, but file cleanup needs attention.');
+            $this->addFlash('error', 'Firmware deletion could not be completed. If it has already been marked deleted, you can retry its file cleanup.',);
         }
         return $this->redirectToRoute('app_project_firmware_index', ['_locale' => $_locale, 'projectId' => $projectId]);
+    }
+
+    #[Route('/{firmwareId}/cleanup/retry', name: 'retry_deletion_cleanup', methods: ['POST'])]
+    public function retryDeletionCleanup(Request $request, string $_locale, string $projectId, string $firmwareId,): Response {
+
+        $this->getEditableProject($projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if (!$firmware->isDeleted()) {
+            throw $this->createNotFoundException('Deleted firmware not found.');
+        }
+
+        if (!$this->isCsrfTokenValid('retry_firmware_deletion_cleanup_' . $firmwareId, (string) $request->request->get('_token'),)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        try {
+
+            $this->firmwareDeletion->cleanupDeletedFirmware($projectId, $firmwareId,);
+
+            $this->addFlash('success', 'Firmware file cleanup completed successfully.',);
+        }
+        catch (DomainException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+        catch (Throwable $exception) {
+
+            $this->logger->error('Firmware deletion cleanup could not be completed.', ['firmware_id' => $firmwareId, 'exception' => $exception,],);
+
+            $this->addFlash('error', 'Firmware cleanup is still pending. You can safely retry it later.',);
+        }
+
+        return $this->redirectToRoute(
+            'app_project_firmware_index',
+            [
+                '_locale' => $_locale,
+                'projectId' => $projectId,
+            ],
+        );
     }
 
     /**
