@@ -11,6 +11,8 @@ use Psr\Cache\InvalidArgumentException;
 use Random\RandomException;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoDiscoveryCatalogCache;
+use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoDiscoveryPackageContext;
 
 final class PlatformIoBoardCatalogProviderTest extends TestCase
 {
@@ -49,7 +51,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
             );
 
             $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
-            $cache = new ArrayAdapter();
+            $cache = $this->createCatalogCache($directory);
 
             $provider = new PlatformIoBoardCatalogProvider(
                 $installer,
@@ -124,7 +126,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 new TestPlatformIoPackageInstaller($boardsDirectory),
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $espIdfBoards = $provider->getBoards('7.1.2', 'espidf');
@@ -157,7 +159,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 new TestPlatformIoPackageInstaller($boardsDirectory),
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $this->expectException(RuntimeException::class);
@@ -187,7 +189,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $this->writeBoard($nestedBoardsDirectory, 'esp32dev', ['name' => 'Duplicate ESP32 Dev Module', 'frameworks' => ['arduino'],],);
 
-            $provider = new PlatformIoBoardCatalogProvider(new TestPlatformIoPackageInstaller($boardsDirectory), new ArrayAdapter(),);
+            $provider = new PlatformIoBoardCatalogProvider(new TestPlatformIoPackageInstaller($boardsDirectory), $this->createCatalogCache($directory),);
 
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('duplicate board identifier');
@@ -216,7 +218,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 $installer,
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $this->expectException(RuntimeException::class);
@@ -244,7 +246,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 new TestPlatformIoPackageInstaller($boardsDirectory),
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $this->expectException(RuntimeException::class);
@@ -275,7 +277,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 new TestPlatformIoPackageInstaller($boardsDirectory),
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $this->expectException(RuntimeException::class);
@@ -322,7 +324,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 new TestPlatformIoPackageInstaller($boardsDirectory),
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $this->expectException(RuntimeException::class);
@@ -360,7 +362,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             $provider = new PlatformIoBoardCatalogProvider(
                 $installer,
-                new ArrayAdapter(),
+                $this->createCatalogCache($directory),
             );
 
             $firstStages = [];
@@ -397,7 +399,7 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
             self::assertSame(
                 [
                     'checking',
-                    'cached',
+                    'cached_retrieval',
                     'success',
                 ],
                 $cachedStages,
@@ -405,6 +407,204 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
             self::assertSame(1, $installer->installationCount);
         } catch (InvalidArgumentException|\JsonException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItReusesPersistentCatalogAcrossProviderInstances(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+            ]);
+
+            $cache = $this->createCatalogCache($directory);
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+
+            $firstProvider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                $cache,
+            );
+
+            self::assertCount(1, $firstProvider->getBoards('7.1.2', 'arduino'));
+            self::assertSame(1, $installer->installationCount);
+
+            // A new provider instance simulates a later request.
+            $secondProvider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                $this->createCatalogCache($directory),
+            );
+
+            self::assertCount(1, $secondProvider->getBoards('7.1.2', 'arduino'));
+            self::assertSame(
+                1,
+                $installer->installationCount,
+                'A persistent cache hit must not install the packages again.',
+            );
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     * @throws \JsonException
+     */
+    public function testItRebuildsCatalogWhenItsChecksumIsCorrupted(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+            ]);
+
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+            $cache = $this->createCatalogCache($directory);
+
+            $provider = new PlatformIoBoardCatalogProvider($installer, $cache);
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $catalogPath = $directory
+                . DIRECTORY_SEPARATOR . 'catalog-cache'
+                . DIRECTORY_SEPARATOR . 'espressif32'
+                . DIRECTORY_SEPARATOR . '7.1.2'
+                . DIRECTORY_SEPARATOR . 'catalog.json';
+
+            $catalog = json_decode(
+                file_get_contents($catalogPath),
+                true,
+                512,
+                JSON_THROW_ON_ERROR,
+            );
+
+            $catalog['checksum'] = str_repeat('0', 64);
+
+            file_put_contents(
+                $catalogPath,
+                json_encode($catalog, JSON_THROW_ON_ERROR),
+            );
+
+            $recoveredProvider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                $this->createCatalogCache($directory),
+            );
+
+            self::assertCount(
+                1,
+                $recoveredProvider->getBoards('7.1.2', 'arduino'),
+            );
+
+            self::assertSame(
+                2,
+                $installer->installationCount,
+                'A catalog with a corrupted checksum must be rebuilt.',
+            );
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItKeepsDifferentPlatformVersionsInSeparateCacheEntries(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+            ]);
+
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+            $cache = $this->createCatalogCache($directory);
+
+            $provider = new PlatformIoBoardCatalogProvider($installer, $cache);
+
+            $provider->getBoards('7.1.2', 'arduino');
+            $provider->getBoards('7.1.3', 'arduino');
+
+            self::assertSame(
+                ['7.1.2', '7.1.3'],
+                $installer->requestedVersions,
+            );
+
+            self::assertDirectoryExists(
+                $directory . DIRECTORY_SEPARATOR . 'catalog-cache'
+                . DIRECTORY_SEPARATOR . 'espressif32'
+                . DIRECTORY_SEPARATOR . '7.1.2',
+            );
+
+            self::assertDirectoryExists(
+                $directory . DIRECTORY_SEPARATOR . 'catalog-cache'
+                . DIRECTORY_SEPARATOR . 'espressif32'
+                . DIRECTORY_SEPARATOR . '7.1.3',
+            );
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItAddsFrameworkMetadataWithoutLosingExistingBoards(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+            mkdir($boardsDirectory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino', 'espidf'],
+            ]);
+
+            $this->writeBoard($boardsDirectory, 'esp32-s3-devkitc-1', [
+                'name' => 'ESP32-S3 DevKitC-1',
+                'frameworks' => ['arduino'],
+            ]);
+
+            $installer = new TestPlatformIoPackageInstaller($boardsDirectory);
+            $cache = $this->createCatalogCache($directory);
+
+            $provider = new PlatformIoBoardCatalogProvider($installer, $cache);
+
+            // First request populates the board catalog.
+            self::assertCount(2, $provider->getBoards('7.1.2'));
+
+            // Second request adds the Arduino framework package metadata.
+            self::assertCount(2, $provider->getBoards('7.1.2', 'arduino'));
+
+            // Existing board records must still be present.
+            $boards = $provider->getBoards('7.1.2');
+
+            self::assertSame(
+                ['esp32dev', 'esp32-s3-devkitc-1'],
+                array_column($boards, 'id'),
+            );
+
+            self::assertSame(2, $installer->installationCount);
         } finally {
             $this->removeTemporaryDirectory($directory);
         }
@@ -466,6 +666,12 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
 
         @rmdir($directory);
     }
+
+    private function createCatalogCache(string $directory,): PlatformIoDiscoveryCatalogCache {
+        return new PlatformIoDiscoveryCatalogCache(
+            $directory . DIRECTORY_SEPARATOR . 'catalog-cache',
+        );
+    }
 }
 
 /**
@@ -505,8 +711,58 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
         callable $callback,
         ?callable $onStage = null,
     ): mixed {
-        throw new RuntimeException(
-            'The board catalog provider test double does not support discovery contexts.',
+        ++$this->installationCount;
+        $this->requestedVersions[] = $version;
+
+        if ($onStage !== null) {
+            $onStage('downloading');
+            $onStage('downloaded');
+        }
+
+        $packageName = match ($framework) {
+            'arduino' => 'framework-arduinoespressif32',
+            'espidf' => 'framework-espidf',
+            default => 'framework-' . $framework,
+        };
+
+        $packageVersion = '4.20017.0';
+
+        $platformManifest = [
+            'name' => 'espressif32',
+            'version' => $version,
+            'frameworks' => [
+                $framework => [
+                    'package' => $packageName,
+                ],
+            ],
+            'packages' => [
+                $packageName => [
+                    'type' => 'framework',
+                    'owner' => 'platformio',
+                    'version' => '~' . $packageVersion,
+                ],
+            ],
+        ];
+
+        $frameworkManifest = [
+            'name' => $packageName,
+            'version' => $packageVersion,
+        ];
+
+        return $callback(
+            new PlatformIoDiscoveryPackageContext(
+                platformVersion: $version,
+                framework: $framework,
+                platformDirectory: dirname($this->boardsDirectory),
+                boardsDirectory: $this->boardsDirectory,
+                frameworkDirectory: dirname($this->boardsDirectory),
+                frameworkPackageName: $packageName,
+                frameworkPackageVersion: $packageVersion,
+                platformManifest: $platformManifest,
+                frameworkManifest: $frameworkManifest,
+            ),
         );
     }
+
+
 }
