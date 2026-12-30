@@ -233,21 +233,21 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
 
         self::assertStringContainsString(
             'application/zip',
-            (string) $response->getHeaders()['content-type'][0],
+            (string) $response->headers->get('Content-Type'),
         );
 
         self::assertStringContainsString(
             'firmware-binaries.zip',
-            (string) $response->getHeaders()['content-disposition'][0],
+            (string) $response->headers->get('Content-Disposition'),
         );
 
         self::assertSame(
-            'private, no-store',
-            $response->getHeaders()['cache-control'][0],
+            'max-age=0, must-revalidate, no-store, private',
+            $response->headers->get('Cache-Control'),
         );
 
-        // BinaryFileResponse streams the file; it does not expose its bytes
-        // through the BrowserKit response content.
+        // BinaryFileResponse streams the file; BrowserKit does not expose
+        // its bytes through the response content.
         self::assertFileExists($zipPath);
         self::assertSame(strlen($zipContents), filesize($zipPath));
         self::assertSame($zipContents, file_get_contents($zipPath));
