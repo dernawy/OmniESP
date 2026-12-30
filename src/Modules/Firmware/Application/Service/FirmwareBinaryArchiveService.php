@@ -113,9 +113,19 @@ final readonly class FirmwareBinaryArchiveService
             }
 
             foreach ($result->getArtifacts() as $artifact) {
+
                 if (!$artifact instanceof BuildArtifact) {
                     throw new RuntimeException(
                         'A build contains invalid artifact metadata. The archive was not created.',
+                    );
+                }
+
+                $expectedRelativePath = $job->getId() . '/' . $artifact->fileName;
+                $actualRelativePath = str_replace('\\', '/', $artifact->relativePath);
+
+                if ($actualRelativePath !== $expectedRelativePath) {
+                    throw new RuntimeException(
+                        'A binary artifact references a different build directory. The archive was not created.',
                     );
                 }
 
