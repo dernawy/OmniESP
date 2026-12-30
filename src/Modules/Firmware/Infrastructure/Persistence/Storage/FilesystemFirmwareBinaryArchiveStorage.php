@@ -367,6 +367,44 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         return $contents;
     }
 
+    public function getZipFilePath(string $firmwareId): ?string
+    {
+        $directory = $this->resolveArchiveDirectory($firmwareId);
+
+        if ($directory === null) {
+            return null;
+        }
+
+        $manifest = $this->readManifest($directory);
+        $metadata = $manifest['zip'] ?? null;
+
+        if (!is_array($metadata)) {
+            throw new RuntimeException('The firmware archive manifest has no ZIP metadata.',);
+        }
+
+        $path = $directory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
+
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('The archived firmware ZIP is unavailable.',);
+        }
+
+        $resolvedPath = realpath($path);
+        $resolvedDirectory = realpath($directory);
+
+        if ($resolvedPath === false || $resolvedDirectory === false || dirname($resolvedPath) !== $resolvedDirectory) {
+            throw new RuntimeException('The archived firmware ZIP is outside its storage directory.',);
+        }
+
+        $size = filesize($resolvedPath);
+        $checksum = hash_file('sha256', $resolvedPath);
+
+        if ($size === false || $checksum === false || !isset($metadata['size_bytes'], $metadata['sha256']) || !is_int($metadata['size_bytes']) || !is_string($metadata['sha256']) || $size !== $metadata['size_bytes'] || !hash_equals(strtolower($metadata['sha256']), $checksum)) {
+            throw new RuntimeException('The archived firmware ZIP failed integrity verification.',);
+        }
+
+        return $resolvedPath;
+    }
+
     public function readZip(string $firmwareId): ?string
     {
         $directory = $this->resolveArchiveDirectory($firmwareId);

@@ -278,6 +278,11 @@ final readonly class FirmwareBinaryArchiveService
         return $this->archiveStorage->readZip($firmwareId);
     }
 
+    public function getZipFilePath(string $firmwareId): ?string
+    {
+        return $this->archiveStorage->getZipFilePath($firmwareId);
+    }
+
     public function deleteArchive(string $firmwareId): void
     {
         $this->archiveStorage->delete($firmwareId);

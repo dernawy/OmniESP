@@ -28,6 +28,7 @@ use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
 use App\Modules\Firmware\Application\Service\FirmwareBinaryArchiveService;
 use App\Modules\User\Domain\Entity\User;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use DomainException;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoRegistryClient;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCatalogProvider;
@@ -713,40 +714,33 @@ final class ProjectFirmwareController extends AbstractController
 
         return new Response($contents, Response::HTTP_OK, [
             'Content-Type' => 'application/octet-stream',
-            'Content-Disposition' => HeaderUtils::makeDisposition(
-                HeaderUtils::DISPOSITION_ATTACHMENT,
-                'firmware.bin',
-            ),
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware.bin',),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
     #[Route('/{firmwareId}/archive/binaries', name: 'download_archived_binaries', methods: ['GET'])]
-    public function downloadArchivedBinaries(
-        string $projectId,
-        string $firmwareId,
-    ): Response {
+    public function downloadArchivedBinaries(string $projectId, string $firmwareId,): Response {
         $this->getEditableProject($projectId);
         $this->getProjectFirmware($firmwareId, $projectId);
 
-        $contents = $this->binaryArchive->readZip($firmwareId);
+        $path = $this->binaryArchive->getZipFilePath($firmwareId);
 
-        if ($contents === null) {
-            throw $this->createNotFoundException(
-                'The preserved firmware binary ZIP is unavailable.',
-            );
+        if ($path === null) {
+            throw $this->createNotFoundException('The preserved firmware binary ZIP is unavailable.',);
         }
 
-        return new Response($contents, Response::HTTP_OK, [
-            'Content-Type' => 'application/zip',
-            'Content-Disposition' => HeaderUtils::makeDisposition(
-                HeaderUtils::DISPOSITION_ATTACHMENT,
-                'firmware-binaries.zip',
-            ),
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        $response = new BinaryFileResponse($path);
+        $response->setContentDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-binaries.zip',);
+        $response->headers->set('Content-Type', 'application/zip');
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        // The preserved archive must remain available after the download.
+        $response->deleteFileAfterSend(false);
+
+        return $response;
     }
 
     #[Route('/{firmwareId}/archive/delete', name: 'delete_binary_archive', methods: ['POST'])]
