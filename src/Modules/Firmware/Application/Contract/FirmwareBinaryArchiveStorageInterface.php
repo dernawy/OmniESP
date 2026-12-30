@@ -6,6 +6,19 @@ namespace App\Modules\Firmware\Application\Contract;
 
 interface FirmwareBinaryArchiveStorageInterface
 {
+
+    /**
+     * Executes a complete archive operation under an exclusive lock scoped
+     * to one firmware ID.
+     *
+     * Lock contention must throw a retryable RuntimeException. The lock
+     * must always be released when the callback returns or throws.
+     *
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    public function synchronized(string $firmwareId, callable $operation): mixed;
     /**
      * Each item contains one binary's contents and integrity metadata.
      * Implementations must process entries incrementally.

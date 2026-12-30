@@ -324,6 +324,11 @@ final readonly class FirmwareBinaryArchiveService
 
     public function deleteArchive(string $firmwareId): void
     {
-        $this->archiveStorage->delete($firmwareId);
+        $this->archiveStorage->synchronized(
+            $firmwareId,
+            function () use ($firmwareId): void {
+                $this->archiveStorage->delete($firmwareId);
+            },
+        );
     }
 }

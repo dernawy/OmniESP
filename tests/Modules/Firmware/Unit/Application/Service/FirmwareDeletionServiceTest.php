@@ -592,6 +592,14 @@ final class FirmwareDeletionServiceTest extends TestCase
             $buildJobs,
         );
 
+        $archiveStorage->method('synchronized')
+            ->willReturnCallback(
+                static fn (
+                    string $firmwareId,
+                    callable $operation,
+                ): mixed => $operation(),
+            );
+
         $binaryArchive = new FirmwareBinaryArchiveService(
             $buildJobs,
             $buildStorage,

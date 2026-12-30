@@ -281,6 +281,89 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
     }
 
     /**
+     * Executes an archive operation while holding an exclusive lock for
+     * this firmware. Lock files deliberately remain in the storage root:
+     * deleting an archive must never delete the lock used by waiting
+     * requests.
+     *
+     * @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    public function synchronized(string $firmwareId, callable $operation): mixed
+    {
+        $this->assertFirmwareId($firmwareId);
+        $this->ensureRoot();
+
+        $root = realpath($this->archiveRoot);
+
+        if ($root === false || is_link($this->archiveRoot)) {
+            throw new RuntimeException(
+                'Unable to resolve safe firmware archive lock storage.',
+            );
+        }
+
+        $lockPath = $root
+            . DIRECTORY_SEPARATOR
+            . '.firmware-binary-archive-'
+            . strtolower($firmwareId)
+            . '.lock';
+
+        if (is_link($lockPath)) {
+            throw new RuntimeException(
+                'Refusing to use a symbolic-link firmware archive lock.',
+            );
+        }
+
+        $handle = @fopen($lockPath, 'c+b');
+
+        if ($handle === false) {
+            throw new RuntimeException(
+                'Unable to open the firmware archive lock.',
+            );
+        }
+
+        $locked = false;
+
+        try {
+            clearstatcache(true, $lockPath);
+
+            if (is_link($lockPath) || !is_file($lockPath)) {
+                throw new RuntimeException(
+                    'The firmware archive lock is not a safe regular file.',
+                );
+            }
+
+            $resolvedLockPath = realpath($lockPath);
+
+            if (
+                $resolvedLockPath === false
+                || dirname($resolvedLockPath) !== $root
+            ) {
+                throw new RuntimeException(
+                    'The firmware archive lock is outside its storage root.',
+                );
+            }
+
+            if (!flock($handle, LOCK_EX | LOCK_NB)) {
+                throw new RuntimeException(
+                    'A firmware binary archive operation is already in progress. Retry this operation shortly.',
+                );
+            }
+
+            $locked = true;
+
+            return $operation();
+        } finally {
+            if ($locked) {
+                flock($handle, LOCK_UN);
+            }
+
+            fclose($handle);
+        }
+    }
+
+    /**
      * @param list<array{
      *     buildJobId: string,
      *     fileName: string,

@@ -307,4 +307,145 @@ final class FilesystemFirmwareBinaryArchiveStorageTest extends TestCase
 
         rmdir($directory);
     }
+
+    public function testItRejectsConcurrentOperationsForTheSameFirmware(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('already in progress');
+
+        $this->storage->synchronized(
+            $firmwareId,
+            function () use ($firmwareId): void {
+                $this->storage->synchronized(
+                    $firmwareId,
+                    static fn (): null => null,
+                );
+            },
+        );
+    }
+
+    public function testItDoesNotAllowArchiveRemovalToOverlapArchiveCreation(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $removalStarted = false;
+
+        $this->storage->synchronized(
+            $firmwareId,
+            function () use ($firmwareId, &$removalStarted): void {
+                try {
+                    $this->storage->synchronized(
+                        $firmwareId,
+                        function () use (&$removalStarted): void {
+                            $removalStarted = true;
+                        },
+                    );
+
+                    self::fail(
+                        'Archive removal must not enter while archive creation owns the firmware lock.',
+                    );
+                } catch (RuntimeException $exception) {
+                    self::assertStringContainsString(
+                        'already in progress',
+                        $exception->getMessage(),
+                    );
+                }
+            },
+        );
+
+        self::assertFalse($removalStarted);
+    }
+
+    public function testItReleasesTheFirmwareLockWhenTheOperationThrows(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+
+        try {
+            $this->storage->synchronized(
+                $firmwareId,
+                static function (): never {
+                    throw new RuntimeException('Simulated archive failure.');
+                },
+            );
+
+            self::fail('The simulated archive operation should throw.');
+        } catch (RuntimeException $exception) {
+            self::assertSame(
+                'Simulated archive failure.',
+                $exception->getMessage(),
+            );
+        }
+
+        $result = $this->storage->synchronized(
+            $firmwareId,
+            static fn (): string => 'lock-released',
+        );
+
+        self::assertSame('lock-released', $result);
+    }
+
+    public function testItRejectsASymbolicLinkAsTheFirmwareLockFile(): void
+    {
+        if (!is_dir($this->directory)) {
+            mkdir($this->directory, 0700, true);
+        }
+
+        $firmwareId = Uuid::v4()->toRfc4122();
+
+        $lockPath = $this->directory
+            . DIRECTORY_SEPARATOR
+            . '.firmware-binary-archive-'
+            . strtolower($firmwareId)
+            . '.lock';
+
+        $targetPath = tempnam(
+            sys_get_temp_dir(),
+            'omni-esp-archive-lock-target-',
+        );
+
+        self::assertNotFalse($targetPath);
+
+        if (!@symlink($targetPath, $lockPath)) {
+            unlink($targetPath);
+
+            self::markTestSkipped(
+                'The operating system does not permit creating symbolic links.',
+            );
+        }
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('symbolic-link');
+
+            $this->storage->synchronized(
+                $firmwareId,
+                static fn (): null => null,
+            );
+        } finally {
+            if (is_link($lockPath)) {
+                unlink($lockPath);
+            }
+
+            if (is_file($targetPath)) {
+                unlink($targetPath);
+            }
+        }
+    }
+
+    public function testDifferentFirmwareVersionsCanUseIndependentLocks(): void
+    {
+        $firstFirmwareId = Uuid::v4()->toRfc4122();
+        $secondFirmwareId = Uuid::v4()->toRfc4122();
+
+        $result = $this->storage->synchronized(
+            $firstFirmwareId,
+            fn (): string => $this->storage->synchronized(
+                $secondFirmwareId,
+                static fn (): string => 'independent-locks',
+            ),
+        );
+
+        self::assertSame('independent-locks', $result);
+    }
 }

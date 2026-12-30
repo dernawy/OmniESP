@@ -55,6 +55,7 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
             );
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
 
         $archiveExistsChecks = 0;
         $archiveStorage->expects(self::exactly(2))
@@ -163,6 +164,7 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
             );
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
 
         $archiveExistsChecks = 0;
         $archiveStorage->expects(self::exactly(2))
@@ -232,6 +234,7 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
         $buildStorage->expects(self::never())->method('read');
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
         $archiveStorage->expects(self::never())->method('store');
         $archiveStorage->expects(self::never())->method('matches');
 
@@ -269,6 +272,7 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
         $buildStorage->expects(self::never())->method('read');
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
         $archiveStorage->expects(self::never())->method('store');
 
         $service = new FirmwareBinaryArchiveService(
@@ -297,6 +301,8 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
         $buildStorage->expects(self::once())->method('read')->willReturn(null);
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
+
         $archiveStorage->expects(self::once())->method('store')->willReturnCallback(static function (string $firmwareId, iterable $artifacts): void {
 
                 foreach ($artifacts as $artifact) {
@@ -312,6 +318,19 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
         $this->expectExceptionMessage('is unavailable');
 
         $service->archive($firmware);
+    }
+
+    private function configureSynchronousArchiveLock(
+        FirmwareBinaryArchiveStorageInterface $archiveStorage,
+    ): void {
+        $archiveStorage->expects(self::once())
+            ->method('synchronized')
+            ->willReturnCallback(
+                static fn (
+                    string $firmwareId,
+                    callable $operation,
+                ): mixed => $operation(),
+            );
     }
 
     public function testItStopsWhenAnExistingArchiveDoesNotMatchCurrentBuildArtifacts(): void
@@ -334,6 +353,7 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
             ->willReturn('firmware-content');
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
+        $this->configureSynchronousArchiveLock($archiveStorage);
         $archiveStorage->expects(self::once())
             ->method('hasArchive')
             ->with($firmware->getId())
@@ -375,6 +395,37 @@ final class FirmwareBinaryArchiveServiceTest extends TestCase
             ->willReturn($jobs);
 
         return $repository;
+    }
+
+    public function testItSerializesPermanentArchiveRemoval(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+
+        $archiveStorage = $this->createMock(
+            FirmwareBinaryArchiveStorageInterface::class,
+        );
+
+        $archiveStorage->expects(self::once())
+            ->method('synchronized')
+            ->with($firmwareId, self::isType('callable'))
+            ->willReturnCallback(
+                static fn (
+                    string $id,
+                    callable $operation,
+                ): mixed => $operation(),
+            );
+
+        $archiveStorage->expects(self::once())
+            ->method('delete')
+            ->with($firmwareId);
+
+        $service = new FirmwareBinaryArchiveService(
+            $this->createMock(BuildJobRepositoryInterface::class),
+            $this->createMock(BuildArtifactStorageInterface::class),
+            $archiveStorage,
+        );
+
+        $service->deleteArchive($firmwareId);
     }
 
     private function createFirmware(): Firmware
