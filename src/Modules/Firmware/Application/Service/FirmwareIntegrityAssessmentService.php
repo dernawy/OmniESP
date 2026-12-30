@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Firmware\Application\Service;
 
+use App\Modules\Build\Domain\Entity\BuildJob;
+use App\Modules\Build\Domain\Enum\BuildStatus;
+use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Firmware\Application\DTO\FirmwareIntegrityAssessment;
 use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
+use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
@@ -16,9 +20,12 @@ use Throwable;
 
 final readonly class FirmwareIntegrityAssessmentService
 {
+    private const MAX_BUILD_JOBS = 500;
+
     public function __construct(
         private FirmwareGenerationAttemptRepositoryInterface $attempts,
         private FirmwareConfigurationRevisionRepositoryInterface $revisions,
+        private BuildJobRepositoryInterface $buildJobs,
     ) {
     }
 
@@ -58,6 +65,8 @@ final readonly class FirmwareIntegrityAssessmentService
         }
 
         if ($attemptId === null || $revisionId === null) {
+            $this->assessSuccessfulBuilds($firmware, $reasons);
+
             return FirmwareIntegrityAssessment::corrupted($reasons);
         }
 
@@ -73,6 +82,8 @@ final readonly class FirmwareIntegrityAssessmentService
         }
 
         if ($attempt === null || $revision === null) {
+            $this->assessSuccessfulBuilds($firmware, $reasons);
+
             return FirmwareIntegrityAssessment::corrupted($reasons);
         }
 
@@ -145,9 +156,224 @@ final readonly class FirmwareIntegrityAssessmentService
             );
         }
 
+        $this->assessSuccessfulBuilds($firmware, $reasons);
+
         return $reasons === []
             ? FirmwareIntegrityAssessment::valid()
             : FirmwareIntegrityAssessment::corrupted($reasons);
+    }
+
+    /**
+     * Validate the immutable generation bindings of every successful build.
+     *
+     * @param list<string> $reasons
+     */
+    private function assessSuccessfulBuilds(
+        Firmware $firmware,
+        array &$reasons,
+    ): void {
+        $projectId = $firmware->getProjectId();
+        $firmwareId = $firmware->getId();
+
+        try {
+            $total = $this->buildJobs->countByProjectAndFirmware(
+                $projectId,
+                $firmwareId,
+            );
+
+            if ($total > self::MAX_BUILD_JOBS) {
+                $reasons[] = 'The firmware has too many BuildJobs to verify its complete build history.';
+
+                return;
+            }
+
+            $jobs = $this->buildJobs->findAllByProjectAndFirmware(
+                $projectId,
+                $firmwareId,
+                self::MAX_BUILD_JOBS,
+            );
+
+            if (count($jobs) !== $total) {
+                $reasons[] = 'The complete firmware BuildJob history could not be retrieved.';
+
+                return;
+            }
+        } catch (Throwable) {
+            $reasons[] = 'The firmware BuildJob history could not be verified.';
+
+            return;
+        }
+
+        /** @var array<string, FirmwareGenerationAttempt|null> $attemptCache */
+        $attemptCache = [];
+
+        /** @var array<string, FirmwareConfigurationRevision|null> $revisionCache */
+        $revisionCache = [];
+
+        $successfulBuildCount = 0;
+
+        foreach ($jobs as $job) {
+            if (
+                !$job instanceof BuildJob
+                || $job->getProjectId() !== $projectId
+                || $job->getFirmwareId() !== $firmwareId
+            ) {
+                $reasons[] = 'The BuildJob history contains an invalid project or firmware association.';
+
+                continue;
+            }
+
+            if ($job->getStatus() !== BuildStatus::SUCCEEDED) {
+                continue;
+            }
+
+            ++$successfulBuildCount;
+
+            $attemptId = $job->getGenerationAttemptId();
+            $revisionId = $job->getConfigurationRevisionId();
+            $snapshotChecksum = $job->getGenerationSnapshotChecksum();
+
+            if (
+                $attemptId === null
+                || $revisionId === null
+                || $snapshotChecksum === null
+            ) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" has no complete immutable generation binding.',
+                    $job->getId(),
+                );
+
+                continue;
+            }
+
+            if (!isset($attemptCache[$attemptId])) {
+                try {
+                    $attemptCache[$attemptId] = $this->attempts->findById($attemptId);
+                } catch (Throwable) {
+                    $attemptCache[$attemptId] = null;
+                }
+            }
+
+            if (!isset($revisionCache[$revisionId])) {
+                try {
+                    $revisionCache[$revisionId] = $this->revisions->findById($revisionId);
+                } catch (Throwable) {
+                    $revisionCache[$revisionId] = null;
+                }
+            }
+
+            $attempt = $attemptCache[$attemptId];
+            $revision = $revisionCache[$revisionId];
+
+            if ($attempt === null) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references a missing generation attempt.',
+                    $job->getId(),
+                );
+
+                continue;
+            }
+
+            if ($revision === null) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references a missing configuration revision.',
+                    $job->getId(),
+                );
+
+                continue;
+            }
+
+            if (
+                $attempt->getFirmwareId() !== $firmwareId
+                || $revision->getFirmwareId() !== $firmwareId
+            ) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references generation data belonging to another firmware.',
+                    $job->getId(),
+                );
+
+                continue;
+            }
+
+            if ($attempt->getConfigurationRevisionId() !== $revisionId) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references a revision different from its generation attempt.',
+                    $job->getId(),
+                );
+            }
+
+            if ($attempt->getStatus() !== FirmwareGenerationAttemptStatus::GENERATED) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references a generation attempt that did not complete successfully.',
+                    $job->getId(),
+                );
+            }
+
+            if (!$revision->verifyIntegrity()) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references a configuration revision that failed its integrity check.',
+                    $job->getId(),
+                );
+            }
+
+            try {
+                if (!hash_equals(
+                    $attempt->getSnapshotChecksum(),
+                    $snapshotChecksum,
+                )) {
+                    $reasons[] = sprintf(
+                        'Successful BuildJob "%s" has a snapshot checksum that does not match its generation attempt.',
+                        $job->getId(),
+                    );
+                }
+            } catch (Throwable) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" references an invalid generation snapshot.',
+                    $job->getId(),
+                );
+            }
+
+            try {
+                $result = $job->getResult();
+
+                if ($result === null || !$result->successful) {
+                    $reasons[] = sprintf(
+                        'Successful BuildJob "%s" has no successful persisted build result.',
+                        $job->getId(),
+                    );
+
+                    continue;
+                }
+
+                $hasFirmwareBinary = false;
+
+                foreach ($result->getArtifacts() as $artifact) {
+                    if (strtolower($artifact->fileName) === 'firmware.bin') {
+                        $hasFirmwareBinary = true;
+                        break;
+                    }
+                }
+
+                if (!$hasFirmwareBinary) {
+                    $reasons[] = sprintf(
+                        'Successful BuildJob "%s" has no recorded firmware.bin artifact.',
+                        $job->getId(),
+                    );
+                }
+            } catch (Throwable) {
+                $reasons[] = sprintf(
+                    'Successful BuildJob "%s" has invalid persisted artifact metadata.',
+                    $job->getId(),
+                );
+            }
+        }
+
+        if (
+            $firmware->getStatus() === FirmwareStatus::GENERATED
+            && $successfulBuildCount === 0
+        ) {
+            $reasons[] = 'The firmware is marked generated but has no successful BuildJob.';
+        }
     }
 
     /**

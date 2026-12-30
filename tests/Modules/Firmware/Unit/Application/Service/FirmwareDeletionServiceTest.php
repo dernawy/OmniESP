@@ -74,10 +74,7 @@ final class FirmwareDeletionServiceTest extends TestCase
 
         $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
 
-        $integrityAssessment = new FirmwareIntegrityAssessmentService(
-            $attempts,
-            $revisions,
-        );
+        $integrityAssessment = new FirmwareIntegrityAssessmentService($attempts, $revisions, $buildJobs,);
 
         $archiveStorage = $this->createMock(FirmwareBinaryArchiveStorageInterface::class);
         $archiveStorage->expects(self::never())->method('hasArchive');

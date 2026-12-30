@@ -7,9 +7,9 @@ namespace App\Modules\Firmware\Application\Service;
 use App\Modules\Build\Application\Contract\BuildArtifactStorageInterface;
 use App\Modules\Build\Domain\Entity\BuildJob;
 use App\Modules\Build\Domain\Enum\BuildStatus;
+use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Build\Domain\ValueObject\BuildArtifact;
 use App\Modules\Build\Domain\ValueObject\BuildResult;
-use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface;
 use App\Modules\Firmware\Domain\Entity\Firmware;
 use DomainException;
@@ -18,6 +18,9 @@ use RuntimeException;
 final readonly class FirmwareBinaryArchiveService
 {
     private const MAX_BUILD_JOBS = 500;
+    private const MAX_BINARY_FILES = 1000;
+    private const MAX_BINARY_FILE_BYTES = 25 * 1024 * 1024;
+    private const MAX_TOTAL_BINARY_BYTES = 100 * 1024 * 1024;
 
     public function __construct(
         private BuildJobRepositoryInterface $buildJobs,
@@ -31,53 +34,71 @@ final readonly class FirmwareBinaryArchiveService
      *
      * Returns false when no eligible binary artifacts exist.
      *
-     * @throws DomainException When the complete BuildJob history cannot be retrieved.
-     * @throws RuntimeException When any binary cannot be verified or archived.
+     * @throws DomainException When complete BuildJob history cannot be retrieved.
+     * @throws RuntimeException When a binary cannot be verified or archived.
      */
     public function archive(Firmware $firmware): bool
     {
         $projectId = $firmware->getProjectId();
         $firmwareId = $firmware->getId();
 
-        $totalJobs = $this->buildJobs->countByProjectAndFirmware($projectId, $firmwareId,);
+        $totalJobs = $this->buildJobs->countByProjectAndFirmware(
+            $projectId,
+            $firmwareId,
+        );
 
         if ($totalJobs > self::MAX_BUILD_JOBS) {
-            throw new DomainException('The firmware has more than 500 build records. Its complete binary archive cannot be safely created yet.',);
+            throw new DomainException(
+                'The firmware has more than 500 build records. Its complete binary archive cannot be safely created yet.',
+            );
         }
 
-        $jobs = $this->buildJobs->findAllByProjectAndFirmware($projectId, $firmwareId, self::MAX_BUILD_JOBS,);
+        $jobs = $this->buildJobs->findAllByProjectAndFirmware(
+            $projectId,
+            $firmwareId,
+            self::MAX_BUILD_JOBS,
+        );
 
         if (count($jobs) !== $totalJobs) {
-            throw new DomainException('The complete firmware build history could not be retrieved. Deletion must be stopped.',);
+            throw new DomainException(
+                'The complete firmware build history could not be retrieved. Deletion must be stopped.',
+            );
         }
 
         foreach ($jobs as $job) {
-
-            if (!$job instanceof BuildJob || $job->getProjectId() !== $projectId || $job->getFirmwareId() !== $firmwareId) {
-                throw new DomainException('The retrieved build history contains an invalid firmware association.',);
+            if (
+                !$job instanceof BuildJob
+                || $job->getProjectId() !== $projectId
+                || $job->getFirmwareId() !== $firmwareId
+            ) {
+                throw new DomainException(
+                    'The retrieved build history contains an invalid firmware association.',
+                );
             }
         }
 
-        // findAllByProjectAndFirmware() orders jobs newest first.
-        // Select the newest successful firmware.bin, not merely the newest job.
+        // Build history is ordered newest first.
         $latestBinaryKey = null;
 
         foreach ($jobs as $job) {
-
             if ($job->getStatus() !== BuildStatus::SUCCEEDED) {
                 continue;
             }
 
             $result = $job->getResult();
 
-            if (!$result instanceof BuildResult) {
+            if (!$result instanceof BuildResult || !$result->successful) {
                 continue;
             }
 
             foreach ($result->getArtifacts() as $artifact) {
-
-                if ($artifact instanceof BuildArtifact && strtolower($artifact->fileName) === 'firmware.bin') {
-                    $latestBinaryKey = $job->getId() . ':' . $artifact->relativePath;
+                if (
+                    $artifact instanceof BuildArtifact
+                    && strtolower($artifact->fileName) === 'firmware.bin'
+                ) {
+                    $latestBinaryKey = $job->getId()
+                        . ':'
+                        . str_replace('\\', '/', $artifact->relativePath);
 
                     break 2;
                 }
@@ -85,31 +106,70 @@ final readonly class FirmwareBinaryArchiveService
         }
 
         $archiveEntries = [];
+        $binaryCount = 0;
+        $totalBinaryBytes = 0;
 
         foreach ($jobs as $job) {
-
             $recordedBinaryPaths = [];
-
             $result = $job->getResult();
 
             if ($result instanceof BuildResult) {
-
                 foreach ($result->getArtifacts() as $artifact) {
-
                     if (!$artifact instanceof BuildArtifact) {
-                        throw new RuntimeException('A build contains invalid artifact metadata. The archive was not created.',);
+                        throw new RuntimeException(
+                            'A build contains invalid artifact metadata. The archive was not created.',
+                        );
                     }
 
-                    if (strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION),) !== 'bin') {
+                    if (
+                        strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION))
+                        !== 'bin'
+                    ) {
                         continue;
                     }
 
-                    $expectedRelativePath = $job->getId() . '/' . $artifact->fileName;
+                    ++$binaryCount;
 
-                    $actualRelativePath = str_replace('\\', '/', $artifact->relativePath,);
+                    if ($binaryCount > self::MAX_BINARY_FILES) {
+                        throw new RuntimeException(
+                            'The firmware has more than 1,000 binary artifacts. Deletion was stopped to protect archive processing.',
+                        );
+                    }
+
+                    if ($artifact->sizeBytes > self::MAX_BINARY_FILE_BYTES) {
+                        throw new RuntimeException(
+                            sprintf(
+                                'Binary artifact "%s" exceeds the 25 MB per-file archive limit.',
+                                $artifact->fileName,
+                            ),
+                        );
+                    }
+
+                    if (
+                        $artifact->sizeBytes < 0
+                        || $artifact->sizeBytes > self::MAX_TOTAL_BINARY_BYTES - $totalBinaryBytes
+                    ) {
+                        throw new RuntimeException(
+                            'The firmware binary artifacts exceed the 100 MB total archive limit.',
+                        );
+                    }
+
+                    $totalBinaryBytes += $artifact->sizeBytes;
+
+                    $expectedRelativePath = $job->getId()
+                        . '/'
+                        . $artifact->fileName;
+
+                    $actualRelativePath = str_replace(
+                        '\\',
+                        '/',
+                        $artifact->relativePath,
+                    );
 
                     if ($actualRelativePath !== $expectedRelativePath) {
-                        throw new RuntimeException('A binary artifact references a different build directory. The archive was not created.',);
+                        throw new RuntimeException(
+                            'A binary artifact references a different build directory. The archive was not created.',
+                        );
                     }
 
                     $recordedBinaryPaths[] = $actualRelativePath;
@@ -117,7 +177,29 @@ final readonly class FirmwareBinaryArchiveService
                     $contents = $this->buildStorage->read($artifact);
 
                     if ($contents === null) {
-                        throw new RuntimeException(sprintf('Binary artifact "%s" from build "%s" is unavailable. Deletion must be stopped.', $artifact->fileName, $job->getId(),),);
+                        throw new RuntimeException(
+                            sprintf(
+                                'Binary artifact "%s" from build "%s" is unavailable. Deletion must be stopped.',
+                                $artifact->fileName,
+                                $job->getId(),
+                            ),
+                        );
+                    }
+
+                    if (
+                        strlen($contents) !== $artifact->sizeBytes
+                        || !hash_equals(
+                            strtolower($artifact->sha256),
+                            hash('sha256', $contents),
+                        )
+                    ) {
+                        throw new RuntimeException(
+                            sprintf(
+                                'Binary artifact "%s" from build "%s" failed integrity verification.',
+                                $artifact->fileName,
+                                $job->getId(),
+                            ),
+                        );
                     }
 
                     $archiveEntries[] = [
@@ -126,18 +208,30 @@ final readonly class FirmwareBinaryArchiveService
                         'contents' => $contents,
                         'sizeBytes' => $artifact->sizeBytes,
                         'sha256' => strtolower($artifact->sha256),
-                        'latestSuccessful' => ($latestBinaryKey !== null && $latestBinaryKey === $job->getId() . ':' . $artifact->relativePath),
+                        'latestSuccessful' => (
+                            $latestBinaryKey !== null
+                            && $latestBinaryKey === $job->getId()
+                            . ':'
+                            . $actualRelativePath
+                        ),
                     ];
                 }
             }
 
-            $physicalBinaryPaths = $this->buildStorage->listBinaryFiles($job->getId(),);
+            $physicalBinaryPaths = $this->buildStorage->listBinaryFiles(
+                $job->getId(),
+            );
 
             sort($recordedBinaryPaths, SORT_STRING);
             sort($physicalBinaryPaths, SORT_STRING);
 
             if ($recordedBinaryPaths !== $physicalBinaryPaths) {
-                throw new RuntimeException(sprintf('The physical binary files for build "%s" do not match its recorded artifact metadata. Deletion must be stopped.', $job->getId(),),);
+                throw new RuntimeException(
+                    sprintf(
+                        'The physical binary files for build "%s" do not match their recorded artifact metadata. Deletion must be stopped.',
+                        $job->getId(),
+                    ),
+                );
             }
         }
 
@@ -146,20 +240,24 @@ final readonly class FirmwareBinaryArchiveService
         }
 
         if ($this->archiveStorage->hasArchive($firmwareId)) {
-
-            if (!$this->archiveStorage->matches($firmwareId, $archiveEntries,)) {
-                throw new RuntimeException('An existing firmware binary archive does not match the current build artifacts. The archive was preserved and deletion must be stopped.',);
+            if (!$this->archiveStorage->matches($firmwareId, $archiveEntries)) {
+                throw new RuntimeException(
+                    'An existing firmware binary archive does not match the current build artifacts. The archive was preserved and deletion must be stopped.',
+                );
             }
 
-            // The archive was created by an earlier interrupted deletion.
-            // It is already verified and can safely be reused.
             return true;
         }
 
-        $this->archiveStorage->store($firmwareId, $archiveEntries,);
+        $this->archiveStorage->store($firmwareId, $archiveEntries);
 
-        if (!$this->archiveStorage->hasArchive($firmwareId) || !$this->archiveStorage->matches($firmwareId, $archiveEntries,)) {
-            throw new RuntimeException('The completed firmware binary archive could not be fully verified.',);
+        if (
+            !$this->archiveStorage->hasArchive($firmwareId)
+            || !$this->archiveStorage->matches($firmwareId, $archiveEntries)
+        ) {
+            throw new RuntimeException(
+                'The completed firmware binary archive could not be fully verified.',
+            );
         }
 
         return true;
