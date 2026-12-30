@@ -13,7 +13,6 @@ final class ProjectFeatureDeviceControllerTest extends TestCase
     public function testDeviceAssignmentRouteIsRegistered(): void
     {
         $reflection = new \ReflectionClass(ProjectFeatureDeviceController::class);
-
         $attributes = $reflection->getAttributes(Route::class);
 
         self::assertNotEmpty($attributes);
@@ -30,11 +29,10 @@ final class ProjectFeatureDeviceControllerTest extends TestCase
     /**
      * @throws \ReflectionException
      */
-    public function testDeviceAssignmentActionSupportsGetAndPost(): void
+    public function testDeviceManagementActionSupportsGetAndPost(): void
     {
         $reflection = new \ReflectionClass(ProjectFeatureDeviceController::class);
-
-        $method = $reflection->getMethod('assignDevices');
+        $method = $reflection->getMethod('manage');
         $attributes = $method->getAttributes(Route::class);
 
         self::assertNotEmpty($attributes);

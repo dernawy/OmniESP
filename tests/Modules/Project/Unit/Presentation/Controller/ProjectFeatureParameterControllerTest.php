@@ -13,7 +13,6 @@ final class ProjectFeatureParameterControllerTest extends TestCase
     public function testParameterManagementRouteIsRegistered(): void
     {
         $reflection = new \ReflectionClass(ProjectFeatureParameterController::class);
-
         $attributes = $reflection->getAttributes(Route::class);
 
         self::assertNotEmpty($attributes);
@@ -33,8 +32,7 @@ final class ProjectFeatureParameterControllerTest extends TestCase
     public function testParameterManagementActionSupportsGetAndPost(): void
     {
         $reflection = new \ReflectionClass(ProjectFeatureParameterController::class);
-
-        $method = $reflection->getMethod('manageParameters');
+        $method = $reflection->getMethod('manage');
         $attributes = $method->getAttributes(Route::class);
 
         self::assertNotEmpty($attributes);
