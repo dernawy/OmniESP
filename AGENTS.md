@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 23:11 (Europe/Paris) --- AGENTS.md version 20**
+**Last updated: 2026-12-30 23:19 (Europe/Paris) --- AGENTS.md version 21**
 
 # OmniESP Project Instructions
 
@@ -1164,7 +1164,7 @@ These results establish automated service and HTTP coverage. They do not replace
 ### 14.3 Remaining acceptance checks
 
 -   [x] **Step 2.9 --- Full application regression.** The user reported the complete PHPUnit suite passing across all modules: **1,055 tests, 4,232 assertions, 0 failures, 0 errors, 6 skipped** (PHPUnit 11.5.58; PHP 8.2.12; runtime 41.332 seconds).
--   [ ] **Step 2.10 --- Browser end-to-end verification.** The user confirmed normal firmware deletion, deleted-history display, corrupted firmware deletion with binary preservation, successful `firmware.bin` and ZIP downloads, repeat ZIP download persistence, and explicit permanent archive deletion. Remaining browser-level checks: retry of incomplete cleanup in the browser and authorization-failure behavior in the browser. Automated HTTP coverage for project ownership and CSRF rejection is now recorded above; it does not replace these browser checks.
+-   [ ] **Step 2.10 --- Browser end-to-end verification.** The user confirmed normal firmware deletion, deleted-history display, corrupted firmware deletion with binary preservation, successful `firmware.bin` and ZIP downloads, repeat ZIP download persistence, and explicit permanent archive deletion. The browser test for retrying incomplete cleanup is **Pending for a future opportunity** because the user currently has no firmware in the incomplete-cleanup state; do not manufacture a failure or alter real firmware files merely to create this condition. Authorization-failure behavior in the browser also remains pending. Automated HTTP coverage for project ownership and CSRF rejection is recorded above; it does not replace these browser checks.
 -   [x] **Step 2.11 --- Symlink security verification.** The user ran `testItRejectsASymbolicLinkAsTheFirmwareLockFile` from an elevated PowerShell session after the ordinary Windows run was skipped because symbolic-link creation was not permitted. The elevated run executed successfully: **1 test, 3 assertions, 0 skipped, 0 failures**. This confirms rejection of the symlinked firmware lock-file path. Keep the ordinary Windows skip documented as an environment permission limitation.
 
 **Step 2.9 verification:** Completed based on the user's full-suite output on 2026-12-30: **1,056 tests, 4,236 assertions, 0 failures, 0 errors, 6 skipped**, runtime 42.531 seconds. The six skipped tests remain documented; the run reported no failures or errors.
