@@ -28,6 +28,7 @@ parameters:
 
     app.build.source_root: '%kernel.project_dir%/var/build-sources'
     app.build.platformio_cache_root: '%kernel.project_dir%/var/build/platformio-cache'
+    app.build.platform_catalog_root: '%kernel.project_dir%/var/build/platform-catalog'
 
     app.build.recovery.stale_after_seconds: 900
     app.build.recovery.batch_size: 50
@@ -430,3 +431,6 @@ services:
     App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface:
         alias: App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareBinaryArchiveStorage
 
+    App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoDiscoveryCatalogCache:
+        arguments:
+            $catalogRoot: '%app.build.platform_catalog_root%'

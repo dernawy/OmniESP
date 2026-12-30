@@ -6,6 +6,7 @@ namespace App\Modules\Firmware\Infrastructure\Integration\PlatformIO;
 
 use FilesystemIterator;
 use Psr\Cache\InvalidArgumentException;
+use Random\RandomException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -29,10 +30,10 @@ final readonly class PlatformIoBoardCatalogProvider
 
     private const MAX_RELATIVE_PATH_LENGTH = 512;
 
-    public function __construct(private PlatformIoCorePackageInstallerInterface $packageInstaller, private CacheInterface $cache, private int $catalogTtlSeconds = 86400,) {
-        if ($this->catalogTtlSeconds < 1) {
-            throw new RuntimeException('The PlatformIO board catalog cache duration is invalid.',);
-        }
+    public function __construct(
+        private PlatformIoCorePackageInstallerInterface $packageInstaller,
+        private PlatformIoDiscoveryCatalogCache $catalogCache,
+    ) {
     }
 
     /**
@@ -42,32 +43,22 @@ final readonly class PlatformIoBoardCatalogProvider
      *     frameworks: list<string>,
      *     metadata: array<string, mixed>
      * }>
-     *
-     * @throws InvalidArgumentException
+     * @throws RandomException
      */
-    public function getBoards(
-        string $platformVersion,
-        ?string $framework = null,
-        ?callable $onStage = null,
-    ): array {
+    public function getBoards(string $platformVersion, ?string $framework = null, ?callable $onStage = null,): array {
+
         $platformVersion = trim($platformVersion);
 
         if (preg_match(self::VERSION_PATTERN, $platformVersion) !== 1) {
-            throw new RuntimeException(
-                'A valid exact PlatformIO platform version is required.',
-            );
+            throw new RuntimeException('A valid exact PlatformIO platform version is required.',);
         }
 
         if ($framework !== null) {
+
             $framework = strtolower(trim($framework));
 
-            if (
-                $framework === ''
-                || preg_match('/^[a-z0-9_-]+$/D', $framework) !== 1
-            ) {
-                throw new RuntimeException(
-                    'The selected framework identifier is invalid.',
-                );
+            if ($framework === '' || preg_match('/^[a-z0-9_-]+$/D', $framework) !== 1) {
+                throw new RuntimeException('The selected framework identifier is invalid.',);
             }
         }
 
@@ -75,64 +66,154 @@ final readonly class PlatformIoBoardCatalogProvider
             $onStage('checking');
         }
 
-        $cacheKey = self::CACHE_PREFIX
-            . 'espressif32_'
-            . hash('sha256', $platformVersion);
+        $catalog = $this->catalogCache->withVersionLock(
+            $platformVersion, function () use ($platformVersion, $framework, $onStage,): array {
 
-        $cacheMiss = false;
+                $catalog = $this->catalogCache->read($platformVersion);
 
-        $boards = $this->cache->get(
-            $cacheKey,
-            function (ItemInterface $item) use (
-                $platformVersion,
-                $onStage,
-                &$cacheMiss,
-            ): array {
-                $cacheMiss = true;
-                $item->expiresAfter($this->catalogTtlSeconds);
+                if ($catalog === null) {
+                    $catalog = [
+                        'platformManifest' => null,
+                        'boards' => [],
+                        'frameworks' => [],
+                        'partitionTables' => [],
+                    ];
+                }
 
-                return $this->loadCatalog($platformVersion, $onStage);
+                $needsInitialCatalog = $catalog['boards'] === [];
+                $needsFramework = $framework !== null && !isset($catalog['frameworks'][$framework]);
+
+                if (!$needsInitialCatalog && !$needsFramework) {
+
+                    if ($onStage !== null) {
+                        $onStage('cached_retrieval');
+                    }
+
+                    return $catalog;
+                }
+
+                if ($framework !== null) {
+                    $catalog = $this->loadDiscoveryCatalog($platformVersion, $framework, $catalog, $onStage,);
+                }
+                else
+                {
+                    $catalog = $this->loadBoardCatalog($platformVersion, $catalog, $onStage,);
+                }
+
+                $this->catalogCache->write($platformVersion, $catalog,);
+
+                return $catalog;
             },
         );
 
-        if (!$cacheMiss && $onStage !== null) {
-            $onStage('cached');
-        }
+        $boards = $catalog['boards'];
 
         if (!is_array($boards) || !array_is_list($boards)) {
-            throw new RuntimeException(
-                'The cached PlatformIO board catalog has an invalid structure.',
-            );
+            throw new RuntimeException('The cached PlatformIO board catalog has an invalid structure.',);
         }
 
-        if ($framework === null) {
-            if ($onStage !== null) {
-                $onStage('success');
-            }
-
-            return $boards;
+        if ($framework !== null) {
+            $boards = array_values(array_filter($boards, static function (array $board) use ($framework): bool {return in_array($framework, $board['frameworks'], true,);},),);
         }
-
-        $filteredBoards = array_values(
-            array_filter(
-                $boards,
-                static function (array $board) use ($framework): bool {
-                    foreach ($board['frameworks'] as $supportedFramework) {
-                        if ($supportedFramework === $framework) {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                },
-            ),
-        );
 
         if ($onStage !== null) {
             $onStage('success');
         }
 
-        return $filteredBoards;
+        return $boards;
+    }
+
+    /**
+     * @param array<string, mixed> $existingCatalog
+     *
+     * @return array<string, mixed>
+     */
+    private function loadDiscoveryCatalog(string $platformVersion, string $framework, array $existingCatalog, ?callable $onStage,): array {
+
+        try {
+            return $this->packageInstaller->withPlatformDiscoveryContext(
+                $platformVersion, $framework, function (PlatformIoDiscoveryPackageContext $context,) use ($platformVersion, $framework, $existingCatalog, $onStage,): array {
+                    if (
+                        $context->platformVersion !== $platformVersion
+                        || $context->framework !== $framework
+                        || ($context->platformManifest['name'] ?? null) !== 'espressif32'
+                        || ($context->platformManifest['version'] ?? null) !== $platformVersion
+                        || ($context->frameworkManifest['name'] ?? null) !== $context->frameworkPackageName
+                        || ($context->frameworkManifest['version'] ?? null) !== $context->frameworkPackageVersion
+                    ) {
+                        throw new RuntimeException('The installed PlatformIO discovery packages do not match the requested version and framework.',);
+                    }
+
+                    if ($onStage !== null) {
+                        $onStage('retrieving');
+                    }
+
+                    $boards = $this->readBoardDefinitions(
+                        $context->boardsDirectory,
+                    );
+
+                    $frameworks = $existingCatalog['frameworks'] ?? [];
+
+                    if (!is_array($frameworks)) {
+                        $frameworks = [];
+                    }
+
+                    $frameworks[$framework] = [
+                        'packageName' => $context->frameworkPackageName,
+                        'packageVersion' => $context->frameworkPackageVersion,
+                        'platformManifest' => $context->platformManifest,
+                        'frameworkManifest' => $context->frameworkManifest,
+                    ];
+
+                    return [
+                        'platformManifest' => $context->platformManifest,
+                        'boards' => $boards,
+                        'frameworks' => $frameworks,
+                        'partitionTables' => $existingCatalog['partitionTables'] ?? [],
+                    ];
+                },
+                $onStage,
+            );
+        }
+        catch (RuntimeException $exception) {
+            throw $exception;
+        }
+        catch (Throwable $exception) {
+            throw new RuntimeException(sprintf('The discovery catalog for PlatformIO version "%s" could not be processed.', $platformVersion,), 0, $exception,);
+        }
+    }
+
+    /**
+     * Compatibility path for callers that request the board list without
+     * selecting a framework.
+     *
+     * @param array<string, mixed> $existingCatalog
+     *
+     * @return array<string, mixed>
+     */
+    private function loadBoardCatalog(string $platformVersion, array $existingCatalog, ?callable $onStage,): array {
+
+        try {
+            return $this->packageInstaller->withPlatformBoardDirectory($platformVersion, function (string $boardsDirectory) use ($existingCatalog, $onStage,): array {
+                if ($onStage !== null) {
+                    $onStage('retrieving');
+                }
+
+                return [
+                    'platformManifest' => $existingCatalog['platformManifest'] ?? null,
+                    'boards' => $this->readBoardDefinitions($boardsDirectory),
+                    'frameworks' => $existingCatalog['frameworks'] ?? [],
+                    'partitionTables' => $existingCatalog['partitionTables'] ?? [],
+                ];
+            },
+            $onStage,);
+        }
+        catch (RuntimeException $exception) {
+            throw $exception;
+        }
+        catch (Throwable $exception) {
+            throw new RuntimeException('The PlatformIO board catalog could not be processed.', 0, $exception,);
+        }
     }
 
     /**
@@ -143,10 +224,8 @@ final readonly class PlatformIoBoardCatalogProvider
      *     metadata: array<string, mixed>
      * }>
      */
-    private function loadCatalog(
-        string $platformVersion,
-        ?callable $onStage = null,
-    ): array {
+    private function loadCatalog(string $platformVersion, ?callable $onStage = null,): array {
+
         try {
             return $this->packageInstaller->withPlatformBoardDirectory(
                 $platformVersion,
@@ -159,17 +238,12 @@ final readonly class PlatformIoBoardCatalogProvider
                 },
                 $onStage,
             );
-        } catch (RuntimeException $exception) {
+        }
+        catch (RuntimeException $exception) {
             throw $exception;
-        } catch (Throwable $exception) {
-            throw new RuntimeException(
-                sprintf(
-                    'The board catalog for PlatformIO version "%s" could not be processed.',
-                    $platformVersion,
-                ),
-                0,
-                $exception,
-            );
+        }
+        catch (Throwable $exception) {
+            throw new RuntimeException(sprintf('The board catalog for PlatformIO version "%s" could not be processed.', $platformVersion,), 0, $exception,);
         }
     }
 

@@ -24,6 +24,7 @@ final readonly class PlatformIoBoardCatalogProgressStore
         'downloaded',
         'retrieving',
         'cached',
+        'cached_retrieval',
         'success',
         'error',
     ];
