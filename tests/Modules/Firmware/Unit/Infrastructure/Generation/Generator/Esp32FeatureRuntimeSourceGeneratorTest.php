@@ -58,12 +58,12 @@ final class Esp32FeatureRuntimeSourceGeneratorTest extends TestCase
         );
 
         self::assertSame(
-            'include/omni/audio/audio_engine.hpp',
+            'lib/OmniGeneratedAudio/src/omni/audio/audio_engine.hpp',
             $files[1]->getPath(),
         );
 
         self::assertSame(
-            'lib/src/omni_esp/omni/audio/audio_engine.cpp',
+            'lib/OmniGeneratedAudio/src/omni/audio/audio_engine.cpp',
             $files[2]->getPath(),
         );
     }
@@ -96,7 +96,7 @@ final class Esp32FeatureRuntimeSourceGeneratorTest extends TestCase
         );
 
         self::assertSame(
-            'lib/src/mymediabox/omni/audio/audio_engine.cpp',
+            'lib/OmniGeneratedAudio/src/omni/audio/audio_engine.cpp',
             $files[2]->getPath(),
         );
     }

@@ -39,6 +39,9 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
         ]);
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItUsesTheSelectedBuildEnvironmentName(): void
     {
         $generator = new Esp32ArduinoSourceGenerator();

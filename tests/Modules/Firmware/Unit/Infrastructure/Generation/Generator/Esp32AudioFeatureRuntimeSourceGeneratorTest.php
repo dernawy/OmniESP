@@ -89,7 +89,7 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/internet_radio.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/internet_radio.cpp',
         )->getContent();
 
         self::assertStringContainsString(
@@ -113,12 +113,12 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $header = $this->findFile(
             $files,
-            'include/omni/features/mp3_player.hpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.hpp',
         )->getContent();
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/mp3_player.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp',
         )->getContent();
 
         foreach ([
@@ -174,7 +174,7 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/mp3_player.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp',
         )->getContent();
 
         self::assertStringContainsString(
@@ -201,7 +201,7 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/mp3_player.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp',
         )->getContent();
 
         self::assertStringContainsString(
@@ -230,12 +230,12 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
         );
 
         self::assertContains(
-            'include/omni/features/internet_radio.hpp',
+            'lib/OmniGeneratedAudio/src/omni/features/internet_radio.hpp',
             $paths,
         );
 
         self::assertContains(
-            'include/omni/features/mp3_player.hpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.hpp',
             $paths,
         );
     }
@@ -249,7 +249,7 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/internet_radio.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/internet_radio.cpp',
         )->getContent();
 
         self::assertStringContainsString('WiFi.status() != WL_CONNECTED', $source);
@@ -267,12 +267,12 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
 
         $header = $this->findFile(
             $files,
-            'include/omni/features/mp3_player.hpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.hpp',
         )->getContent();
 
         $source = $this->findFile(
             $files,
-            'lib/src/omni_esp/omni/features/mp3_player.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp',
         )->getContent();
 
         self::assertStringContainsString('bool serverAvailable_ = false;', $header);
@@ -302,7 +302,7 @@ final class Esp32AudioFeatureRuntimeSourceGeneratorTest extends TestCase
         );
 
         self::assertContains(
-            'lib/src/media_box/omni/features/mp3_player.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp',
             array_map(
                 static fn (FirmwareSourceFile $file): string => $file->getPath(),
                 $files,

@@ -27,28 +27,28 @@ final class Esp32AudioFeatureControllerSourceGeneratorTest extends TestCase
         ]);
 
         self::assertArrayHasKey(
-            'include/omni/features/audio_feature_controller.hpp',
+            'lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.hpp',
             $contents,
         );
 
         self::assertArrayHasKey(
-            'lib/src/omni_esp/omni/features/audio_feature_controller.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp',
             $contents,
         );
 
         self::assertStringContainsString(
             'InternetRadio::Runtime internetRadio_',
-            $contents['include/omni/features/audio_feature_controller.hpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.hpp'],
         );
 
         self::assertStringContainsString(
             'internetRadio_.begin()',
-            $contents['lib/src/omni_esp/omni/features/audio_feature_controller.cpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'],
         );
 
         self::assertStringContainsString(
             'OmniESP::Audio::updateAudioEngine()',
-            $contents['lib/src/omni_esp/omni/features/audio_feature_controller.cpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'],
         );
     }
 
@@ -60,22 +60,22 @@ final class Esp32AudioFeatureControllerSourceGeneratorTest extends TestCase
 
         self::assertStringContainsString(
             'Mp3Player::Runtime mp3Player_',
-            $contents['include/omni/features/audio_feature_controller.hpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.hpp'],
         );
 
         self::assertStringContainsString(
             'Mp3Player::Runtime& mp3Player()',
-            $contents['include/omni/features/audio_feature_controller.hpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.hpp'],
         );
 
         self::assertStringContainsString(
             'mp3Player_.update()',
-            $contents['lib/src/omni_esp/omni/features/audio_feature_controller.cpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'],
         );
 
         self::assertStringNotContainsString(
             'internetRadio_.begin()',
-            $contents['lib/src/omni_esp/omni/features/audio_feature_controller.cpp'],
+            $contents['lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'],
         );
     }
 
@@ -87,7 +87,7 @@ final class Esp32AudioFeatureControllerSourceGeneratorTest extends TestCase
         ]);
 
         $source = $contents[
-        'lib/src/omni_esp/omni/features/audio_feature_controller.cpp'
+        'lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'
         ];
 
         self::assertStringContainsString('internetRadio_.begin()', $source);
@@ -120,7 +120,7 @@ final class Esp32AudioFeatureControllerSourceGeneratorTest extends TestCase
         );
 
         self::assertArrayHasKey(
-            'lib/src/media_box/omni/features/audio_feature_controller.cpp',
+            'lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp',
             $contents,
         );
     }

@@ -79,7 +79,7 @@ final class Esp32AudioOutputSourceGeneratorTest extends TestCase
         self::assertCount(4, $files);
 
         self::assertSame(
-            'include/omni/audio/audio_transport.hpp',
+            'lib/OmniAudioTransport/src/omni/audio/audio_transport.hpp',
             $files[0]->getPath(),
         );
 

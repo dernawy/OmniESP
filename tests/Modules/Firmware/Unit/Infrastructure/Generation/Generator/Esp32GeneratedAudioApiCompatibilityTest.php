@@ -140,8 +140,8 @@ final class Esp32GeneratedAudioApiCompatibilityTest extends TestCase
             ),
         );
 
-        $radioSource = $files['lib/src/omni_esp/omni/features/internet_radio.cpp'];
-        $mp3Source = $files['lib/src/omni_esp/omni/features/mp3_player.cpp'];
+        $radioSource = $files['lib/OmniGeneratedAudio/src/omni/features/internet_radio.cpp'];
+        $mp3Source = $files['lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp'];
 
         foreach (['connecttohost(', 'stopSong()', 'isRunning()'] as $method) {
             self::assertStringContainsString($method, $radioSource);
@@ -161,7 +161,7 @@ final class Esp32GeneratedAudioApiCompatibilityTest extends TestCase
             ),
         );
 
-        $source = $files['lib/src/omni_esp/omni/features/mp3_player.cpp'];
+        $source = $files['lib/OmniGeneratedAudio/src/omni/features/mp3_player.cpp'];
 
         self::assertStringNotContainsString('isEmpty()', $source);
         self::assertStringContainsString('requested.length() == 0', $source);
@@ -211,9 +211,9 @@ final class Esp32GeneratedAudioApiCompatibilityTest extends TestCase
         );
 
         $main = $baseFiles['src/main.cpp'];
-        $engine = $runtimeFiles['lib/src/omni_esp/omni/audio/audio_engine.cpp'];
+        $engine = $runtimeFiles['lib/OmniGeneratedAudio/src/omni/audio/audio_engine.cpp'];
         $controller = $controllerFiles[
-        'lib/src/omni_esp/omni/features/audio_feature_controller.cpp'
+        'lib/OmniGeneratedAudio/src/omni/features/audio_feature_controller.cpp'
         ];
 
         self::assertStringContainsString(

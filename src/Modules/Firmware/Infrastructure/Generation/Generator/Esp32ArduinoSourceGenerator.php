@@ -66,7 +66,9 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
             'monitor_speed' => 115200,
         ];
 
-        $platformIo = sprintf("[env:%s]\n", $this->resolveBuildEnvironment($configuration));
+        $platformIo = "[platformio]\n";
+        $platformIo .= "lib_dir = lib\n\n";
+        $platformIo .= sprintf("[env:%s]\n", $this->resolveBuildEnvironment($configuration),);
 
         foreach ($projectConfiguration as $key => $value) {
             $platformIo .= sprintf("%s = %s\n", $key, is_int($value) ? (string) $value : $value,);
