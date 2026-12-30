@@ -66,6 +66,19 @@ final readonly class DoctrineBuildJobRepository implements BuildJobRepositoryInt
         ));
     }
 
+    public function countByProjectAndFirmware(string $projectId, string $firmwareId): int
+    {
+        return (int) $this->entityManager->createQueryBuilder()
+            ->select('COUNT(job.id)')
+            ->from(BuildJob::class, 'job')
+            ->where('job.projectId = :projectId')
+            ->andWhere('job.firmwareId = :firmwareId')
+            ->setParameter('projectId', $projectId)
+            ->setParameter('firmwareId', $firmwareId)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     public function hasActiveByProjectAndFirmware(string $projectId, string $firmwareId): bool
     {
         return $this->entityManager->createQueryBuilder()->select('COUNT(job.id)')

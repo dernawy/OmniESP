@@ -6,6 +6,7 @@ namespace App\Modules\Firmware\Application\Service;
 
 use App\Modules\Firmware\Application\DTO\FirmwareIntegrityAssessment;
 use App\Modules\Firmware\Domain\Entity\Firmware;
+use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
 use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
@@ -25,6 +26,14 @@ final readonly class FirmwareIntegrityAssessmentService
     {
         $reasons = [];
 
+        try {
+            $firmwareFiles = $firmware->getSourceFiles();
+        } catch (Throwable) {
+            return FirmwareIntegrityAssessment::corrupted([
+                'The persisted firmware source metadata is invalid.',
+            ]);
+        }
+
         $attemptId = $firmware->getGenerationAttemptId()?->getValue();
         $revisionId = $firmware->getCurrentConfigurationRevisionId();
 
@@ -34,7 +43,7 @@ final readonly class FirmwareIntegrityAssessmentService
             || $revisionId !== null
             || $firmware->getGenerationSnapshotChecksum() !== null
             || $firmware->getManifestChecksum() !== null
-            || $firmware->getSourceFiles() !== [];
+            || $firmwareFiles !== [];
 
         if (!$hasGenerationHistory) {
             return FirmwareIntegrityAssessment::valid();
@@ -53,18 +62,17 @@ final readonly class FirmwareIntegrityAssessmentService
         }
 
         $attempt = $this->attempts->findById($attemptId);
+        $revision = $this->revisions->findById($revisionId);
 
         if ($attempt === null) {
             $reasons[] = 'The referenced firmware generation attempt does not exist.';
-
-            return FirmwareIntegrityAssessment::corrupted($reasons);
         }
-
-        $revision = $this->revisions->findById($revisionId);
 
         if ($revision === null) {
             $reasons[] = 'The referenced firmware configuration revision does not exist.';
+        }
 
+        if ($attempt === null || $revision === null) {
             return FirmwareIntegrityAssessment::corrupted($reasons);
         }
 
@@ -86,6 +94,7 @@ final readonly class FirmwareIntegrityAssessmentService
 
         try {
             $snapshot = $attempt->getSnapshot();
+            $firmwareSnapshot = $firmware->getGenerationSnapshot();
 
             if (
                 $firmware->getGenerationSnapshotChecksum() === null
@@ -94,10 +103,8 @@ final readonly class FirmwareIntegrityAssessmentService
                     $snapshot->getChecksum(),
                 )
             ) {
-                $reasons[] = 'The firmware and generation attempt snapshots do not match.';
+                $reasons[] = 'The firmware and generation attempt snapshot checksums do not match.';
             }
-
-            $firmwareSnapshot = $firmware->getGenerationSnapshot();
 
             if (
                 $firmwareSnapshot === null
@@ -130,7 +137,12 @@ final readonly class FirmwareIntegrityAssessmentService
                 $reasons[] = 'The firmware is marked generated but its generation attempt is not successful.';
             }
 
-            $this->verifyGeneratedSourceManifest($firmware, $attempt, $reasons);
+            $this->verifyGeneratedSourceManifest(
+                $firmware,
+                $attempt,
+                $firmwareFiles,
+                $reasons,
+            );
         }
 
         return $reasons === []
@@ -139,15 +151,16 @@ final readonly class FirmwareIntegrityAssessmentService
     }
 
     /**
+     * @param list<FirmwareSourceFileMetadata> $firmwareFiles
      * @param list<string> $reasons
      */
     private function verifyGeneratedSourceManifest(
         Firmware $firmware,
-        \App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt $attempt,
+        FirmwareGenerationAttempt $attempt,
+        array $firmwareFiles,
         array &$reasons,
     ): void {
         try {
-            $firmwareFiles = $firmware->getSourceFiles();
             $attemptFiles = $attempt->getSourceFiles();
 
             if ($firmwareFiles === [] || $attemptFiles === []) {
@@ -183,13 +196,20 @@ final readonly class FirmwareIntegrityAssessmentService
 
     /**
      * @param list<FirmwareSourceFileMetadata> $files
+     * @throws \JsonException
      */
     private function canonicalManifest(array $files): string
     {
         $indexed = [];
 
         foreach ($files as $file) {
-            $indexed[$file->getPath()] = $file->toArray();
+            $path = $file->getPath();
+
+            if (isset($indexed[$path])) {
+                throw new \DomainException('The source manifest contains duplicate paths.');
+            }
+
+            $indexed[$path] = $file->toArray();
         }
 
         ksort($indexed, SORT_STRING);

@@ -20,6 +20,8 @@ interface BuildJobRepositoryInterface
     /** @return list<BuildJob> */
     public function findRecentByProjectAndFirmware(string $projectId, string $firmwareId, int $limit = 20): array;
 
+    public function countByProjectAndFirmware(string $projectId, string $firmwareId): int;
+
     /** @return list<BuildJob> */
     public function findAllByProjectAndFirmware(string $projectId, string $firmwareId, int $limit = 500): array;
 

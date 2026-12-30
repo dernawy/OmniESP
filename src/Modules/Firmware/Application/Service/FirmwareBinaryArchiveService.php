@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Firmware\Application\Service;
+
+use App\Modules\Build\Application\Contract\BuildArtifactStorageInterface;
+use App\Modules\Build\Domain\Entity\BuildJob;
+use App\Modules\Build\Domain\Enum\BuildStatus;
+use App\Modules\Build\Domain\ValueObject\BuildArtifact;
+use App\Modules\Build\Domain\ValueObject\BuildResult;
+use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
+use App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface;
+use App\Modules\Firmware\Domain\Entity\Firmware;
+use DomainException;
+use RuntimeException;
+
+final readonly class FirmwareBinaryArchiveService
+{
+    private const MAX_BUILD_JOBS = 500;
+
+    public function __construct(
+        private BuildJobRepositoryInterface $buildJobs,
+        private BuildArtifactStorageInterface $buildStorage,
+        private FirmwareBinaryArchiveStorageInterface $archiveStorage,
+    ) {
+    }
+
+    /**
+     * Archives every recorded .bin artifact belonging to this firmware.
+     *
+     * Returns false when no eligible binary artifacts exist.
+     *
+     * @throws DomainException When the complete BuildJob history cannot be retrieved.
+     * @throws RuntimeException When any binary cannot be verified or archived.
+     */
+    public function archive(Firmware $firmware): bool
+    {
+        $projectId = $firmware->getProjectId();
+        $firmwareId = $firmware->getId();
+
+        $totalJobs = $this->buildJobs->countByProjectAndFirmware(
+            $projectId,
+            $firmwareId,
+        );
+
+        if ($totalJobs > self::MAX_BUILD_JOBS) {
+            throw new DomainException(
+                'The firmware has more than 500 build records. Its complete binary archive cannot be safely created yet.',
+            );
+        }
+
+        $jobs = $this->buildJobs->findAllByProjectAndFirmware(
+            $projectId,
+            $firmwareId,
+            self::MAX_BUILD_JOBS,
+        );
+
+        if (count($jobs) !== $totalJobs) {
+            throw new DomainException(
+                'The complete firmware build history could not be retrieved. Deletion must be stopped.',
+            );
+        }
+
+        foreach ($jobs as $job) {
+            if (
+                !$job instanceof BuildJob
+                || $job->getProjectId() !== $projectId
+                || $job->getFirmwareId() !== $firmwareId
+            ) {
+                throw new DomainException(
+                    'The retrieved build history contains an invalid firmware association.',
+                );
+            }
+        }
+
+        // findAllByProjectAndFirmware() orders jobs newest first.
+        // Select the newest successful firmware.bin, not merely the newest job.
+        $latestBinaryKey = null;
+
+        foreach ($jobs as $job) {
+            if ($job->getStatus() !== BuildStatus::SUCCEEDED) {
+                continue;
+            }
+
+            $result = $job->getResult();
+
+            if (!$result instanceof BuildResult) {
+                continue;
+            }
+
+            foreach ($result->getArtifacts() as $artifact) {
+                if (
+                    $artifact instanceof BuildArtifact
+                    && strtolower($artifact->fileName) === 'firmware.bin'
+                ) {
+                    $latestBinaryKey = $job->getId() . ':' . $artifact->relativePath;
+
+                    break 2;
+                }
+            }
+        }
+
+        $archiveEntries = [];
+
+        foreach ($jobs as $job) {
+            $result = $job->getResult();
+
+            if (!$result instanceof BuildResult) {
+                continue;
+            }
+
+            foreach ($result->getArtifacts() as $artifact) {
+                if (!$artifact instanceof BuildArtifact) {
+                    throw new RuntimeException(
+                        'A build contains invalid artifact metadata. The archive was not created.',
+                    );
+                }
+
+                if (strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION)) !== 'bin') {
+                    continue;
+                }
+
+                $contents = $this->buildStorage->read($artifact);
+
+                if ($contents === null) {
+                    throw new RuntimeException(
+                        sprintf(
+                            'Binary artifact "%s" from build "%s" is unavailable. Deletion must be stopped.',
+                            $artifact->fileName,
+                            $job->getId(),
+                        ),
+                    );
+                }
+
+                $archiveEntries[] = [
+                    'buildJobId' => $job->getId(),
+                    'fileName' => $artifact->fileName,
+                    'contents' => $contents,
+                    'sizeBytes' => $artifact->sizeBytes,
+                    'sha256' => strtolower($artifact->sha256),
+                    'latestSuccessful' => (
+                        $latestBinaryKey !== null
+                        && $latestBinaryKey === $job->getId() . ':' . $artifact->relativePath
+                    ),
+                ];
+            }
+        }
+
+        if ($archiveEntries === []) {
+            return false;
+        }
+
+        $this->archiveStorage->store($firmwareId, $archiveEntries);
+
+        if (!$this->archiveStorage->hasArchive($firmwareId)) {
+            throw new RuntimeException(
+                'The completed firmware binary archive could not be verified.',
+            );
+        }
+
+        return true;
+    }
+
+    public function hasArchive(string $firmwareId): bool
+    {
+        return $this->archiveStorage->hasArchive($firmwareId);
+    }
+
+    public function readLatestBinary(string $firmwareId): ?string
+    {
+        return $this->archiveStorage->readLatestBinary($firmwareId);
+    }
+
+    public function readZip(string $firmwareId): ?string
+    {
+        return $this->archiveStorage->readZip($firmwareId);
+    }
+
+    public function deleteArchive(string $firmwareId): void
+    {
+        $this->archiveStorage->delete($firmwareId);
+    }
+}
