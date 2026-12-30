@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 20:06 (Europe/Paris) --- AGENTS.md version 18**
+**Last updated: 2026-12-30 23:11 (Europe/Paris) --- AGENTS.md version 20**
 
 # OmniESP Project Instructions
 
@@ -1148,19 +1148,26 @@ The user reported the following successful PHPUnit results on 2026-12-30:
 | FirmwareDeletionServiceTest | 4 | 92 | Passed |
 | FirmwareBinaryArchiveServiceTest | 7 | 73 | Passed |
 | FilesystemFirmwareBinaryArchiveStorageTest | 11 | 23 | Passed; 1 skipped |
-| ProjectFirmwareArchiveHttpTest | 10 | 59 | Passed |
+| ProjectFirmwareArchiveHttpTest | 13 | 68 | Passed |
 | ProjectFirmwareControllerTest | 18 | 118 | Passed |
 | Complete tests/Modules/Firmware suite | **243** | **1,364** | **Passed; 2 skipped** |
 
 The filesystem storage suite's symlink test is skipped on Windows when the operating system does not permit creating the required symbolic link. The reported complete Firmware suite has no failures. These are user-reported local test results; they do not establish that the full application test suite has passed or replace browser-based acceptance testing.
 
+Additional cleanup-retry regression verification reported by the user:
+
+-   `FirmwareDeletionServiceTest --filter testItCanRetryDeletionCleanupAfterSourceAndBuildArtifactRemovalFailures`: **1 test, 26 assertions, 0 failures**.
+-   `ProjectFirmwareArchiveHttpTest` now passes **13 tests, 68 assertions, 0 failures**. Added HTTP coverage verifies that users without project edit access cannot retry cleanup, firmware from another project cannot be targeted through the route, and invalid CSRF tokens are rejected.
+
+These results establish automated service and HTTP coverage. They do not replace the remaining browser-level retry and authorization checks.
+
 ### 14.3 Remaining acceptance checks
 
 -   [x] **Step 2.9 --- Full application regression.** The user reported the complete PHPUnit suite passing across all modules: **1,055 tests, 4,232 assertions, 0 failures, 0 errors, 6 skipped** (PHPUnit 11.5.58; PHP 8.2.12; runtime 41.332 seconds).
--   [ ] **Step 2.10 --- Browser end-to-end verification.** Using real project-owned firmware records, verify normal deletion choices and downloads; corrupted firmware archive creation; archive downloads after soft deletion; retry of incomplete cleanup; authorization failures; and explicit permanent archive deletion.
--   [ ] **Step 2.11 --- Symlink security verification.** Run the filesystem archive-storage symlink-path regression on an environment that permits symlink creation, and confirm the test rejects the symlinked lock path. Keep the Windows skip documented where the OS disallows symlink creation.
+-   [ ] **Step 2.10 --- Browser end-to-end verification.** The user confirmed normal firmware deletion, deleted-history display, corrupted firmware deletion with binary preservation, successful `firmware.bin` and ZIP downloads, repeat ZIP download persistence, and explicit permanent archive deletion. Remaining browser-level checks: retry of incomplete cleanup in the browser and authorization-failure behavior in the browser. Automated HTTP coverage for project ownership and CSRF rejection is now recorded above; it does not replace these browser checks.
+-   [x] **Step 2.11 --- Symlink security verification.** The user ran `testItRejectsASymbolicLinkAsTheFirmwareLockFile` from an elevated PowerShell session after the ordinary Windows run was skipped because symbolic-link creation was not permitted. The elevated run executed successfully: **1 test, 3 assertions, 0 skipped, 0 failures**. This confirms rejection of the symlinked firmware lock-file path. Keep the ordinary Windows skip documented as an environment permission limitation.
 
-**Step 2.9 verification:** Completed based on the user's full-suite output on 2026-12-30. The six skipped tests remain documented; the run reported no failures or errors.
+**Step 2.9 verification:** Completed based on the user's full-suite output on 2026-12-30: **1,056 tests, 4,236 assertions, 0 failures, 0 errors, 6 skipped**, runtime 42.531 seconds. The six skipped tests remain documented; the run reported no failures or errors.
 
 **Phase completion rule:** Do not mark Phase 2 fully accepted until Steps 2.9–2.11 have been verified and their results recorded here.
 
