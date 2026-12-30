@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 19:54 (Europe/Paris) --- AGENTS.md version 17**
+**Last updated: 2026-12-30 20:06 (Europe/Paris) --- AGENTS.md version 18**
 
 # OmniESP Project Instructions
 
@@ -1156,9 +1156,11 @@ The filesystem storage suite's symlink test is skipped on Windows when the opera
 
 ### 14.3 Remaining acceptance checks
 
--   [ ] **Step 2.9 --- Full application regression.** Run the complete PHPUnit suite across all modules and resolve any regressions. Record the exact test, assertion, failure, error, and skipped counts.
+-   [x] **Step 2.9 --- Full application regression.** The user reported the complete PHPUnit suite passing across all modules: **1,055 tests, 4,232 assertions, 0 failures, 0 errors, 6 skipped** (PHPUnit 11.5.58; PHP 8.2.12; runtime 41.332 seconds).
 -   [ ] **Step 2.10 --- Browser end-to-end verification.** Using real project-owned firmware records, verify normal deletion choices and downloads; corrupted firmware archive creation; archive downloads after soft deletion; retry of incomplete cleanup; authorization failures; and explicit permanent archive deletion.
 -   [ ] **Step 2.11 --- Symlink security verification.** Run the filesystem archive-storage symlink-path regression on an environment that permits symlink creation, and confirm the test rejects the symlinked lock path. Keep the Windows skip documented where the OS disallows symlink creation.
+
+**Step 2.9 verification:** Completed based on the user's full-suite output on 2026-12-30. The six skipped tests remain documented; the run reported no failures or errors.
 
 **Phase completion rule:** Do not mark Phase 2 fully accepted until Steps 2.9–2.11 have been verified and their results recorded here.
 
