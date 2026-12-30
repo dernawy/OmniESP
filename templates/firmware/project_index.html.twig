@@ -111,27 +111,31 @@
                             </span>
                         </p>
 
-                        {% if firmware.status.value in ['queued', 'generating'] %}
-                            <div class="firmware-generation-progress"
-                                 data-generation-progress
-                                 data-status-url="{{ path('app_project_firmware_generation_status', {
-                                     '_locale': locale,
-                                     'projectId': project.id,
-                                     'firmwareId': firmware.id
-                                 }) }}"
-                                 role="status"
-                                 aria-live="polite">
-                                <progress max="100" aria-label="{{ 'Firmware generation progress'|trans }}"></progress>
-                                <p data-generation-message>{{ firmware.generationMessage|default('Waiting for a generation worker.')|trans }}</p>
-                                <p data-generation-error role="alert" hidden></p>
-                            </div>
-                        {% elseif not firmware.deleted and firmware.status.value == 'generated' %}
-                            <p role="status">{{ 'Source generation completed. The compiled firmware has not been generated yet.'|trans }}</p>
-                        {% elseif firmware.status.value == 'invalid' and firmware.generationError %}
-                            <p class="firmware-generation-error" role="alert">{{ firmware.generationError|trans }}</p>
-                        {% endif %}
+                        {% if not firmware.deleted %}
+                            {% if firmware.status.value in ['queued', 'generating'] %}
+                                <div class="firmware-generation-progress"
+                                     data-generation-progress
+                                     data-status-url="{{ path('app_project_firmware_generation_status', {
+                                         '_locale': locale,
+                                         'projectId': project.id,
+                                         'firmwareId': firmware.id
+                                     }) }}"
+                                     role="status"
+                                     aria-live="polite">
+                                    <progress max="100" aria-label="{{ 'Firmware generation progress'|trans }}"></progress>
+                                    <p data-generation-message>{{ firmware.generationMessage|default('Waiting for a generation worker.')|trans }}</p>
+                                    <p data-generation-error role="alert" hidden></p>
+                                </div>
+                            {% elseif firmware.status.value == 'generated' %}
+                                <p role="status">{{ 'Source generation completed. The compiled firmware has not been generated yet.'|trans }}</p>
+                            {% elseif firmware.status.value == 'invalid' and firmware.generationError %}
+                                <p class="firmware-generation-error" role="alert">{{ firmware.generationError|trans }}</p>
+                            {% endif %}
 
-                        {% if latestBuild and latestBuild.status == 'FAILED' and latestBuild.failureMessage %}<p role="alert">{{ latestBuild.failureMessage }}</p>{% endif %}
+                            {% if latestBuild and latestBuild.status == 'FAILED' and latestBuild.failureMessage %}
+                                <p role="alert">{{ latestBuild.failureMessage }}</p>
+                            {% endif %}
+                        {% endif %}
 
                         {% if not firmware.deleted and latestSuccessfulBuild %}
                             <p>{{ 'Latest successful build'|trans }}: {{ latestSuccessfulBuild.target.environment }} · {{ latestSuccessfulBuild.finishedAt|date('Y-m-d H:i') }}</p>
