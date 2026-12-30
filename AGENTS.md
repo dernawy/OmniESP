@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 02:37 (Europe/Paris) --- AGENTS.md version 15**
+**Last updated: 2026-12-30 19:20 (Europe/Paris) --- AGENTS.md version 16**
 
 # OmniESP Project Instructions
 
@@ -316,6 +316,16 @@ success/failure, and build queue submission together.
     symlink escape, cross-firmware access, and archive-name collisions.
     Keep archive creation and cleanup recoverable; never delete original
     artifacts before successful archive verification.
+-   Serialize the complete archive creation and verification workflow,
+    and permanent archive removal, with an exclusive per-firmware
+    filesystem lock. Use a stable lock identity separate from the archive
+    directory so removing an archive cannot remove its lock while another
+    request is waiting. Lock contention must fail safely and be retryable;
+    never continue without the lock. Release locks in `finally` blocks
+    after success or exceptions. Keep lock-file creation and access
+    path-safe, reject symlinked lock paths, and add regression coverage
+    for contention, competing create/remove operations, exception release,
+    and independent firmware IDs.
 -   Enforce Free limits on the server: 2 projects per user, 3 devices
     per project, and 2 active firmware versions per device in each
     project. Enforce limits under database locking/transactions so
