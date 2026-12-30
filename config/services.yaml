@@ -423,3 +423,10 @@ services:
     App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoProcessRunnerInterface:
         alias: App\Modules\Firmware\Infrastructure\Integration\PlatformIO\SymfonyPlatformIoProcessRunner
 
+    App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareBinaryArchiveStorage:
+        arguments:
+            $archiveRoot: '%kernel.project_dir%/var/firmware-binary-archives'
+
+    App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface:
+        alias: App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareBinaryArchiveStorage
+

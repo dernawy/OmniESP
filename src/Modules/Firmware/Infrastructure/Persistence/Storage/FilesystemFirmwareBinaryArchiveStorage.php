@@ -1,0 +1,553 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Firmware\Infrastructure\Persistence\Storage;
+
+use App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface;
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use ZipArchive;
+
+final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareBinaryArchiveStorageInterface
+{
+    public function __construct(
+        private string $archiveRoot,
+    ) {
+        if (trim($this->archiveRoot) === '') {
+            throw new RuntimeException('Firmware binary archive root cannot be empty.');
+        }
+    }
+
+    public function store(string $firmwareId, array $artifacts): void
+    {
+        $this->assertFirmwareId($firmwareId);
+
+        if ($artifacts === []) {
+            throw new RuntimeException('There are no binary artifacts to archive.');
+        }
+
+        if (!class_exists(ZipArchive::class)) {
+            throw new RuntimeException('PHP ZIP support is required to archive firmware binaries.');
+        }
+
+        $this->ensureRoot();
+
+        $root = realpath($this->archiveRoot);
+
+        if ($root === false) {
+            throw new RuntimeException('Unable to resolve firmware archive storage.');
+        }
+
+        $destination = $root . DIRECTORY_SEPARATOR . $firmwareId;
+
+        if (file_exists($destination) || is_link($destination)) {
+            throw new RuntimeException('A firmware binary archive already exists.');
+        }
+
+        $temporaryDirectory = $root
+            . DIRECTORY_SEPARATOR
+            . '.tmp-'
+            . $firmwareId
+            . '-'
+            . bin2hex(random_bytes(12));
+
+        if (!mkdir($temporaryDirectory, 0700)) {
+            throw new RuntimeException('Unable to create temporary firmware archive storage.');
+        }
+
+        $zipPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
+        $latestBinary = null;
+        $latestBinaryChecksum = null;
+        $manifestFiles = [];
+        $zipEntries = [];
+
+        try {
+            $zip = new ZipArchive();
+
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('Unable to create the firmware binary ZIP.');
+            }
+
+            foreach ($artifacts as $index => $artifact) {
+                $this->validateArtifact($artifact);
+
+                $contents = $artifact['contents'];
+                $checksum = hash('sha256', $contents);
+                $size = strlen($contents);
+
+                if (
+                    $size !== $artifact['sizeBytes']
+                    || !hash_equals(strtolower($artifact['sha256']), $checksum)
+                ) {
+                    throw new RuntimeException(
+                        sprintf(
+                            'Binary artifact "%s" failed archive integrity verification.',
+                            $artifact['fileName'],
+                        ),
+                    );
+                }
+
+                $entryName = sprintf(
+                    'builds/%s/%04d-%s',
+                    strtolower($artifact['buildJobId']),
+                    $index,
+                    $artifact['fileName'],
+                );
+
+                if (isset($zipEntries[$entryName])) {
+                    throw new RuntimeException('Duplicate binary archive entry detected.');
+                }
+
+                if (!$zip->addFromString($entryName, $contents)) {
+                    throw new RuntimeException('Unable to add a binary artifact to the ZIP.');
+                }
+
+                $zipEntries[$entryName] = [
+                    'contents' => $contents,
+                    'sha256' => $checksum,
+                    'sizeBytes' => $size,
+                ];
+
+                $manifestFiles[] = [
+                    'build_job_id' => strtolower($artifact['buildJobId']),
+                    'file_name' => $artifact['fileName'],
+                    'archive_path' => $entryName,
+                    'size_bytes' => $size,
+                    'sha256' => $checksum,
+                    'latest_successful' => $artifact['latestSuccessful'],
+                ];
+
+                if ($artifact['latestSuccessful']) {
+                    if ($latestBinary !== null) {
+                        throw new RuntimeException(
+                            'More than one latest successful firmware binary was selected.',
+                        );
+                    }
+
+                    $latestBinary = $contents;
+                    $latestBinaryChecksum = $checksum;
+                }
+            }
+
+            if (!$zip->close()) {
+                throw new RuntimeException('Unable to finalize the firmware binary ZIP.');
+            }
+
+            $this->verifyZip($zipPath, $zipEntries);
+
+            if ($latestBinary !== null) {
+                $binaryPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'firmware.bin';
+
+                $this->writeSecureFile($binaryPath, $latestBinary);
+
+                $storedChecksum = hash_file('sha256', $binaryPath);
+                $storedSize = filesize($binaryPath);
+
+                if (
+                    $storedChecksum === false
+                    || $storedSize === false
+                    || !hash_equals($latestBinaryChecksum, $storedChecksum)
+                    || $storedSize !== strlen($latestBinary)
+                ) {
+                    throw new RuntimeException('The latest firmware binary failed verification.');
+                }
+            }
+
+            $zipChecksum = hash_file('sha256', $zipPath);
+            $zipSize = filesize($zipPath);
+
+            if ($zipChecksum === false || $zipSize === false) {
+                throw new RuntimeException('Unable to verify the completed firmware ZIP.');
+            }
+
+            $manifest = [
+                'firmware_id' => strtolower($firmwareId),
+                'created_at' => (new \DateTimeImmutable())->format(DATE_ATOM),
+                'files' => $manifestFiles,
+                'latest_binary' => $latestBinary === null ? null : [
+                    'file_name' => 'firmware.bin',
+                    'size_bytes' => strlen($latestBinary),
+                    'sha256' => $latestBinaryChecksum,
+                ],
+                'zip' => [
+                    'file_name' => 'firmware-binaries.zip',
+                    'size_bytes' => $zipSize,
+                    'sha256' => $zipChecksum,
+                ],
+            ];
+
+            $manifestContents = json_encode(
+                $manifest,
+                JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+            );
+
+            $this->writeSecureFile(
+                $temporaryDirectory . DIRECTORY_SEPARATOR . 'manifest.json',
+                $manifestContents,
+            );
+
+            if (!rename($temporaryDirectory, $destination)) {
+                throw new RuntimeException('Unable to finalize the permanent firmware archive.');
+            }
+        } finally {
+            if (is_dir($temporaryDirectory)) {
+                $this->removeTemporaryDirectory($temporaryDirectory);
+            }
+        }
+    }
+
+    public function readLatestBinary(string $firmwareId): ?string
+    {
+        $directory = $this->resolveArchiveDirectory($firmwareId);
+
+        if ($directory === null) {
+            return null;
+        }
+
+        $manifest = $this->readManifest($directory);
+        $metadata = $manifest['latest_binary'] ?? null;
+
+        if (!is_array($metadata)) {
+            return null;
+        }
+
+        $path = $directory . DIRECTORY_SEPARATOR . 'firmware.bin';
+
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('The archived firmware binary is unavailable.');
+        }
+
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read the archived firmware binary.');
+        }
+
+        if (
+            strlen($contents) !== ($metadata['size_bytes'] ?? -1)
+            || !hash_equals(
+                (string) ($metadata['sha256'] ?? ''),
+                hash('sha256', $contents),
+            )
+        ) {
+            throw new RuntimeException('The archived firmware binary failed integrity verification.');
+        }
+
+        return $contents;
+    }
+
+    public function readZip(string $firmwareId): ?string
+    {
+        $directory = $this->resolveArchiveDirectory($firmwareId);
+
+        if ($directory === null) {
+            return null;
+        }
+
+        $manifest = $this->readManifest($directory);
+        $metadata = $manifest['zip'] ?? null;
+
+        if (!is_array($metadata)) {
+            throw new RuntimeException('The firmware archive manifest has no ZIP metadata.');
+        }
+
+        $path = $directory . DIRECTORY_SEPARATOR . 'firmware-binaries.zip';
+
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('The archived firmware ZIP is unavailable.');
+        }
+
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read the archived firmware ZIP.');
+        }
+
+        if (
+            strlen($contents) !== ($metadata['size_bytes'] ?? -1)
+            || !hash_equals(
+                (string) ($metadata['sha256'] ?? ''),
+                hash('sha256', $contents),
+            )
+        ) {
+            throw new RuntimeException('The archived firmware ZIP failed integrity verification.');
+        }
+
+        return $contents;
+    }
+
+    public function hasArchive(string $firmwareId): bool
+    {
+        $directory = $this->resolveArchiveDirectory($firmwareId);
+
+        if ($directory === null) {
+            return false;
+        }
+
+        $manifestPath = $directory . DIRECTORY_SEPARATOR . 'manifest.json';
+
+        if (is_link($manifestPath) || !is_file($manifestPath)) {
+            return false;
+        }
+
+        $this->readManifest($directory);
+
+        return true;
+    }
+
+    public function delete(string $firmwareId): void
+    {
+        $this->assertFirmwareId($firmwareId);
+
+        $root = realpath($this->archiveRoot);
+
+        if ($root === false) {
+            return;
+        }
+
+        if (is_link($this->archiveRoot)) {
+            throw new RuntimeException('Firmware archive root must not be a symbolic link.');
+        }
+
+        $directory = $root . DIRECTORY_SEPARATOR . $firmwareId;
+
+        if (is_link($directory)) {
+            throw new RuntimeException('Refusing to delete a symbolic-link firmware archive.');
+        }
+
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        $resolved = realpath($directory);
+
+        if ($resolved === false || dirname($resolved) !== $root) {
+            throw new RuntimeException('Firmware archive directory is outside its storage root.');
+        }
+
+        $this->removeTemporaryDirectory($resolved);
+    }
+
+    private function verifyZip(string $zipPath, array $expectedEntries): void
+    {
+        $zip = new ZipArchive();
+
+        if ($zip->open($zipPath, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
+            throw new RuntimeException('The completed firmware ZIP is invalid.');
+        }
+
+        try {
+            if ($zip->numFiles !== count($expectedEntries)) {
+                throw new RuntimeException('The completed firmware ZIP has an unexpected entry count.');
+            }
+
+            foreach ($expectedEntries as $entryName => $expected) {
+                $contents = $zip->getFromName($entryName);
+
+                if (
+                    $contents === false
+                    || strlen($contents) !== $expected['sizeBytes']
+                    || !hash_equals($expected['sha256'], hash('sha256', $contents))
+                ) {
+                    throw new RuntimeException(
+                        sprintf('ZIP entry "%s" failed integrity verification.', $entryName),
+                    );
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+    }
+
+    private function readManifest(string $directory): array
+    {
+        $path = $directory . DIRECTORY_SEPARATOR . 'manifest.json';
+
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('The firmware archive manifest is unavailable.');
+        }
+
+        $contents = file_get_contents($path);
+
+        if ($contents === false) {
+            throw new RuntimeException('Unable to read the firmware archive manifest.');
+        }
+
+        try {
+            $manifest = json_decode($contents, true, 16, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $exception) {
+            throw new RuntimeException('The firmware archive manifest is invalid.', previous: $exception);
+        }
+
+        if (
+            !is_array($manifest)
+            || !isset($manifest['firmware_id'])
+            || !is_string($manifest['firmware_id'])
+        ) {
+            throw new RuntimeException('The firmware archive manifest has an invalid structure.');
+        }
+
+        if (strtolower($manifest['firmware_id']) !== basename($directory)) {
+            throw new RuntimeException('The firmware archive manifest belongs to another firmware.');
+        }
+
+        return $manifest;
+    }
+
+    private function resolveArchiveDirectory(string $firmwareId): ?string
+    {
+        $this->assertFirmwareId($firmwareId);
+
+        $root = realpath($this->archiveRoot);
+
+        if ($root === false) {
+            return null;
+        }
+
+        if (is_link($this->archiveRoot)) {
+            throw new RuntimeException('Firmware archive root must not be a symbolic link.');
+        }
+
+        $directory = $root . DIRECTORY_SEPARATOR . $firmwareId;
+
+        if (is_link($directory)) {
+            throw new RuntimeException('Firmware archive directory must not be a symbolic link.');
+        }
+
+        if (!is_dir($directory)) {
+            return null;
+        }
+
+        $resolved = realpath($directory);
+
+        if ($resolved === false || dirname($resolved) !== $root) {
+            throw new RuntimeException('Firmware archive directory is outside its storage root.');
+        }
+
+        return $resolved;
+    }
+
+    private function ensureRoot(): void
+    {
+        if (is_link($this->archiveRoot)) {
+            throw new RuntimeException('Firmware archive root must not be a symbolic link.');
+        }
+
+        if (!is_dir($this->archiveRoot)) {
+            if (!mkdir($this->archiveRoot, 0700, true) && !is_dir($this->archiveRoot)) {
+                throw new RuntimeException('Unable to create firmware archive storage.');
+            }
+        }
+
+        if (is_link($this->archiveRoot) || !is_writable($this->archiveRoot)) {
+            throw new RuntimeException('Firmware archive storage is not a safe writable directory.');
+        }
+    }
+
+    private function writeSecureFile(string $path, string $contents): void
+    {
+        if (file_exists($path) || is_link($path)) {
+            throw new RuntimeException('Refusing to overwrite an existing firmware archive file.');
+        }
+
+        $written = file_put_contents($path, $contents, LOCK_EX);
+
+        if ($written === false || $written !== strlen($contents)) {
+            throw new RuntimeException('Unable to write a firmware archive file.');
+        }
+
+        if (!chmod($path, 0600)) {
+            throw new RuntimeException('Unable to secure firmware archive file permissions.');
+        }
+    }
+
+    private function validateArtifact(array $artifact): void
+    {
+        foreach (['buildJobId', 'fileName', 'contents', 'sizeBytes', 'sha256', 'latestSuccessful'] as $key) {
+            if (!array_key_exists($key, $artifact)) {
+                throw new RuntimeException('A binary archive entry is missing required metadata.');
+            }
+        }
+
+        if (
+            !is_string($artifact['buildJobId'])
+            || preg_match(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+                $artifact['buildJobId'],
+            ) !== 1
+        ) {
+            throw new RuntimeException('A binary archive entry has an invalid BuildJob identifier.');
+        }
+
+        if (
+            !is_string($artifact['fileName'])
+            || $artifact['fileName'] === ''
+            || basename($artifact['fileName']) !== $artifact['fileName']
+            || str_contains($artifact['fileName'], "\0")
+            || strtolower(pathinfo($artifact['fileName'], PATHINFO_EXTENSION)) !== 'bin'
+        ) {
+            throw new RuntimeException('A binary archive entry has an invalid filename.');
+        }
+
+        if (
+            !is_string($artifact['contents'])
+            || !is_int($artifact['sizeBytes'])
+            || $artifact['sizeBytes'] < 0
+            || !is_string($artifact['sha256'])
+            || preg_match('/^[a-f0-9]{64}$/iD', $artifact['sha256']) !== 1
+            || !is_bool($artifact['latestSuccessful'])
+        ) {
+            throw new RuntimeException('A binary archive entry has invalid integrity metadata.');
+        }
+    }
+
+    private function removeTemporaryDirectory(string $directory): void
+    {
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator(
+                $directory,
+                FilesystemIterator::SKIP_DOTS,
+            ),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+
+        foreach ($iterator as $item) {
+            $path = $item->getPathname();
+
+            if ($item->isLink()) {
+                throw new RuntimeException('Refusing to remove a symbolic link from firmware archive storage.');
+            }
+
+            if ($item->isFile()) {
+                if (!unlink($path)) {
+                    throw new RuntimeException('Unable to remove a firmware archive file.');
+                }
+
+                continue;
+            }
+
+            if ($item->isDir() && !rmdir($path)) {
+                throw new RuntimeException('Unable to remove a firmware archive directory.');
+            }
+        }
+
+        if (!rmdir($directory)) {
+            throw new RuntimeException('Unable to remove firmware archive storage.');
+        }
+    }
+
+    private function assertFirmwareId(string $firmwareId): void
+    {
+        if (
+            preg_match(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+                $firmwareId,
+            ) !== 1
+        ) {
+            throw new RuntimeException('Invalid firmware identifier for binary archive storage.');
+        }
+    }
+}
