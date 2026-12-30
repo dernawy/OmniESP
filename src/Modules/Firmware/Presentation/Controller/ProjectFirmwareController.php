@@ -722,6 +722,7 @@ final class ProjectFirmwareController extends AbstractController
 
     #[Route('/{firmwareId}/archive/binaries', name: 'download_archived_binaries', methods: ['GET'])]
     public function downloadArchivedBinaries(string $projectId, string $firmwareId,): Response {
+
         $this->getEditableProject($projectId);
         $this->getProjectFirmware($firmwareId, $projectId);
 
