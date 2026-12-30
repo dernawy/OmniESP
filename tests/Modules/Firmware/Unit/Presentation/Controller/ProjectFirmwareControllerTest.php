@@ -45,6 +45,10 @@ final class ProjectFirmwareControllerTest extends TestCase
             'platformVersions',
             'boards',
             'boardsProgress',
+            'downloadAllBinaries',
+            'downloadArchivedBinary',
+            'downloadArchivedBinaries',
+            'deleteBinaryArchive',
         ];
 
         $reflection = new \ReflectionClass(ProjectFirmwareController::class);
@@ -59,6 +63,52 @@ final class ProjectFirmwareControllerTest extends TestCase
                 $reflection->getMethod($methodName)->getAttributes(Route::class),
                 sprintf('Expected firmware action "%s" to have a Route attribute.', $methodName)
             );
+        }
+    }
+
+    /**
+     * @throws \ReflectionException
+     */
+    public function testBinaryArchiveRoutesUseExpectedMethods(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+
+        $expectedRoutes = [
+            'downloadAllBinaries' => [
+                'download_binaries',
+                '/{firmwareId}/download/binaries',
+                ['GET'],
+            ],
+            'downloadArchivedBinary' => [
+                'download_archived_bin',
+                '/{firmwareId}/archive/bin',
+                ['GET'],
+            ],
+            'downloadArchivedBinaries' => [
+                'download_archived_binaries',
+                '/{firmwareId}/archive/binaries',
+                ['GET'],
+            ],
+            'deleteBinaryArchive' => [
+                'delete_binary_archive',
+                '/{firmwareId}/archive/delete',
+                ['POST'],
+            ],
+        ];
+
+        foreach ($expectedRoutes as $methodName => [$name, $path, $methods]) {
+            $attributes = $reflection
+                ->getMethod($methodName)
+                ->getAttributes(Route::class);
+
+            self::assertNotEmpty($attributes);
+
+            /** @var Route $route */
+            $route = $attributes[0]->newInstance();
+
+            self::assertSame($name, $route->getName());
+            self::assertSame($path, $route->getPath());
+            self::assertSame($methods, $route->getMethods());
         }
     }
 

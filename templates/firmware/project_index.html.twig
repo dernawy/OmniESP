@@ -282,19 +282,92 @@
 
                         {% if not firmware.deleted %}
                             <button type="button" class="firmware-delete-button" data-delete-dialog-open="firmware-delete-{{ firmware.id }}">{{ 'Delete version'|trans }}</button>
+
                             <dialog id="firmware-delete-{{ firmware.id }}" class="firmware-delete-dialog">
+
                                 <h4>{{ 'Delete firmware version?'|trans }}</h4>
-                                <p>{{ 'The database history will remain. Generated source and compiled files will be removed.'|trans }}</p>
+
+                                <p>
+                                    {{ 'The database history will remain. Generated source and compiled files will be removed.'|trans }}
+                                </p>
+
+                                <h5>{{ 'Download binaries before deletion'|trans }}</h5>
+
                                 {% if latestSuccessfulBuild %}
-                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download .bin first'|trans }}</a>
-                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_zip', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">{{ 'Download ZIP first'|trans }}</a>
+                                    <p>
+                                        <a class="firmware-action-button" href="{{ path('app_project_firmware_download_bin', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                            {{ 'Download latest firmware.bin'|trans }}
+                                        </a>
+                                    </p>
                                 {% endif %}
-                                <button type="button" data-delete-dialog-close>{{ 'Cancel'|trans }}</button>
-                                <form method="post" action="{{ path('app_project_firmware_delete', {'_locale': locale, 'projectId': project.id, 'firmwareId': firmware.id}) }}">
+
+                                {% if firmwareBuilds is not empty %}
+                                    <p>
+                                        <a class="firmware-action-button" href="{{ path('app_project_firmware_download_binaries', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                            {{ 'Download all .bin files (.zip)'|trans }}
+                                        </a>
+                                    </p>
+                                {% endif %}
+
+                                <p>
+                                    {{ 'Downloads must finish before you confirm deletion. Normal firmware deletion does not preserve a permanent binary archive.'|trans }}
+                                </p>
+
+                                <button type="button" data-delete-dialog-close>
+                                    {{ 'Cancel'|trans }}
+                                </button>
+
+                                <form method="post" action="{{ path('app_project_firmware_delete', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+
                                     <input type="hidden" name="_token" value="{{ csrf_token('delete_project_firmware_' ~ firmware.id) }}">
-                                    <button type="submit">{{ 'Delete anyway'|trans }}</button>
+
+                                    <button type="submit">{{ 'Delete firmware version'|trans }}</button>
+
                                 </form>
                             </dialog>
+
+                        {% elseif binaryArchivesByFirmware[firmware.id]|default(false) %}
+
+                            <section class="firmware-preserved-archive">
+                                <h4>{{ 'Preserved firmware binaries'|trans }}</h4>
+
+                                <p>
+                                    {{ 'These files were preserved because the firmware was classified as corrupted. They remain available until you explicitly delete this archive.'|trans }}
+                                </p>
+
+                                <p>
+                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_archived_bin', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                        {{ 'Download preserved firmware.bin'|trans }}
+                                    </a>
+                                </p>
+
+                                <p>
+                                    <a class="firmware-action-button" href="{{ path('app_project_firmware_download_archived_binaries', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                        {{ 'Download all preserved .bin files (.zip)'|trans }}
+                                    </a>
+                                </p>
+
+                                <details>
+                                    <summary>{{ 'Permanently delete preserved binaries'|trans }}</summary>
+
+                                    <p>
+                                        {{ 'This action permanently removes the preserved archive and cannot be undone.'|trans }}
+                                    </p>
+
+                                    <form method="post" action="{{ path('app_project_firmware_delete_binary_archive', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('delete_firmware_binary_archive_' ~ firmware.id) }}">
+
+                                        <label>
+                                            <input type="checkbox" required>
+                                            {{ 'I understand that the preserved binaries will be permanently deleted.'|trans }}
+                                        </label>
+
+                                        <button type="submit">
+                                            {{ 'Permanently delete archive'|trans }}
+                                        </button>
+                                    </form>
+                                </details>
+                            </section>
                         {% endif %}
                     </article>
 

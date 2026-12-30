@@ -8,6 +8,7 @@ use App\Modules\Build\Application\Service\BuildJobSubmissionService;
 use App\Modules\Build\Domain\Repository\BuildJobRepositoryInterface;
 use App\Modules\Build\Application\Contract\BuildArtifactStorageInterface;
 use App\Modules\Build\Domain\Enum\BuildArtifactType;
+use App\Modules\Build\Domain\ValueObject\BuildArtifact;
 use App\Modules\Build\Domain\ValueObject\BuildTarget;
 use App\Modules\Device\Application\Service\DeviceManagementService;
 use App\Modules\Device\Domain\Repository\DeviceRepositoryInterface;
@@ -25,6 +26,7 @@ use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCa
 use App\Modules\Project\Domain\Entity\Project;
 use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
+use App\Modules\Firmware\Application\Service\FirmwareBinaryArchiveService;
 use App\Modules\User\Domain\Entity\User;
 use DomainException;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoRegistryClient;
@@ -55,6 +57,7 @@ final class ProjectFirmwareController extends AbstractController
         private readonly BuildJobRepositoryInterface $buildJobs,
         private readonly BuildArtifactStorageInterface $buildArtifactStorage,
         private readonly FirmwareDeletionService $firmwareDeletion,
+        private readonly FirmwareBinaryArchiveService $binaryArchive,
         private readonly FirmwareTransactionInterface $firmwareTransaction,
         private readonly DeviceRepositoryInterface $deviceRepository,
         private readonly FirmwareArtifactStorageInterface $artifactStorage,
@@ -73,11 +76,33 @@ final class ProjectFirmwareController extends AbstractController
         $firmwares = $this->firmwareRepository->findByProject($projectId);
         $firmwareCountsByDevice = [];
         foreach ($devices as $device) $firmwareCountsByDevice[$device->getId()] = $this->firmwareRepository->countActiveByProjectAndDevice($projectId, $device->getId());
+
         $buildsByFirmware = [];
         $successfulBuildsByFirmware = [];
+        $binaryArchivesByFirmware = [];
+
         foreach ($firmwares as $firmware) {
-            $buildsByFirmware[$firmware->getId()] = $this->buildJobs->findRecentByProjectAndFirmware($projectId, $firmware->getId());
-            $successfulBuildsByFirmware[$firmware->getId()] = $this->buildJobs->findSuccessfulByProjectAndFirmware($projectId, $firmware->getId(), 1);
+
+            $firmwareId = $firmware->getId();
+
+            $buildsByFirmware[$firmwareId] = $this->buildJobs->findRecentByProjectAndFirmware($projectId, $firmwareId);
+
+            $successfulBuildsByFirmware[$firmwareId] = $this->buildJobs->findSuccessfulByProjectAndFirmware($projectId, $firmwareId, 1);
+
+            try {
+                $binaryArchivesByFirmware[$firmwareId] = $this->binaryArchive->hasArchive($firmwareId);
+            }
+            catch (Throwable $exception) {
+                $binaryArchivesByFirmware[$firmwareId] = false;
+
+                $this->logger->warning(
+                    'The preserved firmware binary archive could not be inspected.',
+                    [
+                        'firmware_id' => $firmwareId,
+                        'exception' => $exception,
+                    ],
+                );
+            }
         }
 
         return $this->render('firmware/project_index.html.twig', [
@@ -88,6 +113,7 @@ final class ProjectFirmwareController extends AbstractController
             'buildsByFirmware' => $buildsByFirmware,
             'successfulBuildsByFirmware' => $successfulBuildsByFirmware,
             'firmwareCountsByDevice' => $firmwareCountsByDevice,
+            'binaryArchivesByFirmware' => $binaryArchivesByFirmware,
             'targetTypes' => FirmwareTargetType::cases(),
         ]);
     }
@@ -534,6 +560,236 @@ final class ProjectFirmwareController extends AbstractController
         }
     }
 
+    #[Route('/{firmwareId}/download/binaries', name: 'download_binaries', methods: ['GET'])]
+    public function downloadAllBinaries(string $projectId, string $firmwareId,): Response {
+
+        $this->getEditableProject($projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if ($firmware->isDeleted()) {
+            throw $this->createNotFoundException('Firmware not found.');
+        }
+
+        $totalJobs = $this->buildJobs->countByProjectAndFirmware($projectId, $firmwareId,);
+
+        if ($totalJobs > 500) {
+            throw new ServiceUnavailableHttpException(null, 'The complete build history is too large to prepare safely.',);
+        }
+
+        $jobs = $this->buildJobs->findAllByProjectAndFirmware($projectId, $firmwareId, 500,);
+
+        if (count($jobs) !== $totalJobs) {
+            throw new ServiceUnavailableHttpException(null, 'The complete build history could not be retrieved.',);
+        }
+
+        if (!class_exists(\ZipArchive::class)) {
+            throw new ServiceUnavailableHttpException(null, 'ZIP support is unavailable.',);
+        }
+
+        $temporary = tempnam(sys_get_temp_dir(), 'omniesp-firmware-binaries-');
+
+        if ($temporary === false) {
+            throw new RuntimeException('Unable to prepare the binary download.');
+        }
+
+        $zipOpened = false;
+        $binaryCount = 0;
+
+        try {
+
+            $zip = new \ZipArchive();
+
+            if ($zip->open($temporary, \ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('Unable to create the binary ZIP.');
+            }
+
+            $zipOpened = true;
+
+            foreach ($jobs as $job) {
+
+                if (!$job instanceof \App\Modules\Build\Domain\Entity\BuildJob || $job->getProjectId() !== $projectId || $job->getFirmwareId() !== $firmwareId) {
+                    throw new RuntimeException('The build history contains an invalid firmware association.',);
+                }
+
+                $recordedPaths = [];
+
+                foreach ($job->getResult()?->getArtifacts() ?? [] as $artifact) {
+
+                    if (!$artifact instanceof BuildArtifact) {
+                        throw new RuntimeException('A build contains invalid artifact metadata.',);
+                    }
+
+                    if (strtolower(pathinfo($artifact->fileName, PATHINFO_EXTENSION)) !== 'bin') {
+                        continue;
+                    }
+
+                    $expectedPath = $job->getId() . '/' . $artifact->fileName;
+                    $actualPath = str_replace('\\', '/', $artifact->relativePath);
+
+                    if ($actualPath !== $expectedPath) {
+                        throw new RuntimeException('A binary artifact references an unexpected build directory.',);
+                    }
+
+                    $recordedPaths[] = $actualPath;
+
+                    $contents = $this->buildArtifactStorage->read($artifact);
+
+                    if ($contents === null) {
+                        throw new RuntimeException(sprintf('Binary artifact "%s" could not be verified.', $artifact->fileName,),);
+                    }
+
+                    $entryName = sprintf('builds/%s/%s', $job->getId(), $artifact->fileName,);
+
+                    if (!$zip->addFromString($entryName, $contents)) {
+                        throw new RuntimeException('A binary artifact could not be added to the ZIP.',);
+                    }
+
+                    ++$binaryCount;
+                }
+
+                // Do not silently omit physical binaries that have no matching
+                // BuildArtifact metadata.
+                $physicalPaths = $this->buildArtifactStorage->listBinaryFiles($job->getId(),);
+
+                sort($recordedPaths, SORT_STRING);
+                sort($physicalPaths, SORT_STRING);
+
+                if ($recordedPaths !== $physicalPaths) {
+                    throw new RuntimeException(sprintf('The physical binaries for build "%s" do not match their recorded metadata.', $job->getId(),),);
+                }
+            }
+
+            if ($binaryCount === 0) {
+                throw $this->createNotFoundException('No binary files are available for this firmware.',);
+            }
+
+            if (!$zip->close()) {
+                throw new RuntimeException('Unable to finalize the binary ZIP.');
+            }
+
+            $zipOpened = false;
+
+            $contents = file_get_contents($temporary);
+
+            if ($contents === false) {
+                throw new RuntimeException('Unable to read the completed binary ZIP.');
+            }
+
+            return new Response($contents, Response::HTTP_OK, [
+                'Content-Type' => 'application/zip',
+                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, 'firmware-binaries.zip',),
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+        finally {
+
+            if ($zipOpened) {
+                $zip->close();
+            }
+
+            if (is_file($temporary)) {
+                @unlink($temporary);
+            }
+        }
+    }
+
+    #[Route('/{firmwareId}/archive/bin', name: 'download_archived_bin', methods: ['GET'])]
+    public function downloadArchivedBinary(
+        string $projectId,
+        string $firmwareId,
+    ): Response {
+        $this->getEditableProject($projectId);
+        $this->getProjectFirmware($firmwareId, $projectId);
+
+        $contents = $this->binaryArchive->readLatestBinary($firmwareId);
+
+        if ($contents === null) {
+            throw $this->createNotFoundException(
+                'No preserved latest successful firmware.bin is available.',
+            );
+        }
+
+        return new Response($contents, Response::HTTP_OK, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                'firmware.bin',
+            ),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/{firmwareId}/archive/binaries', name: 'download_archived_binaries', methods: ['GET'])]
+    public function downloadArchivedBinaries(
+        string $projectId,
+        string $firmwareId,
+    ): Response {
+        $this->getEditableProject($projectId);
+        $this->getProjectFirmware($firmwareId, $projectId);
+
+        $contents = $this->binaryArchive->readZip($firmwareId);
+
+        if ($contents === null) {
+            throw $this->createNotFoundException(
+                'The preserved firmware binary ZIP is unavailable.',
+            );
+        }
+
+        return new Response($contents, Response::HTTP_OK, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                'firmware-binaries.zip',
+            ),
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/{firmwareId}/archive/delete', name: 'delete_binary_archive', methods: ['POST'])]
+    public function deleteBinaryArchive(Request $request, string $_locale, string $projectId, string $firmwareId,): Response {
+
+        $this->getEditableProject($projectId);
+
+        $firmware = $this->getProjectFirmware($firmwareId, $projectId);
+
+        if (!$firmware->isDeleted()) {
+            throw $this->createAccessDeniedException('The preserved archive can only be removed after firmware deletion.',);
+        }
+
+        if (!$this->isCsrfTokenValid('delete_firmware_binary_archive_' . $firmwareId, (string) $request->request->get('_token'),)) {
+            throw $this->createAccessDeniedException('Invalid CSRF token.');
+        }
+
+        try {
+
+            if (!$this->binaryArchive->hasArchive($firmwareId)) {
+                throw new DomainException('No preserved binary archive exists for this firmware.',);
+            }
+
+            $this->binaryArchive->deleteArchive($firmwareId);
+
+            $this->addFlash('success', 'The preserved firmware binary archive was permanently deleted.',);
+        }
+        catch (DomainException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+        catch (Throwable $exception) {
+
+            $this->logger->error('The preserved firmware binary archive could not be deleted.', ['firmware_id' => $firmwareId, 'exception' => $exception,],);
+
+            $this->addFlash('error', 'The preserved archive could not be deleted. Check the application logs.',);
+        }
+
+        return $this->redirectToRoute('app_project_firmware_index', [
+            '_locale' => $_locale,
+            'projectId' => $projectId,
+        ]);
+    }
+
     private function findArtifact(?\App\Modules\Build\Domain\Entity\BuildJob $build, string $fileName): ?\App\Modules\Build\Domain\ValueObject\BuildArtifact
     {
         foreach ($build?->getResult()?->getArtifacts() ?? [] as $artifact) {
@@ -743,15 +999,34 @@ final class ProjectFirmwareController extends AbstractController
     {
         $this->getEditableProject($projectId);
         $this->getProjectFirmware($firmwareId, $projectId);
+
         if (!$this->isCsrfTokenValid('delete_project_firmware_' . $firmwareId, (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
+
         try {
-            $this->firmwareDeletion->delete($projectId, $firmwareId);
-            $this->addFlash('success', 'Firmware version deleted. Its history remains available.');
-        } catch (DomainException $exception) {
+
+            $result = $this->firmwareDeletion->delete($projectId, $firmwareId);
+
+            if ($result->wasCorrupted) {
+
+                if ($result->binaryArchiveCreated) {
+                    $this->addFlash('success', 'The corrupted firmware was deleted. Its verified binary archive has been preserved and is available for download.',);
+                }
+                else
+                {
+                    $this->addFlash('warning', 'The corrupted firmware was deleted, but it had no eligible binary files to archive.',);
+                }
+            }
+            else
+            {
+                $this->addFlash('success', 'The firmware version was deleted. Its history remains available. Any binaries you wanted to keep had to be downloaded before deletion.',);
+            }
+        }
+        catch (DomainException $exception) {
             $this->addFlash('error', $exception->getMessage());
-        } catch (Throwable $exception) {
+        }
+        catch (Throwable $exception) {
             $this->logger->error('Firmware files could not be fully removed.', ['firmware_id' => $firmwareId, 'exception' => $exception]);
             $this->addFlash('error', 'The version was marked for deletion, but file cleanup needs attention.');
         }
