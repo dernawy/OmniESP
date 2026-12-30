@@ -38,7 +38,7 @@ final class RecoverBuildJobsCommand extends Command
 
         $io->success('Build job recovery completed.');
 
-        $io->table(['Metric', 'Count'], [['Stale jobs recovered', $result['recovered']], ['Jobs dispatched', $result['dispatched']], ['Dispatch failures', $result['dispatch_failed']],],);
+        $io->table(['Metric', 'Count'], [['Stale jobs marked failed', $result['recovered']], ['Jobs dispatched', $result['dispatched']], ['Dispatch failures', $result['dispatch_failed']],],);
 
         return $result['dispatch_failed'] > 0 ? Command::FAILURE : Command::SUCCESS;
     }

@@ -100,6 +100,47 @@ final class BuildJobRecoveryServiceTest extends TestCase
         self::assertSame(0, $result['dispatched']);
     }
 
+    public function testItDoesNotRedispatchJobsRecoveredFromStaleRunningState(): void
+    {
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $dispatcher = $this->createMock(BuildJobDispatcherInterface::class);
+        $logger = $this->createMock(LoggerInterface::class);
+
+        $staleJob = BuildJob::create(
+            '11111111-1111-4111-8111-111111111111',
+            '22222222-2222-4222-8222-222222222222',
+            new BuildTarget('ESP32', 'esp32dev'),
+        );
+
+        $repository
+            ->expects(self::once())
+            ->method('recoverStaleRunning')
+            ->willReturn([$staleJob]);
+
+        // The recovered job must not be returned as queued.
+        $repository
+            ->expects(self::once())
+            ->method('findQueued')
+            ->with(50)
+            ->willReturn([]);
+
+        $dispatcher
+            ->expects(self::never())
+            ->method('dispatch');
+
+        $result = (new BuildJobRecoveryService(
+            $repository,
+            $dispatcher,
+            $logger,
+        ))->recoverAndDispatch();
+
+        self::assertSame([
+            'recovered' => 1,
+            'dispatched' => 0,
+            'dispatch_failed' => 0,
+        ], $result);
+    }
+
     public function testItRejectsAnInvalidRecoveryTimeout(): void
     {
         $this->expectException(DomainException::class);

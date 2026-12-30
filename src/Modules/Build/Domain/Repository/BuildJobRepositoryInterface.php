@@ -61,12 +61,13 @@ interface BuildJobRepositoryInterface
     public function claimQueued(string $id): ?BuildJob;
 
     /**
-     * Recovers stale RUNNING jobs by transitioning them to QUEUED.
+     * Recovers stale RUNNING jobs by transitioning them to terminal FAILED.
      *
      * The implementation must lock each candidate and recheck its status
-     * and start time inside a transaction.
+     * and start time inside a transaction. Recovered jobs must not be
+     * automatically returned to QUEUED.
      *
      * @return list<BuildJob>
      */
-    public function recoverStaleRunning(\DateTimeImmutable $cutoff, int $limit = 50,): array;
+    public function recoverStaleRunning(\DateTimeImmutable $cutoff, int $limit = 50): array;
 }

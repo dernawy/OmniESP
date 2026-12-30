@@ -144,7 +144,8 @@ final readonly class DoctrineBuildJobRepository implements BuildJobRepositoryInt
         );
     }
 
-    public function recoverStaleRunning(DateTimeImmutable $cutoff, int $limit = 50,): array {
+    public function recoverStaleRunning(DateTimeImmutable $cutoff, int $limit = 50): array
+    {
         $this->assertLimit($limit);
 
         return $this->entityManager->wrapInTransaction(
@@ -171,16 +172,26 @@ final readonly class DoctrineBuildJobRepository implements BuildJobRepositoryInt
                     }
 
                     // Recheck the state after acquiring the database lock.
-                    if ($job->getStatus() !== BuildStatus::RUNNING || $job->getStartedAt() === null || $job->getStartedAt() >= $cutoff) {
+                    if (
+                        $job->getStatus() !== BuildStatus::RUNNING
+                        || $job->getStartedAt() === null
+                        || $job->getStartedAt() >= $cutoff
+                    ) {
                         continue;
                     }
 
-                    $failure = BuildResult::failure(exitCode: null, durationMilliseconds: 0, standardError: 'Build worker was interrupted or exceeded its recovery timeout.',);
+                    $failureMessage = 'Build worker was interrupted or exceeded its recovery timeout.';
 
-                    // Use the existing legal domain transitions.
-                    $job->fail($failure, 'Build worker was interrupted or exceeded its recovery timeout.',);
+                    $failure = BuildResult::failure(
+                        exitCode: null,
+                        durationMilliseconds: 0,
+                        standardError: $failureMessage,
+                    );
 
-                    $job->retry();
+                    // Preserve the failed execution as terminal history.
+                    // Do not retry automatically: retry() would make the job
+                    // QUEUED again and could allow it to run after recovery.
+                    $job->fail($failure, $failureMessage);
 
                     $this->entityManager->persist($job);
 
