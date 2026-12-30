@@ -1,0 +1,310 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Modules\Firmware\Integration\Storage;
+
+use App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareBinaryArchiveStorage;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Uid\Uuid;
+use ZipArchive;
+
+final class FilesystemFirmwareBinaryArchiveStorageTest extends TestCase
+{
+    private string $directory;
+
+    private FilesystemFirmwareBinaryArchiveStorage $storage;
+
+    protected function setUp(): void
+    {
+        if (!class_exists(ZipArchive::class)) {
+            self::markTestSkipped('PHP ZIP support is required for firmware archive tests.');
+        }
+
+        $this->directory = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'omni-esp-binary-archive-tests-'
+            . bin2hex(random_bytes(8));
+
+        $this->storage = new FilesystemFirmwareBinaryArchiveStorage(
+            $this->directory,
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_dir($this->directory)) {
+            $this->removeDirectory($this->directory);
+        }
+    }
+
+    public function testItStoresAndMatchesArtifactsProvidedByAGenerator(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $artifacts = [
+            $this->artifact(
+                $buildJobId,
+                'firmware.bin',
+                'firmware-binary-content',
+                true,
+            ),
+            $this->artifact(
+                $buildJobId,
+                'bootloader.bin',
+                'bootloader-content',
+                false,
+            ),
+        ];
+
+        $this->storage->store(
+            $firmwareId,
+            $this->generateEntries($artifacts),
+        );
+
+        self::assertTrue($this->storage->hasArchive($firmwareId));
+
+        self::assertSame(
+            'firmware-binary-content',
+            $this->storage->readLatestBinary($firmwareId),
+        );
+
+        $zipPath = $this->storage->getZipFilePath($firmwareId);
+
+        self::assertNotNull($zipPath);
+        self::assertFileExists($zipPath);
+
+        self::assertTrue(
+            $this->storage->matches(
+                $firmwareId,
+                $this->generateEntries($artifacts),
+            ),
+        );
+
+        $zipContents = $this->storage->readZip($firmwareId);
+
+        self::assertNotNull($zipContents);
+        self::assertNotSame('', $zipContents);
+    }
+
+    public function testItRejectsAnExistingArchiveWhenExpectedArtifactsDiffer(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $original = [
+            $this->artifact(
+                $buildJobId,
+                'firmware.bin',
+                'original-firmware',
+                true,
+            ),
+        ];
+
+        $different = [
+            $this->artifact(
+                $buildJobId,
+                'firmware.bin',
+                'different-firmware',
+                true,
+            ),
+        ];
+
+        $this->storage->store(
+            $firmwareId,
+            $this->generateEntries($original),
+        );
+
+        self::assertFalse(
+            $this->storage->matches(
+                $firmwareId,
+                $this->generateEntries($different),
+            ),
+        );
+    }
+
+    public function testItRejectsAnArchiveWhoseZipFileWasModified(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $artifacts = [
+            $this->artifact(
+                $buildJobId,
+                'firmware.bin',
+                'firmware-content',
+                true,
+            ),
+        ];
+
+        $this->storage->store(
+            $firmwareId,
+            $this->generateEntries($artifacts),
+        );
+
+        $zipPath = $this->storage->getZipFilePath($firmwareId);
+
+        self::assertNotNull($zipPath);
+
+        file_put_contents($zipPath, 'tampered-data', FILE_APPEND);
+
+        $this->expectException(RuntimeException::class);
+
+        $this->storage->matches(
+            $firmwareId,
+            $this->generateEntries($artifacts),
+        );
+    }
+
+    public function testItRejectsAnArtifactWithAnInvalidChecksum(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $artifact = $this->artifact(
+            $buildJobId,
+            'firmware.bin',
+            'firmware-content',
+            true,
+        );
+
+        $artifact['sha256'] = str_repeat('0', 64);
+
+        $this->expectException(RuntimeException::class);
+
+        $this->storage->store(
+            $firmwareId,
+            $this->generateEntries([$artifact]),
+        );
+    }
+
+    public function testItRejectsMoreThanOneThousandBinaryFiles(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'The firmware archive exceeds the 1,000 binary-file limit.',
+        );
+
+        $this->storage->store(
+            $firmwareId,
+            $this->generateManyEntries($buildJobId, 1001),
+        );
+    }
+
+    public function testItDoesNotCreateAnArchiveWhenArtifactValidationFails(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $buildJobId = Uuid::v4()->toRfc4122();
+
+        $artifact = $this->artifact(
+            $buildJobId,
+            '../firmware.bin',
+            'firmware-content',
+            true,
+        );
+
+        $this->expectException(RuntimeException::class);
+
+        try {
+            $this->storage->store(
+                $firmwareId,
+                $this->generateEntries([$artifact]),
+            );
+        } finally {
+            self::assertFalse($this->storage->hasArchive($firmwareId));
+        }
+    }
+
+    /**
+     * @param list<array{
+     *     buildJobId: string,
+     *     fileName: string,
+     *     contents: string,
+     *     sizeBytes: int,
+     *     sha256: string,
+     *     latestSuccessful: bool
+     * }> $artifacts
+     */
+    private function generateEntries(array $artifacts): iterable
+    {
+        foreach ($artifacts as $artifact) {
+            yield $artifact;
+        }
+    }
+
+    /**
+     * @return \Generator<array{
+     *     buildJobId: string,
+     *     fileName: string,
+     *     contents: string,
+     *     sizeBytes: int,
+     *     sha256: string,
+     *     latestSuccessful: bool
+     * }>
+     */
+    private function generateManyEntries(
+        string $buildJobId,
+        int $count,
+    ): \Generator {
+        for ($index = 0; $index < $count; ++$index) {
+            $contents = 'binary-' . $index;
+
+            yield $this->artifact(
+                $buildJobId,
+                sprintf('binary-%04d.bin', $index),
+                $contents,
+                false,
+            );
+        }
+    }
+
+    /**
+     * @return array{
+     *     buildJobId: string,
+     *     fileName: string,
+     *     contents: string,
+     *     sizeBytes: int,
+     *     sha256: string,
+     *     latestSuccessful: bool
+     * }
+     */
+    private function artifact(
+        string $buildJobId,
+        string $fileName,
+        string $contents,
+        bool $latestSuccessful,
+    ): array {
+        return [
+            'buildJobId' => $buildJobId,
+            'fileName' => $fileName,
+            'contents' => $contents,
+            'sizeBytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'latestSuccessful' => $latestSuccessful,
+        ];
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        foreach (scandir($directory) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+
+            $path = $directory . DIRECTORY_SEPARATOR . $entry;
+
+            if (is_link($path) || is_file($path)) {
+                unlink($path);
+            } elseif (is_dir($path)) {
+                $this->removeDirectory($path);
+            }
+        }
+
+        rmdir($directory);
+    }
+}
