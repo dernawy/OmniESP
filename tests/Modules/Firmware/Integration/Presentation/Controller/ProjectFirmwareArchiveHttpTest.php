@@ -269,6 +269,9 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         self::assertSame($zipContents, file_get_contents($zipPath));
     }
 
+    /**
+     * @throws RandomException
+     */
     public function testAnotherUserCannotDownloadTheProjectsArchivedBinary(): void
     {
         $attacker = $this->createActiveUser('archive-attacker');
@@ -289,6 +292,74 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
             Response::HTTP_BAD_REQUEST,
             $this->client->getResponse()->getStatusCode(),
             'A user without project edit access must not receive the archived binary.',
+        );
+    }
+
+    public function testAnotherUserCannotRetryFirmwareCleanup(): void
+    {
+        $attacker = $this->createActiveUser('cleanup-attacker');
+        $this->users[$attacker->getId()] = $attacker;
+
+        $this->client->loginUser($attacker);
+
+        $this->client->request(
+            'POST',
+            $this->url('app_project_firmware_retry_deletion_cleanup'),
+            [
+                '_token' => 'valid-test-token',
+            ],
+        );
+
+        self::assertGreaterThanOrEqual(
+            Response::HTTP_BAD_REQUEST,
+            $this->client->getResponse()->getStatusCode(),
+            'A user without project edit access must not retry firmware cleanup.',
+        );
+    }
+
+    public function testFirmwareFromAnotherProjectCannotHaveItsCleanupRetriedThroughThisProjectRoute(): void
+    {
+        $foreignFirmware = Firmware::create(
+            Uuid::v4()->toRfc4122(),
+            Uuid::v4()->toRfc4122(),
+            'Foreign firmware',
+            new FirmwareVersion('2.0.0'),
+        );
+
+        $foreignFirmware->markDeleted();
+
+        $this->firmwares[$foreignFirmware->getId()] = $foreignFirmware;
+
+        $this->client->request(
+            'POST',
+            $this->url(
+                'app_project_firmware_retry_deletion_cleanup',
+                ['firmwareId' => $foreignFirmware->getId()],
+            ),
+            [
+                '_token' => 'valid-test-token',
+            ],
+        );
+
+        self::assertSame(
+            Response::HTTP_NOT_FOUND,
+            $this->client->getResponse()->getStatusCode(),
+        );
+    }
+
+    public function testFirmwareCleanupRetryRejectsInvalidCsrfToken(): void
+    {
+        $this->client->request(
+            'POST',
+            $this->url('app_project_firmware_retry_deletion_cleanup'),
+            [
+                '_token' => 'invalid-test-token',
+            ],
+        );
+
+        self::assertSame(
+            Response::HTTP_FORBIDDEN,
+            $this->client->getResponse()->getStatusCode(),
         );
     }
 
