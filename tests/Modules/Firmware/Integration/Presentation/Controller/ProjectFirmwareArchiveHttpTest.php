@@ -230,18 +230,27 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         $response = $this->client->getResponse();
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertSame($zipContents, $response->getContent());
+
         self::assertStringContainsString(
             'application/zip',
-            (string) $response->headers->get('Content-Type'),
-        );
-        self::assertStringContainsString(
-            'firmware-binaries.zip',
-            (string) $response->headers->get('Content-Disposition'),
+            (string) $response->getHeaders()['content-type'][0],
         );
 
-        // Downloading must not remove the preserved archive.
+        self::assertStringContainsString(
+            'firmware-binaries.zip',
+            (string) $response->getHeaders()['content-disposition'][0],
+        );
+
+        self::assertSame(
+            'private, no-store',
+            $response->getHeaders()['cache-control'][0],
+        );
+
+        // BinaryFileResponse streams the file; it does not expose its bytes
+        // through the BrowserKit response content.
         self::assertFileExists($zipPath);
+        self::assertSame(strlen($zipContents), filesize($zipPath));
+        self::assertSame($zipContents, file_get_contents($zipPath));
     }
 
     public function testAnotherUserCannotDownloadTheProjectsArchivedBinary(): void
