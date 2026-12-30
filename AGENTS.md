@@ -1,4 +1,4 @@
-**Last updated: 2026-12-29 18:33 (Europe/Paris) --- AGENTS.md version 14**
+**Last updated: 2026-12-30 02:37 (Europe/Paris) --- AGENTS.md version 15**
 
 # OmniESP Project Instructions
 
@@ -1051,6 +1051,23 @@ Preserve the selected platform version, framework, board, and validated
 board settings in the immutable configuration revision and generation
 snapshot. Do not mark Step 2.1 Completed until the combined functional,
 integration, and security acceptance tests have passed.
+
+
+#### Firmware Generator Regression Validation — 2026-12-30
+
+The user reported the following successful PHPUnit validation after aligning
+regression-test expectations with the current named PlatformIO library
+layout and explicitly configuring `lib_dir = lib`:
+
+- Generator suite: **106 tests, 422 assertions, 0 failures, 0 errors**.
+- Full Firmware suite: **204 tests, 1,046 assertions, 0 failures, 0 errors,
+  1 skipped**.
+
+This confirms the PHP firmware-generation regression suites only. It does
+not establish that a generated ESP32 project compiles successfully with
+PlatformIO. The next verification is an actual BuildJob compilation using
+the immutable generated source attempt and its exact selected custom-library
+snapshot.
 
 ## 14. Exact File Editing Instructions and Chat Code Formatting
 
