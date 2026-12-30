@@ -30,7 +30,7 @@ final class FirmwareGenerationServiceTest extends TestCase
     /**
      * @throws \Throwable
      */
-    public function testItGeneratesAndPersistsFirmwareArtifacts(): void
+    public function testItRejectsGenerationWithoutAPersistedAttempt(): void
     {
         $firmware = Firmware::create(
             Uuid::v4()->toRfc4122(),
@@ -48,86 +48,34 @@ final class FirmwareGenerationServiceTest extends TestCase
             [],
         );
 
-        $snapshot = new FirmwareGenerationSnapshot([
-            'project_id' => $firmware->getProjectId(),
-            'device_id' => $firmware->getDeviceId(),
-            'features' => [],
-        ]);
-
-        $sourceFile = new FirmwareSourceFile(
-            'src/main.cpp',
-            'void setup() {}',
-        );
-
         $repository = $this->createMock(FirmwareRepositoryInterface::class);
         $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
         $generator = $this->createMock(FirmwareSourceGeneratorInterface::class);
         $storage = $this->createMock(FirmwareArtifactStorageInterface::class);
         $librarySourceProvider = $this->createMock(FirmwareLibrarySourceProviderInterface::class);
-        $librarySourceProvider = $this->createMock(FirmwareLibrarySourceProviderInterface::class);
-        $librarySourceProvider->method('provide')->willReturn([]);
         $transaction = $this->createMock(FirmwareTransactionInterface::class);
         $platformLookup = $this->createMock(PlatformLookupInterface::class);
+
+        $repository->expects(self::once())
+            ->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
 
         $platformLookup->expects(self::once())
             ->method('exists')
             ->with('esp32')
             ->willReturn(true);
 
-        $contextProvider->expects(self::once())
-            ->method('createSnapshot')
-            ->with($firmware->getProjectId(), $firmware->getDeviceId())
-            ->willReturn($snapshot);
+        $repository->expects(self::never())->method('findByIdForUpdate');
+        $repository->expects(self::never())->method('save');
 
-        $generator->expects(self::once())
-            ->method('generate')
-            ->with($configuration, $snapshot)
-            ->willReturn([$sourceFile]);
+        $contextProvider->expects(self::never())->method('createSnapshot');
+        $generator->expects(self::never())->method('generate');
+        $librarySourceProvider->expects(self::never())->method('provide');
 
-        $repository->expects(self::exactly(3))
-            ->method('findById')
-            ->with($firmware->getId())
-            ->willReturn($firmware);
-
-        $repository->expects(self::exactly(7))
-            ->method('findByIdForUpdate')
-            ->with($firmware->getId())
-            ->willReturn($firmware);
-
-        $repository->expects(self::exactly(7))
-            ->method('save')
-            ->with($firmware);
-
-        $storage->expects(self::once())
-            ->method('acquireWorkerLock')
-            ->with(
-                $firmware->getId(),
-                self::isType('string'),
-            )
-            ->willReturn(true);
-
-        $storage->expects(self::once())
-            ->method('store')
-            ->with(
-                $firmware->getId(),
-                self::isType('string'),
-                $sourceFile,
-            );
-
-        $storage->expects(self::once())
-            ->method('releaseWorkerLock')
-            ->with(
-                $firmware->getId(),
-                self::isType('string'),
-            );
-
-        $storage->expects(self::never())->method('delete');
-
-        $transaction->expects(self::exactly(7))
-            ->method('transactional')
-            ->willReturnCallback(
-                static fn (callable $operation): mixed => $operation(),
-            );
+        $storage->expects(self::never())->method('acquireWorkerLock');
+        $storage->expects(self::never())->method('store');
+        $storage->expects(self::never())->method('releaseWorkerLock');
 
         $heartbeatService = new FirmwareGenerationHeartbeatService(
             $repository,
@@ -145,15 +93,12 @@ final class FirmwareGenerationServiceTest extends TestCase
             $platformLookup,
         );
 
-        $result = $service->generate(
-            $firmware->getId(),
-            $configuration,
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'Firmware generation must be started through a persisted generation attempt.',
         );
 
-        self::assertSame($firmware, $result);
-        self::assertSame(FirmwareStatus::GENERATED, $firmware->getStatus());
-        self::assertCount(1, $firmware->getSourceFiles());
-        self::assertNotNull($firmware->getManifestChecksum());
+        $service->generate($firmware->getId(), $configuration);
     }
 
     /**

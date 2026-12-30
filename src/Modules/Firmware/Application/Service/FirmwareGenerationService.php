@@ -211,6 +211,14 @@ final readonly class FirmwareGenerationService
             throw new \DomainException(sprintf('Cannot generate firmware: platform "%s" is not registered in PlatformCatalog.', $configuration->platformCode,));
         }
 
+        if ($persistedAttemptId === null) {
+            throw new DomainException('Firmware generation must be started through a persisted generation attempt.',);
+        }
+
+        if ($this->attemptRepository === null || $this->revisionRepository === null) {
+            throw new \LogicException('Firmware generation requires generation-attempt and configuration-revision repositories.',);
+        }
+
         $snapshot = $firmware->getGenerationSnapshot();
 
         if ($firmware->getStatus() === FirmwareStatus::QUEUED) {

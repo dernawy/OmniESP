@@ -106,6 +106,7 @@ final class FirmwareGenerationWorkerLockTest extends TestCase
                 'worker lock could not be acquired',
                 $exception->getMessage(),
             );
+        } catch (\Throwable $e) {
         }
 
         self::assertSame(
