@@ -79,6 +79,7 @@ final readonly class FirmwareBinaryArchiveService
         $latestBinaryKey = null;
 
         foreach ($jobs as $job) {
+
             if ($job->getStatus() !== BuildStatus::SUCCEEDED) {
                 continue;
             }
@@ -104,6 +105,7 @@ final readonly class FirmwareBinaryArchiveService
         $archiveEntries = [];
 
         foreach ($jobs as $job) {
+
             $result = $job->getResult();
 
             if (!$result instanceof BuildResult) {
