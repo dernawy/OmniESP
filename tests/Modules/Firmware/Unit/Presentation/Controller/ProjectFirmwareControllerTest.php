@@ -563,6 +563,58 @@ final class ProjectFirmwareControllerTest extends TestCase
         self::assertStringContainsString('role="status" aria-live="polite"', $form);
     }
 
+    public function testPlatformBoardSelectorFindsPartitionControlsInItsOwningFirmwareForm(): void
+    {
+        $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))
+            ->getFileName();
+
+        self::assertIsString($controllerPath);
+
+        $projectRoot = dirname($controllerPath, 6);
+
+        $javascriptPath = $projectRoot
+            . '/assets/controllers/modules/firmware/platform-board-selector.js';
+
+        self::assertFileExists($javascriptPath);
+
+        $javascript = file_get_contents($javascriptPath);
+
+        self::assertIsString($javascript);
+
+        self::assertStringContainsString(
+            "const firmwareForm = container.closest('form');",
+            $javascript,
+        );
+
+        foreach ([
+                     'data-partition-mode',
+                     'data-partition-upload',
+                     'data-partition-csv',
+                     'data-partition-status',
+                 ] as $selector) {
+            self::assertStringContainsString(
+                sprintf(
+                    "firmwareForm?.querySelector(\n    '[%s]',\n)",
+                    $selector,
+                ),
+                $javascript,
+                sprintf(
+                    'The platform selector must retrieve "%s" from its owning firmware form.',
+                    $selector,
+                ),
+            );
+        }
+
+        self::assertStringContainsString(
+            '    loadVersions();',
+            $javascript,
+            'Platform version discovery must start after successful selector initialization.',
+        );
+    }
+
+    /**
+     * @throws \ReflectionException
+     */
     public function testGenerationStatusEndpointRequiresProjectEditAccessAndDisablesCaching(): void
     {
         $source = $this->getControllerMethodSource('generationStatus');

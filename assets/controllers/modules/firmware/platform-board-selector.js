@@ -120,19 +120,21 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
         '[data-selector-status]',
     );
 
-    const partitionMode = container.querySelector(
+    const firmwareForm = container.closest('form');
+
+    const partitionMode = firmwareForm?.querySelector(
         '[data-partition-mode]',
     );
 
-    const partitionUpload = container.querySelector(
+    const partitionUpload = firmwareForm?.querySelector(
         '[data-partition-upload]',
     );
 
-    const partitionCsv = container.querySelector(
+    const partitionCsv = firmwareForm?.querySelector(
         '[data-partition-csv]',
     );
 
-    const partitionStatus = container.querySelector(
+    const partitionStatus = firmwareForm?.querySelector(
         '[data-partition-status]',
     );
 
