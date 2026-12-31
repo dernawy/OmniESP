@@ -409,6 +409,7 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
                     options: [
                         'platform_version' => '7.0.1',
                         'flash_capacity_mb' => 4,
+                        'maximum_application_partition_bytes' => 2097152,
                     ],
                 ),
                 $this->createSnapshot(),
