@@ -74,11 +74,12 @@ async function fetchJson(url) {
 }
 
 for (const container of document.querySelectorAll(
-    '[data-platform-board-selector]',
-)) {
+
+    '[data-platform-board-selector]',)) {
     const versionsUrl = container.dataset.versionsUrl;
     const boardsUrl = container.dataset.boardsUrl;
     const progressUrlTemplate = container.dataset.progressUrl;
+
 
     const versionSelect = container.querySelector(
         '[data-platform-version]',
@@ -112,6 +113,22 @@ for (const container of document.querySelectorAll(
         '[data-selector-status]',
     );
 
+    const partitionMode = container.querySelector(
+        '[data-partition-mode]',
+    );
+
+    const partitionUpload = container.querySelector(
+        '[data-partition-upload]',
+    );
+
+    const partitionCsv = container.querySelector(
+        '[data-partition-csv]',
+    );
+
+    const partitionStatus = container.querySelector(
+        '[data-partition-status]',
+    );
+
     if (
         !versionsUrl
         || !boardsUrl
@@ -124,12 +141,74 @@ for (const container of document.querySelectorAll(
         || !boardIndicator
         || !boardIndicatorStatus
         || !status
+        || !partitionMode
+        || !partitionUpload
+        || !partitionCsv
+        || !partitionStatus
     ) {
         continue;
     }
 
     let availableBoards = [];
     let boardRequestSequence = 0;
+
+    let partitionAvailability = {};
+
+    function updatePartitionSelection() {
+        const availability = partitionAvailability[boardSelect.value] ?? {
+            board_default: false,
+            huge_app: false,
+        };
+
+        const defaultOption = partitionMode.querySelector(
+            'option[value="board_default"]',
+        );
+
+        const hugeOption = partitionMode.querySelector(
+            'option[value="huge_app"]',
+        );
+
+        defaultOption.disabled = !availability.board_default;
+        hugeOption.disabled = !availability.huge_app;
+
+        if (
+            partitionMode.value === 'board_default'
+            && !availability.board_default
+        ) {
+            partitionMode.value = '';
+        }
+
+        if (
+            partitionMode.value === 'huge_app'
+            && !availability.huge_app
+        ) {
+            partitionMode.value = '';
+        }
+
+        if (!partitionMode.value) {
+            if (availability.board_default) {
+                partitionMode.value = 'board_default';
+            } else if (availability.huge_app) {
+                partitionMode.value = 'huge_app';
+            }
+        }
+
+        const customSelected = partitionMode.value === 'custom_csv';
+
+        partitionUpload.hidden = !customSelected;
+        partitionCsv.required = customSelected;
+
+        if (!boardSelect.value) {
+            partitionStatus.textContent =
+                'Select a board to retrieve its partition-table options.';
+        } else if (!availability.board_default && !availability.huge_app) {
+            partitionStatus.textContent =
+                'No framework partition preset was discovered for this board. You can upload a custom CSV.';
+        } else {
+            partitionStatus.textContent =
+                'Partition presets are available for the selected board and platform version.';
+        }
+    }
 
     function setVersionIndicator(state, message) {
         versionIndicator.dataset.state = state;
@@ -157,57 +236,39 @@ for (const container of document.querySelectorAll(
     }
 
     function renderBoards(searchTerm = '') {
-        const normalizedTerm = searchTerm
-            .trim()
-            .toLocaleLowerCase();
+
+        const normalizedTerm = searchTerm.trim().toLocaleLowerCase();
 
         const filteredBoards = availableBoards.filter((board) => {
-            const searchableText = [
-                board.id,
-                board.name,
-            ]
-                .filter(Boolean)
-                .join(' ')
-                .toLocaleLowerCase();
+            const searchableText = [board.id, board.name,].filter(Boolean).join(' ').toLocaleLowerCase();
 
             return searchableText.includes(normalizedTerm);
         });
 
         const previousSelection = boardSelect.value;
 
-        boardSelect.replaceChildren(
-            createOption('', SELECT_BOARD),
-        );
+        boardSelect.replaceChildren(createOption('', SELECT_BOARD),);
 
         for (const board of filteredBoards) {
-            const label = board.name
-                ? `${board.name} (${board.id})`
-                : board.id;
 
-            boardSelect.appendChild(
-                createOption(board.id, label),
-            );
+            const label = board.name ? `${board.name} (${board.id})` : board.id;
+
+            boardSelect.appendChild(createOption(board.id, label),);
         }
 
-        const selectionStillExists = filteredBoards.some(
-            (board) => board.id === previousSelection,
-        );
+        const selectionStillExists = filteredBoards.some((board) => board.id === previousSelection,);
 
-        boardSelect.value = selectionStillExists
-            ? previousSelection
-            : '';
+        boardSelect.value = selectionStillExists ? previousSelection : '';
 
         if (filteredBoards.length === 0) {
-            setStatus(
-                status,
-                'No boards match the current search.',
-            );
-        } else {
-            setStatus(
-                status,
-                `${filteredBoards.length} compatible board(s) available.`,
-            );
+            setStatus(status, 'No boards match the current search.',);
         }
+        else
+        {
+            setStatus(status, `${filteredBoards.length} compatible board(s) available.`,);
+        }
+
+        updatePartitionSelection();
     }
 
     function applyProgressStage(stage) {
@@ -298,6 +359,7 @@ for (const container of document.querySelectorAll(
     }
 
     async function loadBoards(platformVersion) {
+
         const requestSequence = ++boardRequestSequence;
 
         resetBoards('Loading compatible boards...');
@@ -360,15 +422,17 @@ for (const container of document.querySelectorAll(
 
             pollingCancelled = true;
 
-            if (
-                payload.platformVersion !== platformVersion
-                || payload.framework !== 'arduino'
-                || !Array.isArray(payload.boards)
-            ) {
+            if (payload.platformVersion !== platformVersion || payload.framework !== 'arduino' || !Array.isArray(payload.boards)) {
+                throw new Error('The returned board catalog does not match the selected platform configuration.',);
+            }
+
+            if (!payload.partitionAvailability || typeof payload.partitionAvailability !== 'object' || Array.isArray(payload.partitionAvailability)) {
                 throw new Error(
-                    'The returned board catalog does not match the selected platform configuration.',
+                    'The returned partition-table availability data is invalid.',
                 );
             }
+
+            partitionAvailability = payload.partitionAvailability;
 
             availableBoards = payload.boards.filter(
                 (board) => (
@@ -574,6 +638,21 @@ for (const container of document.querySelectorAll(
 
     boardSearch.addEventListener('input', () => {
         renderBoards(boardSearch.value);
+    });
+
+    boardSelect.addEventListener('change', () => {
+        updatePartitionSelection();
+    });
+
+    partitionMode.addEventListener('change', () => {
+        const customSelected = partitionMode.value === 'custom_csv';
+
+        partitionUpload.hidden = !customSelected;
+        partitionCsv.required = customSelected;
+
+        partitionStatus.textContent = customSelected
+            ? 'Upload a CSV file. Its size, encoding, and checksum will be checked before saving.'
+            : 'The selected partition preset will be retrieved and verified on the server.';
     });
 
     loadVersions();

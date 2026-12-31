@@ -904,6 +904,152 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
     /**
      * @throws RandomException
      */
+    public function testItDiscoversAndRetrievesTheHugeApplicationPreset(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] =
+                $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => [
+                    'variant' => 'esp32',
+                ],
+            ]);
+
+            $defaultContent =
+                "# Default partition table\nnvs,data,nvs,0x9000,0x5000,\n";
+
+            $hugeContent =
+                "# Huge Application partition table\nnvs,data,nvs,0x9000,0x5000,\napp0,app,factory,0x10000,0x300000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                $defaultContent,
+            );
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/huge_app.csv',
+                $hugeContent,
+            );
+
+            $cache = $this->createCatalogCache($directory);
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller(
+                    $boardsDirectory,
+                    $frameworkDirectory,
+                ),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $availability = $provider->getPartitionAvailability(
+                '7.1.2',
+                'arduino',
+            );
+
+            self::assertTrue($availability['esp32dev']['board_default']);
+            self::assertTrue($availability['esp32dev']['huge_app']);
+
+            $default = $provider->getPartitionTable(
+                '7.1.2',
+                'arduino',
+                'esp32dev',
+                'board_default',
+            );
+
+            $huge = $provider->getPartitionTable(
+                '7.1.2',
+                'arduino',
+                'esp32dev',
+                'huge_app',
+            );
+
+            self::assertSame($defaultContent, $default['content']);
+            self::assertSame($hugeContent, $huge['content']);
+            self::assertSame(
+                hash('sha256', $hugeContent),
+                $huge['sha256'],
+            );
+            self::assertSame('huge_app.csv', $huge['filename']);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItReportsHugeApplicationUnavailableWhenPresetDoesNotExist(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] =
+                $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => [
+                    'variant' => 'esp32',
+                ],
+            ]);
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                "# Default partition table\nnvs,data,nvs,0x9000,0x5000,\n",
+            );
+
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller(
+                    $boardsDirectory,
+                    $frameworkDirectory,
+                ),
+                $this->createCatalogCache($directory),
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $availability = $provider->getPartitionAvailability(
+                '7.1.2',
+                'arduino',
+            );
+
+            self::assertTrue($availability['esp32dev']['board_default']);
+            self::assertFalse($availability['esp32dev']['huge_app']);
+
+            try {
+                $provider->getPartitionTable(
+                    '7.1.2',
+                    'arduino',
+                    'esp32dev',
+                    'huge_app',
+                );
+
+                self::fail('An unavailable Huge Application preset must not be returned.');
+            } catch (RuntimeException $exception) {
+                self::assertStringContainsString(
+                    'unavailable',
+                    strtolower($exception->getMessage()),
+                );
+            }
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
     public function testItReusesCachedPartitionRecordsWithoutReinstallingPackages(): void
     {
         $directory = $this->createTemporaryDirectory();

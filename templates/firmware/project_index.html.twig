@@ -165,7 +165,7 @@
                                 <h4>{{ 'Queue firmware build'|trans }}</h4>
                                 <p>{{ 'Queueing creates the source files. You can generate the compiled firmware after source generation completes.'|trans }}</p>
 
-                                <form method="post" action="{{ path('app_project_firmware_build', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}" data-progress-form>
+                                <form method="post" enctype="multipart/form-data" action="{{ path('app_project_firmware_build', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}" data-progress-form>
                                     <input type="hidden" name="_token" value="{{ csrf_token('submit_project_firmware_build_' ~ firmware.id) }}">
 
                                     <div
@@ -225,6 +225,48 @@
 
                                         <p class="firmware-selector-status" data-selector-status role="status" aria-live="polite">
                                             {{ 'Retrieving available PlatformIO versions...'|trans }}
+                                        </p>
+                                    </div>
+
+                                    <div class="firmware-partition-configuration" data-partition-configuration>
+                                        <h5>{{ 'Partition table'|trans }}</h5>
+
+                                        <div>
+                                            <label for="partition_mode_{{ firmware.id }}">
+                                                {{ 'Partition table selection'|trans }}
+                                            </label>
+
+                                            <select id="partition_mode_{{ firmware.id }}" name="partition_mode" required data-partition-mode>
+                                                <option value="">
+                                                    {{ 'Select a board first'|trans }}
+                                                </option>
+                                                <option value="board_default" disabled>
+                                                    {{ 'Board default'|trans }}
+                                                </option>
+                                                <option value="huge_app" disabled>
+                                                    {{ 'Huge Application'|trans }}
+                                                </option>
+                                                <option value="custom_csv">
+                                                    {{ 'Upload custom CSV'|trans }}
+                                                </option>
+                                            </select>
+                                        </div>
+
+                                        <div data-partition-upload hidden>
+
+                                            <label for="partition_csv_{{ firmware.id }}">
+                                                {{ 'Partition CSV file'|trans }}
+                                            </label>
+
+                                            <input id="partition_csv_{{ firmware.id }}" type="file" name="partition_csv" accept=".csv,text/csv" data-partition-csv>
+
+                                            <p>
+                                                {{ 'Maximum file size: 128 KiB. Partition structure validation will be performed on the server.'|trans }}
+                                            </p>
+                                        </div>
+
+                                        <p data-partition-status role="status" aria-live="polite">
+                                            {{ 'Select a platform version and board to retrieve the available partition tables.'|trans }}
                                         </p>
                                     </div>
 

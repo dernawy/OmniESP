@@ -124,6 +124,89 @@ final readonly class PlatformIoBoardCatalogProvider
     }
 
     /**
+     * Return whether each board has a discovered default and Huge Application
+     * partition table.
+     *
+     * @return array<string, array{
+     *     board_default: bool,
+     *     huge_app: bool
+     * }>
+     */
+    public function getPartitionAvailability(string $platformVersion, string $framework,): array {
+
+        $catalog = $this->catalogCache->read($platformVersion);
+
+        if ($catalog === null) {
+            throw new RuntimeException('The PlatformIO discovery catalog is unavailable.');
+        }
+
+        $records = $catalog['partitionTables'][$framework] ?? null;
+
+        if (!is_array($records)) {
+            throw new RuntimeException('The selected framework has no partition discovery data.');
+        }
+
+        $availability = [];
+
+        foreach ($records as $boardId => $record) {
+
+            if (!is_string($boardId) || !is_array($record)) {
+                continue;
+            }
+
+            $hugeApplication = $record['hugeApplication'] ?? null;
+
+            $availability[$boardId] = [
+                'board_default' => ($record['status'] ?? null) === 'available',
+                'huge_app' => is_array($hugeApplication) && ($hugeApplication['status'] ?? null) === 'available',
+            ];
+        }
+
+        return $availability;
+    }
+
+    /**
+     * Retrieve one verified partition table from the exact version's cache.
+     *
+     * @return array<string, mixed>
+     */
+    public function getPartitionTable(string $platformVersion, string $framework, string $boardId, string $mode,): array {
+
+        if (!in_array($mode, ['board_default', 'huge_app'], true)) {
+            throw new RuntimeException('The requested partition-table mode is unsupported.');
+        }
+
+        $catalog = $this->catalogCache->read($platformVersion);
+
+        if ($catalog === null) {
+            throw new RuntimeException('The PlatformIO discovery catalog is unavailable.');
+        }
+
+        $record = $catalog['partitionTables'][$framework][$boardId] ?? null;
+
+        if (!is_array($record)) {
+            throw new RuntimeException('No partition-table data exists for the selected board.');
+        }
+
+        $table = $mode === 'board_default' ? $record : ($record['hugeApplication'] ?? null);
+
+        if (!is_array($table) || ($table['status'] ?? null) !== 'available') {
+            throw new RuntimeException('The selected partition table is unavailable for this board and platform version.');
+        }
+
+        $content = $table['content'] ?? null;
+        $filename = $table['filename'] ?? null;
+        $checksum = $table['sha256'] ?? null;
+        $size = $table['sizeBytes'] ?? null;
+
+        if (!is_string($content) || $content === '' || strlen($content) > 131072 || !is_string($filename) || $filename === '' || !is_string($checksum) || preg_match('/^[a-f0-9]{64}$/D', $checksum) !== 1 || !is_int($size) || $size !== strlen($content) || !hash_equals($checksum, hash('sha256', $content))) {
+            throw new RuntimeException('The cached partition table failed integrity verification.');
+        }
+
+        return $table;
+    }
+
+    /**
      * @param array<string, mixed> $existingCatalog
      *
      * @return array<string, mixed>
@@ -221,64 +304,95 @@ final readonly class PlatformIoBoardCatalogProvider
      *
      * @return array<string, array<string, mixed>>
      */
-    private function discoverPartitionTables(
-        PlatformIoDiscoveryPackageContext $context,
-        array $boards,
-        string $framework,
-    ): array {
+    private function discoverPartitionTables(PlatformIoDiscoveryPackageContext $context, array $boards, string $framework,): array {
+
         $result = [];
 
         foreach ($boards as $board) {
+
             if (!in_array($framework, $board['frameworks'], true)) {
                 continue;
             }
 
-            $result[$board['id']] = $this->discoverBoardPartitionTable(
-                $context->frameworkDirectory,
-                $board['metadata'],
-                $framework,
-            );
+            $result[$board['id']] = $this->discoverBoardPartitionTable($context->frameworkDirectory, $board['metadata'], $framework,);
         }
 
         return $result;
     }
 
     /**
+     * Discover the board default and Huge Application partition tables.
+     *
      * @param array<string, mixed> $boardMetadata
      *
      * @return array<string, mixed>
      */
-    private function discoverBoardPartitionTable(
-        string $frameworkDirectory,
-        array $boardMetadata,
-        string $framework,
-    ): array {
+    private function discoverBoardPartitionTable(string $frameworkDirectory, array $boardMetadata, string $framework,): array {
+
         $build = $boardMetadata['build'] ?? [];
 
         if (!is_array($build)) {
+
             return [
                 'status' => 'unavailable',
                 'reason' => 'invalid_board_build_metadata',
+                'hugeApplication' => ['status' => 'unavailable', 'reason' => 'invalid_board_build_metadata',],
             ];
         }
 
         if ($framework === 'arduino') {
-            return $this->discoverArduinoPartitionTable(
-                $frameworkDirectory,
-                $build,
-            );
+
+            $default = $this->discoverArduinoPartitionTable($frameworkDirectory, $build,);
+
+            $variant = $build['variant'] ?? '';
+
+            $hugeApplication = $this->discoverHugeApplicationPartitionTable($frameworkDirectory, is_string($variant) ? $variant : '', ['variants/' . $variant . '/huge_app.csv', 'tools/partitions/huge_app.csv',],);
+        }
+        elseif ($framework === 'espidf') {
+
+            $default = $this->discoverEspIdfPartitionTable($frameworkDirectory, $build,);
+
+            $hugeApplication = $this->discoverHugeApplicationPartitionTable($frameworkDirectory, '', ['components/partition_table/huge_app.csv',],);
+        }
+        else
+        {
+            $default = ['status' => 'unsupported', 'reason' => 'framework_partition_lookup_not_supported',];
+
+            $hugeApplication = ['status' => 'unsupported', 'reason' => 'framework_partition_lookup_not_supported',];
         }
 
-        if ($framework === 'espidf') {
-            return $this->discoverEspIdfPartitionTable(
-                $frameworkDirectory,
-                $build,
-            );
+        $default['hugeApplication'] = $hugeApplication;
+
+        return $default;
+    }
+
+    /**
+     * Discover a Huge Application preset only when the exact file exists
+     * inside the selected framework package.
+     *
+     * @param list<string> $candidates
+     *
+     * @return array<string, mixed>
+     */
+    private function discoverHugeApplicationPartitionTable(string $frameworkDirectory, string $variant, array $candidates,): array {
+
+        foreach ($candidates as $relativePath) {
+
+            if (!$this->isSafeRelativePackagePath($relativePath)) {
+                continue;
+            }
+
+            $table = $this->readSafePartitionCsv($frameworkDirectory, $relativePath, 'framework',);
+
+            if ($table !== null) {
+                return $table;
+            }
         }
 
         return [
-            'status' => 'unsupported',
-            'reason' => 'framework_partition_lookup_not_supported',
+            'status' => 'unavailable',
+            'reason' => 'huge_application_partition_file_not_found',
+            'variant' => $variant !== '' ? $variant : null,
         ];
     }
 
@@ -294,18 +408,12 @@ final readonly class PlatformIoBoardCatalogProvider
      *
      * @return array<string, mixed>
      */
-    private function discoverArduinoPartitionTable(
-        string $frameworkDirectory,
-        array $build,
-    ): array {
-        $partitions = $build['partitions']
-            ?? ($build['arduino']['partitions'] ?? null);
+    private function discoverArduinoPartitionTable(string $frameworkDirectory, array $build,): array {
+
+        $partitions = $build['partitions'] ?? ($build['arduino']['partitions'] ?? null);
 
         if ($partitions !== null && !is_string($partitions)) {
-            return [
-                'status' => 'unavailable',
-                'reason' => 'invalid_partition_filename',
-            ];
+            return ['status' => 'unavailable', 'reason' => 'invalid_partition_filename',];
         }
 
         $partitions = is_string($partitions) ? trim($partitions) : '';
@@ -313,62 +421,41 @@ final readonly class PlatformIoBoardCatalogProvider
         $variant = $build['variant'] ?? '';
 
         if (!is_string($variant)) {
-            return [
-                'status' => 'unavailable',
-                'reason' => 'invalid_board_variant',
-            ];
+            return ['status' => 'unavailable', 'reason' => 'invalid_board_variant',];
         }
 
         $variant = trim($variant);
 
         if ($variant !== '' && !$this->isSafeRelativePackagePath($variant)) {
-            return [
-                'status' => 'unavailable',
-                'reason' => 'unsafe_board_variant',
-            ];
+            return ['status' => 'unavailable', 'reason' => 'unsafe_board_variant',];
         }
 
         $candidates = [];
 
         if ($partitions !== '') {
+
             if (!$this->isSafeRelativePackagePath($partitions)) {
-                return [
-                    'status' => 'unavailable',
-                    'reason' => 'unsafe_partition_filename',
-                ];
+                return ['status' => 'unavailable', 'reason' => 'unsafe_partition_filename',];
             }
 
             if ($variant !== '') {
-                $candidates[] = [
-                    'path' => 'variants/' . $variant . '/' . $partitions,
-                    'source' => 'variant',
-                ];
+                $candidates[] = ['path' => 'variants/' . $variant . '/' . $partitions, 'source' => 'variant',];
             }
 
-            $candidates[] = [
-                'path' => 'tools/partitions/' . $partitions,
-                'source' => 'framework',
-            ];
-        } else {
+            $candidates[] = ['path' => 'tools/partitions/' . $partitions, 'source' => 'framework',];
+        }
+        else
+        {
             if ($variant !== '') {
-                $candidates[] = [
-                    'path' => 'variants/' . $variant . '/partitions.csv',
-                    'source' => 'variant',
-                ];
+                $candidates[] = ['path' => 'variants/' . $variant . '/partitions.csv', 'source' => 'variant',];
             }
 
-            $candidates[] = [
-                'path' => 'tools/partitions/default.csv',
-                'source' => 'framework_default',
-            ];
+            $candidates[] = ['path' => 'tools/partitions/default.csv', 'source' => 'framework_default',];
         }
 
         foreach ($candidates as $candidate) {
-            $table = $this->readSafePartitionCsv(
-                $frameworkDirectory,
-                $candidate['path'],
-                $candidate['source'],
-            );
+
+            $table = $this->readSafePartitionCsv($frameworkDirectory, $candidate['path'], $candidate['source'],);
 
             if ($table !== null) {
                 return $table;
@@ -377,9 +464,7 @@ final readonly class PlatformIoBoardCatalogProvider
 
         return [
             'status' => 'unavailable',
-            'reason' => $partitions !== ''
-                ? 'configured_partition_file_not_found'
-                : 'default_partition_file_not_found',
+            'reason' => $partitions !== '' ? 'configured_partition_file_not_found' : 'default_partition_file_not_found',
             'configuredFilename' => $partitions !== '' ? $partitions : null,
             'variant' => $variant !== '' ? $variant : null,
         ];
@@ -393,40 +478,23 @@ final readonly class PlatformIoBoardCatalogProvider
      *
      * @return array<string, mixed>
      */
-    private function discoverEspIdfPartitionTable(
-        string $frameworkDirectory,
-        array $build,
-    ): array {
+    private function discoverEspIdfPartitionTable(string $frameworkDirectory, array $build,): array {
+
         $partitions = $build['partitions'] ?? 'partitions_singleapp.csv';
 
-        if (
-            !is_string($partitions)
-            || trim($partitions) === ''
-            || !$this->isSafeRelativePackagePath($partitions)
-        ) {
-            return [
-                'status' => 'unavailable',
-                'reason' => 'invalid_partition_filename',
-            ];
+        if (!is_string($partitions) || trim($partitions) === '' || !$this->isSafeRelativePackagePath($partitions)) {
+            return ['status' => 'unavailable', 'reason' => 'invalid_partition_filename',];
         }
 
         $relativePath = 'components/partition_table/' . trim($partitions);
 
-        $table = $this->readSafePartitionCsv(
-            $frameworkDirectory,
-            $relativePath,
-            'framework',
-        );
+        $table = $this->readSafePartitionCsv($frameworkDirectory, $relativePath, 'framework',);
 
         if ($table !== null) {
             return $table;
         }
 
-        return [
-            'status' => 'unavailable',
-            'reason' => 'configured_partition_file_not_found',
-            'configuredFilename' => trim($partitions),
-        ];
+        return ['status' => 'unavailable', 'reason' => 'configured_partition_file_not_found', 'configuredFilename' => trim($partitions),];
     }
 
     /**
@@ -435,47 +503,33 @@ final readonly class PlatformIoBoardCatalogProvider
      *
      * @return array<string, mixed>|null
      */
-    private function readSafePartitionCsv(
-        string $frameworkDirectory,
-        string $relativePath,
-        string $source,
-    ): ?array {
+    private function readSafePartitionCsv(string $frameworkDirectory, string $relativePath, string $source,): ?array {
+
         if (!$this->isSafeRelativePackagePath($relativePath)) {
             return null;
         }
 
         if (!is_dir($frameworkDirectory) || is_link($frameworkDirectory)) {
-            throw new RuntimeException(
-                'The installed PlatformIO framework directory is unsafe.',
-            );
+            throw new RuntimeException('The installed PlatformIO framework directory is unsafe.',);
         }
 
         $realFrameworkDirectory = realpath($frameworkDirectory);
 
         if ($realFrameworkDirectory === false) {
-            throw new RuntimeException(
-                'The installed PlatformIO framework directory is unavailable.',
-            );
+            throw new RuntimeException('The installed PlatformIO framework directory is unavailable.',);
         }
 
-        $candidate = $realFrameworkDirectory
-            . DIRECTORY_SEPARATOR
-            . str_replace(
-                '/',
-                DIRECTORY_SEPARATOR,
-                $relativePath,
-            );
+        $candidate = $realFrameworkDirectory . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath,);
 
         $segments = explode('/', $relativePath);
         $current = $realFrameworkDirectory;
 
         foreach ($segments as $segment) {
+
             $current .= DIRECTORY_SEPARATOR . $segment;
 
             if (is_link($current)) {
-                throw new RuntimeException(
-                    'The PlatformIO framework contains a symbolic link in a partition-table path.',
-                );
+                throw new RuntimeException('The PlatformIO framework contains a symbolic link in a partition-table path.',);
             }
         }
 
@@ -485,35 +539,22 @@ final readonly class PlatformIoBoardCatalogProvider
 
         $realFile = realpath($candidate);
 
-        $prefix = rtrim(
-                $realFrameworkDirectory,
-                DIRECTORY_SEPARATOR,
-            ) . DIRECTORY_SEPARATOR;
+        $prefix = rtrim($realFrameworkDirectory, DIRECTORY_SEPARATOR,) . DIRECTORY_SEPARATOR;
 
-        if (
-            $realFile === false
-            || !str_starts_with($realFile, $prefix)
-            || is_link($candidate)
-        ) {
-            throw new RuntimeException(
-                'The discovered PlatformIO partition table is outside the framework package.',
-            );
+        if ($realFile === false || !str_starts_with($realFile, $prefix) || is_link($candidate)) {
+            throw new RuntimeException('The discovered PlatformIO partition table is outside the framework package.',);
         }
 
         $size = filesize($realFile);
 
         if ($size === false || $size < 1 || $size > 1048576) {
-            throw new RuntimeException(
-                'The discovered PlatformIO partition table has an invalid file size.',
-            );
+            throw new RuntimeException('The discovered PlatformIO partition table has an invalid file size.',);
         }
 
         $contents = file_get_contents($realFile);
 
         if (!is_string($contents) || trim($contents) === '') {
-            throw new RuntimeException(
-                'The discovered PlatformIO partition table could not be read.',
-            );
+            throw new RuntimeException('The discovered PlatformIO partition table could not be read.',);
         }
 
         return [
@@ -534,23 +575,12 @@ final readonly class PlatformIoBoardCatalogProvider
     {
         $path = str_replace('\\', '/', trim($path));
 
-        if (
-            $path === ''
-            || strlen($path) > 512
-            || str_contains($path, "\0")
-            || str_starts_with($path, '/')
-            || preg_match('/^[A-Za-z]:/', $path) === 1
-        ) {
+        if ($path === '' || strlen($path) > 512 || str_contains($path, "\0") || str_starts_with($path, '/') || preg_match('/^[A-Za-z]:/', $path) === 1) {
             return false;
         }
 
         foreach (explode('/', $path) as $segment) {
-            if (
-                $segment === ''
-                || $segment === '.'
-                || $segment === '..'
-                || preg_match('/^[A-Za-z0-9._-]+$/D', $segment) !== 1
-            ) {
+            if ($segment === '' || $segment === '.' || $segment === '..' || preg_match('/^[A-Za-z0-9._-]+$/D', $segment) !== 1) {
                 return false;
             }
         }

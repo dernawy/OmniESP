@@ -26,6 +26,8 @@ use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCa
 use App\Modules\Project\Domain\Entity\Project;
 use App\Modules\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Modules\Firmware\Application\Contract\FirmwareArtifactStorageInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use App\Modules\Firmware\Application\Service\FirmwareBinaryArchiveService;
 use App\Modules\User\Domain\Entity\User;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -162,59 +164,29 @@ final class ProjectFirmwareController extends AbstractController
     {
         $this->getEditableProject($projectId);
 
-        $platformVersion = trim(
-            (string) $request->query->get('platform_version', ''),
-        );
+        $platformVersion = trim((string) $request->query->get('platform_version', ''),);
 
-        $framework = strtolower(
-            trim((string) $request->query->get('framework', 'arduino')),
-        );
+        $framework = strtolower(trim((string) $request->query->get('framework', 'arduino')),);
 
-        $progressId = trim(
-            (string) $request->query->get('progress_id', ''),
-        );
+        $progressId = trim((string) $request->query->get('progress_id', ''),);
 
-        if (
-            $progressId !== ''
-            && preg_match('/^[a-f0-9]{32}$/D', $progressId) !== 1
-        ) {
-            return new JsonResponse([
-                'error' => 'The board catalog progress identifier is invalid.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+        if ($progressId !== '' && preg_match('/^[a-f0-9]{32}$/D', $progressId) !== 1) {
+            return new JsonResponse(['error' => 'The board catalog progress identifier is invalid.',], Response::HTTP_UNPROCESSABLE_ENTITY, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
         }
 
         if ($platformVersion === '') {
-            return new JsonResponse([
-                'error' => 'Select a PlatformIO platform version first.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            return new JsonResponse(['error' => 'Select a PlatformIO platform version first.',], Response::HTTP_UNPROCESSABLE_ENTITY, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
         }
 
         if ($framework !== 'arduino') {
-            return new JsonResponse([
-                'error' => 'The selected framework is not supported by this firmware target.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY, [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            return new JsonResponse(['error' => 'The selected framework is not supported by this firmware target.',], Response::HTTP_UNPROCESSABLE_ENTITY, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
         }
 
         if ($progressId !== '') {
-            $this->boardCatalogProgress->start(
-                $progressId,
-                $projectId,
-                $platformVersion,
-            );
 
-            $this->boardCatalogProgress->setStage(
-                $progressId,
-                'checking',
-            );
+            $this->boardCatalogProgress->start($progressId, $projectId, $platformVersion,);
+
+            $this->boardCatalogProgress->setStage($progressId, 'checking',);
         }
 
         /*
@@ -222,77 +194,42 @@ final class ProjectFirmwareController extends AbstractController
          * a platform package. Release the PHP session lock so the browser's
          * separate progress-polling requests can run concurrently.
          */
-        if (
-            $request->hasSession()
-            && $request->getSession()->isStarted()
-        ) {
+        if ($request->hasSession() && $request->getSession()->isStarted()) {
             $request->getSession()->save();
         }
 
         try {
+
             $availableVersions = $this->platformIoRegistry->getAvailableVersions();
 
             if (!in_array($platformVersion, $availableVersions, true)) {
+
                 if ($progressId !== '') {
-                    $this->boardCatalogProgress->setStage(
-                        $progressId,
-                        'error',
-                    );
+
+                    $this->boardCatalogProgress->setStage($progressId, 'error',);
                 }
 
-                return new JsonResponse([
-                    'error' => 'The selected PlatformIO version is not available in the Registry.',
-                ], Response::HTTP_UNPROCESSABLE_ENTITY, [
-                    'Cache-Control' => 'private, no-store',
-                    'X-Content-Type-Options' => 'nosniff',
-                ]);
+                return new JsonResponse(['error' => 'The selected PlatformIO version is not available in the Registry.',], Response::HTTP_UNPROCESSABLE_ENTITY, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
             }
 
-            $onStage = $progressId === ''
-                ? null
-                : fn (string $stage) => $this->boardCatalogProgress->setStage(
-                    $progressId,
-                    $stage,
-                );
+            $onStage = $progressId === '' ? null : fn (string $stage) => $this->boardCatalogProgress->setStage($progressId, $stage,);
 
-            $boards = $this->platformIoBoardCatalog->getBoards(
-                $platformVersion,
-                $framework,
-                $onStage,
-            );
+            $boards = $this->platformIoBoardCatalog->getBoards($platformVersion, $framework, $onStage,);
 
-            return new JsonResponse([
-                'platformVersion' => $platformVersion,
-                'framework' => $framework,
-                'boards' => $boards,
-            ], Response::HTTP_OK, [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
-        } catch (Throwable $exception) {
+            $partitionAvailability = $this->platformIoBoardCatalog->getPartitionAvailability($platformVersion, $framework,);
+
+            return new JsonResponse(['platformVersion' => $platformVersion, 'framework' => $framework, 'boards' => $boards, 'partitionAvailability' => $partitionAvailability,], Response::HTTP_OK, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
+        }
+        catch (Throwable $exception) {
+
             if ($progressId !== '') {
-                $this->boardCatalogProgress->setStage(
-                    $progressId,
-                    'error',
-                );
+
+                $this->boardCatalogProgress->setStage($progressId, 'error',);
             }
 
-            $this->logger->error(
-                'The PlatformIO board catalog could not be retrieved.',
-                [
-                    'project_id' => $projectId,
-                    'platform_version' => $platformVersion,
-                    'framework' => $framework,
-                    'exception' => $exception,
-                ],
-            );
+            $this->logger->error('The PlatformIO board catalog could not be retrieved.', ['project_id' => $projectId, 'platform_version' => $platformVersion, 'framework' => $framework, 'exception' => $exception,],);
 
-            return new JsonResponse([
-                'error' => 'The board catalog is temporarily unavailable. Please try again.',
-            ], Response::HTTP_SERVICE_UNAVAILABLE, [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ]);
+            return new JsonResponse(['error' => 'The board catalog is temporarily unavailable. Please try again.',], Response::HTTP_SERVICE_UNAVAILABLE, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
         }
     }
 
@@ -872,32 +809,30 @@ final class ProjectFirmwareController extends AbstractController
             throw $this->createNotFoundException('Firmware not found.');
         }
 
-        if (!$this->isCsrfTokenValid(
-            'submit_project_firmware_build_' . $firmwareId,
-            (string) $request->request->get('_token'),
-        )) {
+        if (!$this->isCsrfTokenValid('submit_project_firmware_build_' . $firmwareId, (string) $request->request->get('_token'),)) {
+
             if ($isAjax) {
-                return new JsonResponse([
-                    'error' => 'Your request could not be verified. Refresh the page and try again.',
-                ], Response::HTTP_FORBIDDEN, [
-                    'Cache-Control' => 'private, no-store',
-                    'X-Content-Type-Options' => 'nosniff',
-                ]);
+                return new JsonResponse(['error' => 'Your request could not be verified. Refresh the page and try again.',], Response::HTTP_FORBIDDEN, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',]);
             }
 
             throw $this->createAccessDeniedException('Invalid CSRF token.');
         }
 
         try {
+
             $this->assertActiveProjectDevice($firmware->getDeviceId(), $projectId);
 
             $environment = trim((string) $request->request->get('environment', ''));
 
             if ($firmware->getStatus()->canStartGeneration()) {
-                $platformVersion = trim((string) $request->request->get('platform_version', ''));
-                $boardId = trim((string) $request->request->get('board', ''));
 
-                $this->assertSupportedPlatformBoard($platformVersion, $boardId);
+                $platformVersion = trim((string) $request->request->get('platform_version', ''),);
+
+                $boardId = trim((string) $request->request->get('board', ''),);
+
+                $this->assertSupportedPlatformBoard($platformVersion, $boardId,);
+
+                $partitionTable = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId,);
 
                 $target = new BuildTarget('ESP32', $environment);
 
@@ -912,30 +847,24 @@ final class ProjectFirmwareController extends AbstractController
                         'board' => $boardId,
                         'build_environment' => $target->environment,
                     ],
+                    $partitionTable,
                 );
 
-                $queued = $this->firmwareGenerationSubmission->submit(
-                    $firmwareId,
-                    $configuration,
-                );
+                $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration,);
 
                 if ($queued->getStatus() !== FirmwareStatus::QUEUED) {
-                    throw new DomainException(
-                        'Firmware source generation was not queued successfully.',
-                    );
+                    throw new DomainException('Firmware source generation was not queued successfully.',);
                 }
 
-                $this->addFlash(
-                    'success',
-                    'Firmware source generation was queued. Generate firmware will be available when source generation completes.',
-                );
-            } elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
+                $this->addFlash('success', 'Firmware source generation was queued. Generate firmware will be available when source generation completes.',);
+
+            }
+            elseif ($firmware->getStatus() === FirmwareStatus::GENERATED) {
+
                 $configuration = $firmware->getGenerationConfiguration();
 
                 if ($configuration === null) {
-                    throw new DomainException(
-                        'The firmware has no saved generation configuration.',
-                    );
+                    throw new DomainException('The firmware has no saved generation configuration.',);
                 }
 
                 $savedEnvironment = $configuration->options['build_environment'] ?? null;
@@ -944,15 +873,14 @@ final class ProjectFirmwareController extends AbstractController
                     $environment = $savedEnvironment;
                 }
 
-                $target = new BuildTarget(
-                    strtoupper($configuration->platformCode),
-                    $environment,
-                );
+                $target = new BuildTarget(strtoupper($configuration->platformCode), $environment,);
 
                 $user = $this->getUser();
 
                 if (!$user instanceof User) {
+
                     if ($isAjax) {
+
                         return new JsonResponse([
                             'error' => 'Your session has expired. Sign in again and retry the build.',
                         ], Response::HTTP_UNAUTHORIZED, [
@@ -964,14 +892,10 @@ final class ProjectFirmwareController extends AbstractController
                     throw $this->createAccessDeniedException('Authentication is required.');
                 }
 
-                $job = $this->buildSubmission->submit(
-                    $firmware->getId(),
-                    $projectId,
-                    $target,
-                    $user->getId(),
-                );
+                $job = $this->buildSubmission->submit($firmware->getId(), $projectId, $target, $user->getId(),);
 
                 if ($isAjax) {
+
                     return new JsonResponse([
                         'jobId' => $job->getId(),
                         'status' => $job->getStatus()->value,
@@ -981,16 +905,16 @@ final class ProjectFirmwareController extends AbstractController
                     ]);
                 }
 
-                $this->addFlash(
-                    'success',
-                    sprintf('Build job "%s" is QUEUED.', $job->getId()),
-                );
-            } else {
-                throw new DomainException(
-                    'Firmware must be a draft or generated source before this action can continue.',
-                );
+                $this->addFlash('success', sprintf('Build job "%s" is QUEUED.', $job->getId()),);
+
             }
-        } catch (DomainException | \InvalidArgumentException $exception) {
+            else
+            {
+                throw new DomainException('Firmware must be a draft or generated source before this action can continue.',);
+            }
+        }
+        catch (DomainException | \InvalidArgumentException $exception) {
+
             if ($isAjax) {
                 return new JsonResponse([
                     'error' => $exception->getMessage(),
@@ -1001,7 +925,10 @@ final class ProjectFirmwareController extends AbstractController
             }
 
             $this->addFlash('error', $exception->getMessage());
-        } catch (RuntimeException $exception) {
+
+        }
+        catch (RuntimeException $exception) {
+
             $this->logger->warning(
                 'Firmware build submission could not be completed.',
                 [
@@ -1012,6 +939,7 @@ final class ProjectFirmwareController extends AbstractController
             );
 
             if ($isAjax) {
+
                 return new JsonResponse([
                     'error' => 'The build service is temporarily unavailable. Please try again.',
                 ], Response::HTTP_SERVICE_UNAVAILABLE, [
@@ -1020,12 +948,13 @@ final class ProjectFirmwareController extends AbstractController
                 ]);
             }
 
-            $this->addFlash(
-                'error',
-                'The build service is temporarily unavailable. Please try again.',
-            );
-        } catch (Throwable $exception) {
+            $this->addFlash('error', 'The build service is temporarily unavailable. Please try again.',);
+
+        }
+        catch (Throwable $exception) {
+
             $this->logger->error(
+
                 'Firmware build workflow could not be submitted.',
                 [
                     'exception' => $exception,
@@ -1043,10 +972,7 @@ final class ProjectFirmwareController extends AbstractController
                 ]);
             }
 
-            $this->addFlash(
-                'error',
-                'The operation failed unexpectedly. Check the application logs.',
-            );
+            $this->addFlash('error', 'The operation failed unexpectedly. Check the application logs.',);
         }
 
         return $this->redirectToRoute('app_project_firmware_index', [
@@ -1132,6 +1058,52 @@ final class ProjectFirmwareController extends AbstractController
                 'projectId' => $projectId,
             ],
         );
+    }
+
+    private function resolvePartitionTableConfiguration(Request $request, string $platformVersion, string $boardId,): FirmwarePartitionTableConfiguration {
+
+        $mode = trim((string) $request->request->get('partition_mode', ''));
+
+        if ($mode === 'board_default' || $mode === 'huge_app') {
+
+            $table = $this->platformIoBoardCatalog->getPartitionTable($platformVersion, 'arduino', $boardId, $mode,);
+
+            $content = $table['content'];
+            $filename = $table['filename'];
+
+            return $mode === 'board_default' ? FirmwarePartitionTableConfiguration::boardDefault($content, $filename,) : FirmwarePartitionTableConfiguration::hugeApplication($content, $filename,);
+        }
+
+        if ($mode === 'custom_csv') {
+
+            $file = $request->files->get('partition_csv');
+
+            if (!$file instanceof UploadedFile || !$file->isValid()) {
+                throw new DomainException('Select a valid partition CSV file.');
+            }
+
+            $size = $file->getSize();
+
+            if ($size === false || $size < 1 || $size > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES) {
+                throw new DomainException('The partition CSV must contain between 1 byte and 128 KiB.');
+            }
+
+            $filename = basename(str_replace('\\', '/', $file->getClientOriginalName()),);
+
+            if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'csv') {
+                throw new DomainException('The uploaded partition file must have a .csv extension.');
+            }
+
+            $content = $file->getContent();
+
+            if (!is_string($content) || strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES) {
+                throw new DomainException('The uploaded partition CSV could not be read or exceeds the size limit.');
+            }
+
+            return FirmwarePartitionTableConfiguration::customCsv($content, $filename,);
+        }
+
+        throw new DomainException('Select a supported partition table option.');
     }
 
     /**
