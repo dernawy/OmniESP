@@ -633,3 +633,67 @@
 .firmware-partition-editor [data-partition-editor-status][role="alert"] {
     color: var(--color-danger, #a12622);
 }
+
+.firmware-build-flags {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+}
+
+.firmware-build-flags > summary {
+    cursor: pointer;
+    font-weight: 650;
+}
+
+.firmware-build-flags > p {
+    margin: 0.75rem 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+.firmware-build-flags__category {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    margin-top: 1rem;
+}
+
+.firmware-build-flags__category h6 {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.firmware-build-flags__option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+}
+
+.firmware-build-flags__option input {
+    flex: 0 0 auto;
+    margin-top: 0.2rem;
+}
+
+.firmware-build-flags__content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.firmware-build-flags__description,
+.firmware-build-flags__compatibility {
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.firmware-build-flags__option input:disabled + .firmware-build-flags__content {
+    opacity: 0.65;
+}

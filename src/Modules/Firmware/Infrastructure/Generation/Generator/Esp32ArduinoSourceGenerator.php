@@ -10,6 +10,7 @@ use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFile;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\Esp32AudioUartConfigurationHeaderGenerator;
+use App\Modules\Firmware\Domain\Catalog\Esp32ArduinoBuildFlagCatalog;
 use DomainException;
 use JsonException;
 
@@ -97,6 +98,16 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         $platformIo .= sprintf("    -DCONFIG_ESPTOOLPY_FLASHSIZE_%dMB\n", $flashCapacityMb,);
         $platformIo .= "    -DCONFIG_LWIP_IPV4_NAPT=1\n";
         $platformIo .= "    -DCONFIG_LWIP_IP_FORWARD=1\n";
+
+        $boardMcu = $configuration->options['board_mcu'] ?? null;
+        $boardMcu = is_string($boardMcu) ? $boardMcu : null;
+
+        $selectedBuildFlagArguments = Esp32ArduinoBuildFlagCatalog::argumentsForSelection($configuration->buildFlags, $boardMcu,);
+
+        foreach ($selectedBuildFlagArguments as $argument) {
+            $platformIo .= '    ' . $argument . "\n";
+        }
+
         $platformIo .= "    -Iinclude\n";
 
         $audioTransportEnabled = $this->audioOutputSourceGenerator->isMasterSender($snapshot);

@@ -32,6 +32,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use App\Modules\Firmware\Application\Service\FirmwareBinaryArchiveService;
 use App\Modules\User\Domain\Entity\User;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use App\Modules\Firmware\Domain\Catalog\Esp32ArduinoBuildFlagCatalog;
 use DomainException;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoRegistryClient;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoBoardCatalogProvider;
@@ -116,6 +117,7 @@ final class ProjectFirmwareController extends AbstractController
             'devices' => $devices,
             'firmwares' => $firmwares,
             'buildsByFirmware' => $buildsByFirmware,
+            'buildFlagCatalog' => Esp32ArduinoBuildFlagCatalog::all(),
             'successfulBuildsByFirmware' => $successfulBuildsByFirmware,
             'firmwareCountsByDevice' => $firmwareCountsByDevice,
             'binaryArchivesByFirmware' => $binaryArchivesByFirmware,
@@ -834,6 +836,18 @@ final class ProjectFirmwareController extends AbstractController
 
                 $boardMetadata = $this->assertSupportedPlatformBoard($platformVersion, $boardId);
 
+                $submittedParameters = $request->request->all();
+                $submittedBuildFlags = $submittedParameters['build_flags'] ?? [];
+
+                if (!is_array($submittedBuildFlags)) {
+                    throw new DomainException('The submitted build flag selection is invalid.');
+                }
+
+                $buildFlags = Esp32ArduinoBuildFlagCatalog::validateSelection($submittedBuildFlags, $boardMetadata,);
+
+                $boardBuildMetadata = $boardMetadata['build'] ?? [];
+                $boardMcu = is_array($boardBuildMetadata) && is_string($boardBuildMetadata['mcu'] ?? null) ? strtolower(trim($boardBuildMetadata['mcu'])) : null;
+
                 $flashCapacityMb = $this->resolveFlashCapacityMb($request, $boardMetadata,);
 
                 $partitionValidation = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId, $flashCapacityMb,);
@@ -851,11 +865,13 @@ final class ProjectFirmwareController extends AbstractController
                     [
                         'platform_version' => $platformVersion,
                         'board' => $boardId,
+                        'board_mcu' => $boardMcu,
                         'flash_capacity_mb' => $flashCapacityMb,
                         'maximum_application_partition_bytes' => $partitionValidation['maximumApplicationPartitionBytes'],
                         'build_environment' => $target->environment,
                     ],
                     $partitionTable,
+                    $buildFlags,
                 );
 
                 $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration,);

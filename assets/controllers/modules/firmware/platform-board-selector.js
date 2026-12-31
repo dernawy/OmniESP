@@ -73,9 +73,8 @@ async function fetchJson(url) {
     return payload;
 }
 
-for (const container of document.querySelectorAll(
+for (const container of document.querySelectorAll('[data-platform-board-selector]',)) {
 
-    '[data-platform-board-selector]',)) {
     const versionsUrl = container.dataset.versionsUrl;
     const boardsUrl = container.dataset.boardsUrl;
     const progressUrlTemplate = container.dataset.progressUrl;
@@ -231,6 +230,7 @@ for (const container of document.querySelectorAll(
     }
 
     function resetBoards(message = SELECT_VERSION) {
+
         availableBoards = [];
 
         boardSearch.value = '';
@@ -241,6 +241,8 @@ for (const container of document.querySelectorAll(
         );
 
         boardSelect.disabled = true;
+
+        notifySelectedBoard();
 
         setBoardIndicator('idle', '');
     }
@@ -280,6 +282,7 @@ for (const container of document.querySelectorAll(
 
         updatePartitionSelection();
         updateFlashCapacityFromSelectedBoard();
+        notifySelectedBoard();
     }
 
     function applyProgressStage(stage) {
@@ -319,36 +322,22 @@ for (const container of document.querySelectorAll(
         }
     }
 
-    async function pollProgress(
-        progressId,
-        requestSequence,
-        isCancelled,
-    ) {
-        const progressUrl = progressUrlTemplate.replace(
-            /0{32}$/,
-            progressId,
-        );
+    async function pollProgress(progressId, requestSequence, isCancelled,) {
 
-        while (
-            requestSequence === boardRequestSequence
-            && !isCancelled()
-            ) {
+        const progressUrl = progressUrlTemplate.replace(/0{32}$/, progressId,);
+
+        while (requestSequence === boardRequestSequence && !isCancelled()) {
+
             await delay(400);
 
-            if (
-                requestSequence !== boardRequestSequence
-                || isCancelled()
-            ) {
+            if (requestSequence !== boardRequestSequence || isCancelled()) {
                 return;
             }
 
             try {
                 const payload = await fetchJson(progressUrl);
 
-                if (
-                    requestSequence !== boardRequestSequence
-                    || isCancelled()
-                ) {
+                if (requestSequence !== boardRequestSequence || isCancelled()) {
                     return;
                 }
 
@@ -359,7 +348,8 @@ for (const container of document.querySelectorAll(
                 if (payload.terminal === true) {
                     return;
                 }
-            } catch {
+            }
+            catch {
                 /*
                  * A temporary polling failure must not cancel the
                  * actual board request. The board endpoint remains
@@ -426,6 +416,15 @@ for (const container of document.querySelectorAll(
 
         flashCapacityStatus.textContent =
             `Board default: ${capacity} MB. You can select another supported physical capacity if your board has a custom flash configuration.`;
+    }
+
+    function notifySelectedBoard() {
+
+        const board = availableBoards.find((candidate) => candidate.id === boardSelect.value,) ?? null;
+
+        container.dispatchEvent(new CustomEvent('firmware:board-selected', {
+            detail: { board },
+        }));
     }
 
     async function loadBoards(platformVersion) {
@@ -713,6 +712,7 @@ for (const container of document.querySelectorAll(
     boardSelect.addEventListener('change', () => {
         updatePartitionSelection();
         updateFlashCapacityFromSelectedBoard();
+        notifySelectedBoard();
     });
 
     const partitionEditor = container.closest('form')?.querySelector('[data-partition-editor]');

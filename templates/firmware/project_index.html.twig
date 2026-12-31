@@ -171,6 +171,7 @@
                                     <div
                                         class="firmware-build-configuration"
                                         data-platform-board-selector
+                                        data-build-flag-catalog="{{ buildFlagCatalog|json_encode|e('html_attr') }}"
                                         data-versions-url="{{ path('app_project_firmware_platform_versions', {'_locale': locale, 'projectId': project.id}) }}"
                                         data-boards-url="{{ path('app_project_firmware_boards', {'_locale': locale, 'projectId': project.id}) }}"
                                         data-progress-url="{{ path('app_project_firmware_boards_progress', {'_locale': locale, 'projectId': project.id, 'progressId': '00000000000000000000000000000000'}) }}">
@@ -329,6 +330,26 @@
                                             {{ 'Select a platform version and board to retrieve the available partition tables.'|trans }}
                                         </p>
                                     </div>
+
+                                    <details class="firmware-build-flags" data-build-flag-selector>
+                                        <summary>{{ 'Advanced build flags'|trans }}</summary>
+
+                                        <p>
+                                            {{ 'Search and select supported ESP32 Arduino build flags. Options managed automatically by OmniESP cannot be selected.'|trans }}
+                                        </p>
+
+                                        <label for="build_flag_search_{{ firmware.id }}">
+                                            {{ 'Search build flags'|trans }}
+                                        </label>
+
+                                        <input id="build_flag_search_{{ firmware.id }}" type="search" autocomplete="off" placeholder="{{ 'Search by flag name, description, or compatibility'|trans }}" data-build-flag-search>
+
+                                        <div data-build-flag-options></div>
+
+                                        <p data-build-flag-status role="status" aria-live="polite">
+                                            {{ 'Select a development board to filter compatible build flags.'|trans }}
+                                        </p>
+                                    </details>
 
                                     <div>
                                         <label for="build_environment_{{ firmware.id }}">{{ 'Build environment'|trans }}</label>

@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Modules\Firmware\Unit\Domain\Catalog;
+
+use App\Modules\Firmware\Domain\Catalog\Esp32ArduinoBuildFlagCatalog;
+use DomainException;
+use PHPUnit\Framework\TestCase;
+
+final class Esp32ArduinoBuildFlagCatalogTest extends TestCase
+{
+    public function testItProvidesTheApprovedCategories(): void
+    {
+        self::assertSame(
+            [
+                ['id' => 'networking', 'label' => 'Networking'],
+                ['id' => 'memory_psram', 'label' => 'Memory and PSRAM'],
+                ['id' => 'performance', 'label' => 'Performance'],
+                ['id' => 'debugging', 'label' => 'Debugging and diagnostics'],
+                ['id' => 'esp32_arduino', 'label' => 'ESP32 / Arduino configuration'],
+            ],
+            Esp32ArduinoBuildFlagCatalog::categories(),
+        );
+    }
+
+    public function testItIncludesDebugLevelsAndBoardCompatibilityMetadata(): void
+    {
+        $flags = Esp32ArduinoBuildFlagCatalog::all();
+        $byId = [];
+
+        foreach ($flags as $flag) {
+            $byId[$flag['id']] = $flag;
+        }
+
+        self::assertSame('-DCORE_DEBUG_LEVEL=0', $byId['core_debug_none']['argument']);
+        self::assertSame('-DCORE_DEBUG_LEVEL=5', $byId['core_debug_verbose']['argument']);
+
+        self::assertContains(
+            'esp32s3',
+            $byId['usb_mode_hardware_cdc']['chipFamilies'],
+        );
+
+        self::assertNotContains(
+            'esp32c3',
+            $byId['usb_mode_hardware_cdc']['chipFamilies'],
+        );
+    }
+
+    public function testItAcceptsCompatibleSelectionsAndReturnsCanonicalIdentifiers(): void
+    {
+        $selected = Esp32ArduinoBuildFlagCatalog::validateSelection(
+            [
+                'usb_mode_hardware_cdc',
+                'core_debug_verbose',
+                'usb_cdc_enabled',
+            ],
+            [
+                'build' => [
+                    'mcu' => 'esp32s3',
+                ],
+            ],
+        );
+
+        self::assertSame(
+            [
+                'core_debug_verbose',
+                'usb_cdc_enabled',
+                'usb_mode_hardware_cdc',
+            ],
+            $selected,
+        );
+    }
+
+    public function testItRejectsFlagsIncompatibleWithTheSelectedBoard(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('not compatible with the selected board');
+
+        Esp32ArduinoBuildFlagCatalog::validateSelection(
+            ['usb_mode_hardware_cdc'],
+            [
+                'build' => [
+                    'mcu' => 'esp32c3',
+                ],
+            ],
+        );
+    }
+
+    public function testItRejectsManagedFlags(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('not available for manual selection');
+
+        Esp32ArduinoBuildFlagCatalog::validateSelection(
+            ['managed_board_has_psram'],
+            [
+                'build' => [
+                    'mcu' => 'esp32',
+                ],
+            ],
+        );
+    }
+
+    public function testItRejectsConflictingSelectionsInTheSameGroup(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Choose only one option');
+
+        Esp32ArduinoBuildFlagCatalog::validateSelection(
+            [
+                'core_debug_none',
+                'core_debug_verbose',
+            ],
+            [
+                'build' => [
+                    'mcu' => 'esp32',
+                ],
+            ],
+        );
+    }
+
+    public function testItRejectsDuplicateAndUnknownIdentifiers(): void
+    {
+        try {
+            Esp32ArduinoBuildFlagCatalog::validateSelection(
+                ['core_debug_info', 'core_debug_info'],
+                ['build' => ['mcu' => 'esp32']],
+            );
+
+            self::fail('Duplicate identifiers must be rejected.');
+        } catch (DomainException $exception) {
+            self::assertSame(
+                'A build flag cannot be selected more than once.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('not available for manual selection');
+
+        Esp32ArduinoBuildFlagCatalog::validateSelection(
+            ['unknown_flag'],
+            ['build' => ['mcu' => 'esp32']],
+        );
+    }
+
+    public function testItRejectsSelectionsAboveTheLimit(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('no more than 20');
+
+        Esp32ArduinoBuildFlagCatalog::validateSelection(
+            array_fill(0, 21, 'core_debug_info'),
+            ['build' => ['mcu' => 'esp32']],
+        );
+    }
+
+    public function testItResolvesOnlyTheSelectedCompilerArguments(): void
+    {
+        self::assertSame(
+            [
+                '-DCORE_DEBUG_LEVEL=5',
+                '-DARDUINO_USB_CDC_ON_BOOT=1',
+            ],
+            Esp32ArduinoBuildFlagCatalog::argumentsForSelection(
+                [
+                    'core_debug_verbose',
+                    'usb_cdc_enabled',
+                ],
+                'esp32s3',
+            ),
+        );
+    }
+}
