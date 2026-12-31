@@ -98,30 +98,54 @@
                             {{ firmware.version.value }}
                         </p>
 
-                        <p>
-                            {{ 'Status'|trans }}:
-                            <span data-firmware-overall-status>
-                            {% if firmware.deleted %}{{ 'Deleted history'|trans }}
-                            {% elseif latestBuild and latestBuild.status == 'SUCCEEDED' %}{{ 'Generated'|trans }}
-                            {% elseif latestBuild and latestBuild.status == 'FAILED' %}{{ 'Build failed'|trans }}
-                            {% elseif latestBuild and latestBuild.status == 'RUNNING' %}{{ 'Generating'|trans }}
-                            {% elseif latestBuild and latestBuild.status == 'QUEUED' %}{{ 'Queued'|trans }}
-                            {% elseif not firmware.deleted and firmware.status.value == 'generated' %}{{ 'Source generated'|trans }}
-                            {% else %}{{ firmware.status.value|trans }}{% endif %}
-                            </span>
-                        </p>
+                        {% if firmware.deleted %}
+                            <p>
+                                {{ 'Status'|trans }}:
+                                <span data-firmware-overall-status>{{ 'Deleted history'|trans }}</span>
+                            </p>
+                            {% else %}
+                            <p>
+                                <strong>{{ 'Source generation'|trans }}:</strong>
+                                <span data-source-generation-status>
+                                    {% if firmware.status.value == 'draft' %}
+                                        {{ 'Not generated'|trans }}
+                                    {% elseif firmware.status.value == 'queued' %}
+                                        {{ 'Queued'|trans }}
+                                    {% elseif firmware.status.value == 'generating' %}
+                                        {{ 'Generating'|trans }}
+                                    {% elseif firmware.status.value == 'generated' %}
+                                        {{ 'Generated'|trans }}
+                                    {% elseif firmware.status.value == 'invalid' %}
+                                        {{ 'Failed'|trans }}
+                                    {% elseif firmware.status.value == 'archived' %}
+                                        {{ 'Archived'|trans }}
+                                    {% else %}
+                                        {{ firmware.status.value|trans }}
+                                    {% endif %}
+                                </span>
+                            </p>
 
-                        {% if not firmware.deleted %}
+                            <p>
+                                <strong>{{ 'Compilation'|trans }}:</strong>
+                                <span data-compilation-status>
+                                    {% if not latestBuild %}
+                                        {{ 'Not started'|trans }}
+                                    {% elseif latestBuild.status.value == 'QUEUED' %}
+                                        {{ 'Queued'|trans }}
+                                    {% elseif latestBuild.status.value == 'RUNNING' %}
+                                        {{ 'Compiling'|trans }}
+                                    {% elseif latestBuild.status.value == 'SUCCEEDED' %}
+                                        {{ 'Successful'|trans }}
+                                    {% elseif latestBuild.status.value == 'FAILED' %}
+                                        {{ 'Failed'|trans }}
+                                    {% elseif latestBuild.status.value == 'CANCELLED' %}
+                                        {{ 'Cancelled'|trans }}
+                                    {% endif %}
+                                </span>
+                            </p>
+
                             {% if firmware.status.value in ['queued', 'generating'] %}
-                                <div class="firmware-generation-progress"
-                                     data-generation-progress
-                                     data-status-url="{{ path('app_project_firmware_generation_status', {
-                                         '_locale': locale,
-                                         'projectId': project.id,
-                                         'firmwareId': firmware.id
-                                     }) }}"
-                                     role="status"
-                                     aria-live="polite">
+                                <div class="firmware-generation-progress" data-generation-progress data-status-url="{{ path('app_project_firmware_generation_status', {'_locale': locale,'projectId': project.id,'firmwareId': firmware.id}) }}" role="status" aria-live="polite">
                                     <progress max="100" aria-label="{{ 'Firmware generation progress'|trans }}"></progress>
                                     <p data-generation-message>{{ firmware.generationMessage|default('Waiting for a generation worker.')|trans }}</p>
                                     <p data-generation-error role="alert" hidden></p>
@@ -132,7 +156,7 @@
                                 <p class="firmware-generation-error" role="alert">{{ firmware.generationError|trans }}</p>
                             {% endif %}
 
-                            {% if latestBuild and latestBuild.status == 'FAILED' and latestBuild.failureMessage %}
+                            {% if latestBuild and latestBuild.status.value == 'FAILED' and latestBuild.failureMessage %}
                                 <p role="alert">{{ latestBuild.failureMessage }}</p>
                             {% endif %}
                         {% endif %}
@@ -406,7 +430,7 @@
                                     </div>
                                 </form>
                             </section>
-                        {% elseif not firmware.deleted and firmware.status.value == 'generated' and (not latestBuild or latestBuild.status not in ['QUEUED', 'RUNNING']) %}
+                        {% elseif not firmware.deleted and firmware.status.value == 'generated' and (not latestBuild or latestBuild.status.value not in ['QUEUED', 'RUNNING']) %}
                             <section>
                                 <h4>{{ 'Generate firmware'|trans }}</h4>
 

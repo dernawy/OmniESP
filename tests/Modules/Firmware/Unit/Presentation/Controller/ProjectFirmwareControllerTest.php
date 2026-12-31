@@ -539,4 +539,88 @@ final class ProjectFirmwareControllerTest extends TestCase
             $buildSource,
         );
     }
+
+
+    public function testFirmwareListDisplaysSourceGenerationAndCompilationStatusesIndependently(): void
+    {
+        $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))->getFileName();
+
+        self::assertIsString($controllerPath);
+
+        $templatePath = dirname($controllerPath, 6)
+            . DIRECTORY_SEPARATOR
+            . 'templates'
+            . DIRECTORY_SEPARATOR
+            . 'firmware'
+            . DIRECTORY_SEPARATOR
+            . 'project_index.html.twig';
+
+        self::assertFileExists($templatePath);
+
+        $template = file_get_contents($templatePath);
+
+        self::assertIsString($template);
+
+        self::assertStringContainsString('data-source-generation-status', $template);
+        self::assertStringContainsString('data-compilation-status', $template);
+
+        self::assertStringContainsString(
+            "firmware.status.value == 'generated'",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "latestBuild.status.value == 'SUCCEEDED'",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "latestBuild.status.value == 'FAILED'",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "{{ 'Generated'|trans }}",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "{{ 'Successful'|trans }}",
+            $template,
+        );
+
+        self::assertDoesNotMatchRegularExpression(
+            '/latestBuild\.status(?!\.value)/',
+            $template,
+        );
+    }
+
+    public function testFirmwareCompilationActionIsHiddenOnlyWhileBuildIsActive(): void
+    {
+        $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))->getFileName();
+
+        self::assertIsString($controllerPath);
+
+        $templatePath = dirname($controllerPath, 6)
+            . DIRECTORY_SEPARATOR
+            . 'templates'
+            . DIRECTORY_SEPARATOR
+            . 'firmware'
+            . DIRECTORY_SEPARATOR
+            . 'project_index.html.twig';
+
+        $template = file_get_contents($templatePath);
+
+        self::assertIsString($template);
+
+        self::assertStringContainsString(
+            "(not latestBuild or latestBuild.status.value not in ['QUEUED', 'RUNNING'])",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "latestBuild.status.value in ['FAILED', 'CANCELLED']",
+            $template,
+        );
+    }
 }
