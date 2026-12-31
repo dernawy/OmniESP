@@ -437,7 +437,7 @@ final class ProjectFirmwareControllerTest extends TestCase
     {
         $projectRoot = dirname(
             (new \ReflectionClass(ProjectFirmwareController::class))->getFileName(),
-            5,
+            6,
         );
 
         $template = file_get_contents(

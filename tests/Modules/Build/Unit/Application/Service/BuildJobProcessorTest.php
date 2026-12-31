@@ -500,7 +500,7 @@ final class BuildJobProcessorTest extends TestCase
             self::assertSame(FirmwareStatus::GENERATED, $firmware->getStatus());
             self::assertSame($attemptId->getValue(), $firmware->getGenerationAttemptId()?->getValue(),);
             self::assertSame($sourceManifestChecksum, $firmware->getManifestChecksum(),);
-            self::assertSame($sourceFilesBeforeCompilation, $firmware->getSourceFiles(),);
+            self::assertSame(array_map(static fn (FirmwareSourceFileMetadata $file): array => $file->toArray(), $sourceFilesBeforeCompilation,), array_map(static fn (FirmwareSourceFileMetadata $file): array => $file->toArray(), $firmware->getSourceFiles(),),);
         }
         finally {
             if (is_dir($sourceRoot)) {
