@@ -8,6 +8,7 @@ namespace App\Tests\Modules\Firmware\Unit\Infrastructure\Generation\Generator;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\Esp32ArduinoSourceGenerator;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareFeatureSourceGeneratorRouter;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\FirmwareSourceGeneratorRouter;
@@ -17,6 +18,17 @@ use PHPUnit\Framework\TestCase;
 
 final class Esp32GeneratedProjectContentTest extends TestCase
 {
+
+    private const PARTITION_CSV = <<<'CSV'
+    # Name, Type, SubType, Offset, Size, Flags
+    nvs,data,nvs,0x9000,0x5000,
+    otadata,data,ota,0xE000,0x2000,
+    app0,app,ota_0,0x10000,0x600000,
+    app1,app,ota_1,0x610000,0x600000,
+    spiffs,data,spiffs,0xC10000,0x280000,
+    coredump,data,coredump,0xE90000,0x10000,
+    CSV;
+
     public function testItGeneratesACompleteEsp32InternetRadioProject(): void
     {
         $configuration = $this->createConfiguration();
@@ -37,7 +49,7 @@ final class Esp32GeneratedProjectContentTest extends TestCase
         self::assertCount(18, $filesByPath);
 
         self::assertArrayHasKey('platformio.ini', $filesByPath);
-        self::assertArrayHasKey('media_box_16MB.csv', $filesByPath);
+        self::assertArrayHasKey('omni-partitions.csv', $filesByPath);
         self::assertArrayHasKey('src/main.cpp', $filesByPath);
         self::assertArrayHasKey('omni-firmware-manifest.json', $filesByPath);
         self::assertArrayHasKey('include/omni/features/internet_radio_config.hpp', $filesByPath,);
@@ -154,7 +166,11 @@ final class Esp32GeneratedProjectContentTest extends TestCase
                 'board' => 'esp32dev',
                 'platform_version' => '7.1.2',
                 'flash_capacity_mb' => 16,
+                'maximum_application_partition_bytes' => 6291456,
             ],
+            FirmwarePartitionTableConfiguration::customCsv(
+                self::PARTITION_CSV,
+            ),
         );
     }
 
@@ -289,19 +305,17 @@ final class Esp32GeneratedProjectContentTest extends TestCase
         self::assertStringContainsString('board = esp32dev', $platformIo);
         self::assertStringContainsString('framework = arduino', $platformIo);
         self::assertStringContainsString('monitor_speed = 115200', $platformIo);
+        self::assertStringContainsString('board_build.partitions = omni-partitions.csv', $platformIo,);
+        self::assertStringContainsString('board_upload.maximum_size = 6291456', $platformIo,);
         self::assertStringContainsString('lib_dir = lib', $platformIo);
-
         self::assertStringContainsString('-DBOARD_HAS_PSRAM', $platformIo);
         self::assertStringContainsString('-Iinclude', $platformIo);
-
         self::assertStringNotContainsString('lib_deps', $platformIo);
         self::assertStringNotContainsString('esphome/ESP32-audioI2S', $platformIo,);
     }
 
-    private function assertManifest(
-        string $manifest,
-        FirmwareGenerationSnapshot $snapshot,
-    ): void {
+    private function assertManifest(string $manifest, FirmwareGenerationSnapshot $snapshot,): void {
+
         self::assertJson($manifest);
 
         self::assertStringContainsString(

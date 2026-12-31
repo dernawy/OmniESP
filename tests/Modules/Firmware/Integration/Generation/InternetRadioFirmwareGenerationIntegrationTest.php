@@ -18,6 +18,7 @@ use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFile;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\Esp32ArduinoSourceGenerator;
@@ -34,6 +35,17 @@ use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 
 final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
 {
+
+    private const PARTITION_CSV = <<<'CSV'
+    # Name, Type, SubType, Offset, Size, Flags
+    nvs,data,nvs,0x9000,0x5000,
+    otadata,data,ota,0xE000,0x2000,
+    app0,app,ota_0,0x10000,0x600000,
+    app1,app,ota_1,0x610000,0x600000,
+    spiffs,data,spiffs,0xC10000,0x280000,
+    coredump,data,coredump,0xE90000,0x10000,
+    CSV;
+
     /**
      * @throws \Throwable
      */
@@ -55,7 +67,14 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
             'esp32',
             'platformio',
             'arduino',
-            [],
+            [
+                'platform_version' => '7.1.2',
+                'flash_capacity_mb' => 16,
+                'maximum_application_partition_bytes' => 6291456,
+            ],
+            FirmwarePartitionTableConfiguration::customCsv(
+                self::PARTITION_CSV,
+            ),
         );
 
         $snapshot = new FirmwareGenerationSnapshot([
@@ -250,6 +269,8 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
         self::assertSame('GENERATED', $attempt->getStatus()->value);
 
         self::assertArrayHasKey('platformio.ini', $storedFiles);
+        self::assertArrayHasKey('omni-partitions.csv', $storedFiles);
+        self::assertSame(self::PARTITION_CSV, $storedFiles['omni-partitions.csv']->getContent(),);
         self::assertArrayHasKey('src/main.cpp', $storedFiles);
         self::assertArrayHasKey('omni-firmware-manifest.json', $storedFiles);
         self::assertArrayHasKey('include/omni/features/internet_radio_config.hpp', $storedFiles);

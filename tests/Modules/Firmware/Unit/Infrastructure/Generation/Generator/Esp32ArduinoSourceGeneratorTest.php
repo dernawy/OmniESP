@@ -7,20 +7,48 @@ namespace App\Tests\Modules\Firmware\Unit\Infrastructure\Generation\Generator;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Infrastructure\Generation\Generator\Esp32ArduinoSourceGenerator;
 use PHPUnit\Framework\TestCase;
 
 final class Esp32ArduinoSourceGeneratorTest extends TestCase
 {
-    private function createConfiguration(FirmwareTargetType $targetType = FirmwareTargetType::MCU, string $platform = 'esp32', string $target = 'esp32', string $toolchain = 'platformio', string $framework = 'arduino', array $options = [],): FirmwareGenerationConfiguration {
 
+    private const PARTITION_CSV = <<<'CSV'
+    # Name, Type, SubType, Offset, Size, Flags
+    nvs,data,nvs,0x9000,0x5000,
+    otadata,data,ota,0xE000,0x2000,
+    app0,app,ota_0,0x10000,0x600000,
+    app1,app,ota_1,0x610000,0x600000,
+    spiffs,data,spiffs,0xC10000,0x280000,
+    coredump,data,coredump,0xE90000,0x10000,
+    CSV;
+
+    private function createConfiguration(
+        FirmwareTargetType $targetType = FirmwareTargetType::MCU,
+        string $platform = 'esp32',
+        string $target = 'esp32',
+        string $toolchain = 'platformio',
+        string $framework = 'arduino',
+        array $options = [],
+    ): FirmwareGenerationConfiguration {
         return new FirmwareGenerationConfiguration(
             $targetType,
             $platform,
             $target,
             $toolchain,
             $framework,
-            array_merge(['platform_version' => '7.1.2', 'flash_capacity_mb' => 16,], $options,),
+            array_merge(
+                [
+                    'platform_version' => '7.1.2',
+                    'flash_capacity_mb' => 16,
+                    'maximum_application_partition_bytes' => 6291456,
+                ],
+                $options,
+            ),
+            FirmwarePartitionTableConfiguration::customCsv(
+                self::PARTITION_CSV,
+            ),
         );
     }
 
@@ -109,56 +137,31 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
 
         self::assertArrayHasKey('platformio.ini', $filesByPath);
         self::assertStringContainsString('[env:esp32]', $filesByPath['platformio.ini']);
-        self::assertArrayHasKey('media_box_16MB.csv', $filesByPath);
-        self::assertStringContainsString('nvs,      data, nvs', $filesByPath['media_box_16MB.csv']);
+        self::assertArrayHasKey('omni-partitions.csv', $filesByPath);
+        self::assertSame(self::PARTITION_CSV, $filesByPath['omni-partitions.csv'],);
         self::assertArrayHasKey('src/main.cpp', $filesByPath);
         self::assertArrayHasKey('omni-firmware-manifest.json', $filesByPath);
-        self::assertArrayHasKey(
-            'include/omni/communication/uart_config.hpp',
-            $filesByPath,
-        );
+        self::assertArrayHasKey('include/omni/communication/uart_config.hpp', $filesByPath,);
 
-        self::assertStringContainsString(
-            'platform = espressif32',
-            $filesByPath['platformio.ini'],
-        );
+        self::assertStringContainsString('platform = espressif32', $filesByPath['platformio.ini'],);
 
-        self::assertStringContainsString(
-            'framework = arduino',
-            $filesByPath['platformio.ini'],
-        );
+        self::assertStringContainsString('board_build.partitions = omni-partitions.csv', $filesByPath['platformio.ini'],);
 
-        self::assertStringContainsString(
-            '#include <Arduino.h>',
-            $filesByPath['src/main.cpp'],
-        );
+        self::assertStringContainsString('board_upload.maximum_size = 6291456', $filesByPath['platformio.ini'],);
 
-        self::assertStringContainsString(
-            '#include <omni/communication/uart_config.hpp>',
-            $filesByPath['src/main.cpp'],
-        );
+        self::assertStringContainsString('framework = arduino', $filesByPath['platformio.ini'],);
 
-        self::assertStringContainsString(
-            'struct UartConnectionConfig',
-            $filesByPath['include/omni/communication/uart_config.hpp'],
-        );
+        self::assertStringContainsString('#include <Arduino.h>', $filesByPath['src/main.cpp'],);
 
-        $manifest = json_decode(
-            $filesByPath['omni-firmware-manifest.json'],
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
+        self::assertStringContainsString('#include <omni/communication/uart_config.hpp>', $filesByPath['src/main.cpp'],);
 
-        self::assertSame(
-            'omni-esp-esp32-arduino',
-            $manifest['generator'],
-        );
+        self::assertStringContainsString('struct UartConnectionConfig', $filesByPath['include/omni/communication/uart_config.hpp'],);
 
-        self::assertSame(
-            'esp32',
-            $manifest['platform_code'],
-        );
+        $manifest = json_decode($filesByPath['omni-firmware-manifest.json'], true, 512, JSON_THROW_ON_ERROR,);
+
+        self::assertSame('omni-esp-esp32-arduino', $manifest['generator'],);
+
+        self::assertSame('esp32', $manifest['platform_code'],);
     }
 
     /**
@@ -393,6 +396,9 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItUsesTheExactPlatformVersionAndFlashCapacityFromConfiguration(): void
     {
         $generator = new Esp32ArduinoSourceGenerator();
