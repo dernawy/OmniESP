@@ -8,6 +8,7 @@ use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use InvalidArgumentException;
+use Symfony\Component\Uid\Uuid;
 use PHPUnit\Framework\TestCase;
 
 final class FirmwareGenerationConfigurationBuildFlagsTest extends TestCase
@@ -91,14 +92,16 @@ final class FirmwareGenerationConfigurationBuildFlagsTest extends TestCase
 
     public function testBuildFlagsAreIncludedInImmutableRevisionIntegrity(): void
     {
+        $firmwareId = Uuid::v4()->toRfc4122();
+
         $first = FirmwareConfigurationRevision::create(
-            'firmware-test',
+            $firmwareId,
             1,
             $this->createConfiguration(['core_debug_info']),
         );
 
         $second = FirmwareConfigurationRevision::create(
-            'firmware-test',
+            $firmwareId,
             2,
             $this->createConfiguration(['core_debug_verbose']),
         );
