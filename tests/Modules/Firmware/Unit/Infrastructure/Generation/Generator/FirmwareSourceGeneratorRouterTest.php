@@ -30,7 +30,10 @@ final class FirmwareSourceGeneratorRouterTest extends TestCase
             $targetCode,
             'platformio',
             'arduino',
-            [],
+            [
+                'platform_version' => '7.1.2',
+                'flash_capacity_mb' => 16,
+            ],
         );
     }
 

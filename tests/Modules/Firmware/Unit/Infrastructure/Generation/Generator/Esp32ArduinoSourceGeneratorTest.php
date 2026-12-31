@@ -463,6 +463,9 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItRejectsAnInvalidPlatformVersion(): void
     {
         $this->expectException(\DomainException::class);

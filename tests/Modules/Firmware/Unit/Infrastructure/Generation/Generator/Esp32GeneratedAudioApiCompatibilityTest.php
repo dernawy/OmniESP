@@ -25,7 +25,11 @@ final class Esp32GeneratedAudioApiCompatibilityTest extends TestCase
             'esp32',
             'platformio',
             'arduino',
-            ['project_name' => 'omni_esp'],
+            [
+                'project_name' => 'omni_esp',
+                'platform_version' => '7.1.2',
+                'flash_capacity_mb' => 16,
+            ],
         );
     }
 

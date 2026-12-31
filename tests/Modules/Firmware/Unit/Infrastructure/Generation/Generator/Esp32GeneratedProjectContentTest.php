@@ -150,7 +150,11 @@ final class Esp32GeneratedProjectContentTest extends TestCase
             'esp32',
             'platformio',
             'arduino',
-            ['board' => 'esp32dev'],
+            [
+                'board' => 'esp32dev',
+                'platform_version' => '7.1.2',
+                'flash_capacity_mb' => 16,
+            ],
         );
     }
 
