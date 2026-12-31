@@ -511,10 +511,9 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         self::assertSame(2, $newRevision->getRevisionNumber());
         self::assertSame($newRevision->getId(), $savedAttempt->getConfigurationRevisionId());
         self::assertNotSame($oldAttemptId->getValue(), $savedAttempt->getId());
-        self::assertSame(
-            $newConfiguration->toArray(),
-            $savedAttempt->getSnapshot()->toArray()['generation_configuration'],
-        );
+        $expectedConfiguration = $newConfiguration->toArray();
+        ksort($expectedConfiguration, SORT_STRING);
+        self::assertSame($expectedConfiguration, $savedAttempt->getSnapshot()->toArray()['generation_configuration'],);
         self::assertTrue($oldRevision->verifyIntegrity());
         self::assertSame($oldConfiguration->toArray(), $oldRevision->getConfiguration()->toArray());
         self::assertSame(FirmwareStatus::QUEUED, $firmware->getStatus());
