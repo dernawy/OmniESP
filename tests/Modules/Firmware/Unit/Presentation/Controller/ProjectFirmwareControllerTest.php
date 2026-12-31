@@ -501,4 +501,42 @@ final class ProjectFirmwareControllerTest extends TestCase
             $source,
         );
     }
+
+    public function testBuildActionValidatesAndPersistsSubmittedCustomBuildFlags(): void
+    {
+        $reflection = new \ReflectionMethod(
+            ProjectFirmwareController::class,
+            'build',
+        );
+
+        $source = file(
+            $reflection->getFileName(),
+        );
+
+        self::assertIsArray($source);
+
+        $buildSource = implode(
+            '',
+            array_slice(
+                $source,
+                $reflection->getStartLine() - 1,
+                $reflection->getEndLine() - $reflection->getStartLine() + 1,
+            ),
+        );
+
+        self::assertStringContainsString(
+            "['custom_build_flags']",
+            $buildSource,
+        );
+
+        self::assertStringContainsString(
+            'Esp32ArduinoBuildFlagCatalog::validateCustomFlags',
+            $buildSource,
+        );
+
+        self::assertStringContainsString(
+            '$customBuildFlags,',
+            $buildSource,
+        );
+    }
 }

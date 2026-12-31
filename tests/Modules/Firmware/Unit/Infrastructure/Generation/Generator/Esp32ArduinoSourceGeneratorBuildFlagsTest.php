@@ -23,6 +23,7 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
     private function createConfiguration(
         array $flags = [],
         string $boardMcu = 'esp32s3',
+        array $customFlags = [],
     ): FirmwareGenerationConfiguration {
         return new FirmwareGenerationConfiguration(
             FirmwareTargetType::MCU,
@@ -39,6 +40,7 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
             ],
             FirmwarePartitionTableConfiguration::customCsv(self::PARTITION_CSV),
             $flags,
+            $customFlags,
         );
     }
 
@@ -141,6 +143,43 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         self::assertStringContainsString(
             "    -DCONFIG_LWIP_IPV4_NAPT=1\n",
             $platformIo,
+        );
+    }
+
+    public function testItGeneratesCustomFlagsWithAndWithoutExplicitValues(): void
+    {
+        $platformIo = $this->generatePlatformIo(
+            $this->createConfiguration(
+                ['core_debug_verbose'],
+                'esp32s3',
+                [
+                    ['name' => 'MY_FEATURE', 'has_value' => false, 'value' => null],
+                    ['name' => 'BUFFER_SIZE', 'has_value' => true, 'value' => '4096'],
+                    ['name' => 'EMPTY_VALUE', 'has_value' => true, 'value' => ''],
+                ],
+            ),
+        );
+
+        self::assertStringContainsString("    -DBUFFER_SIZE=4096\n", $platformIo);
+        self::assertStringContainsString("    -DEMPTY_VALUE=\n", $platformIo);
+        self::assertStringContainsString("    -DMY_FEATURE\n", $platformIo);
+
+        self::assertStringNotContainsString('-DMY_FEATURE=', $platformIo);
+    }
+
+    public function testItRejectsCustomFlagsThatConflictWithSelectedCatalogueFlags(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('conflicts with a selected catalogue flag');
+
+        $this->generatePlatformIo(
+            $this->createConfiguration(
+                ['core_debug_verbose'],
+                'esp32s3',
+                [
+                    ['name' => 'CORE_DEBUG_LEVEL', 'has_value' => true, 'value' => '1'],
+                ],
+            ),
         );
     }
 }

@@ -187,6 +187,98 @@ final class Esp32ArduinoBuildFlagCatalog
     }
 
     /**
+     * Validate custom defines and reject conflicts with selected catalogue flags.
+     *
+     * @param array<mixed> $submitted
+     * @param list<string> $selectedIds
+     * @return list<array{name: string, has_value: bool, value: ?string}>
+     */
+    public static function validateCustomFlags(array $submitted, array $selectedIds): array
+    {
+        if (!array_is_list($submitted) || count($submitted) > 20) {
+            throw new DomainException('You can add no more than 20 custom build flags.');
+        }
+
+        $selectedDefinitions = [];
+
+        foreach (self::all() as $definition) {
+
+            if (in_array($definition['id'], $selectedIds, true)) {
+                $selectedDefinitions[] = $definition;
+            }
+        }
+
+        $selectedNames = [];
+
+        foreach ($selectedDefinitions as $definition) {
+
+            if (preg_match('/^-D([A-Za-z_][A-Za-z0-9_]*)(?:=.*)?$/D', $definition['argument'], $matches) === 1) {
+                $selectedNames[$matches[1]] = true;
+            }
+        }
+
+        $validated = [];
+        $names = [];
+
+        foreach ($submitted as $flag) {
+
+            if (!is_array($flag)) {
+                throw new DomainException('A submitted custom build flag has an invalid structure.');
+            }
+
+            $name = $flag['name'] ?? null;
+            $hasValue = $flag['has_value'] ?? null;
+            $value = $flag['value'] ?? null;
+
+            if (!is_string($name) || preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,127}$/D', $name) !== 1 || !is_bool($hasValue) || ($hasValue && !is_string($value)) || (!$hasValue && $value !== null)) {
+                throw new DomainException('A custom build flag name or value is invalid.');
+            }
+
+            if (isset($names[$name])) {
+                throw new DomainException(sprintf('The custom build flag "%s" is duplicated.', $name));
+            }
+
+            if (isset($selectedNames[$name])) {
+                throw new DomainException(sprintf('The custom build flag "%s" conflicts with a selected catalogue flag.', $name,));
+            }
+
+            // Reuse the same strict compiler-define validation rules.
+            self::compilerDefineArgument($name, $hasValue ? $value : null);
+
+            $names[$name] = true;
+
+            $validated[] = [
+                'name' => $name,
+                'has_value' => $hasValue,
+                'value' => $hasValue ? $value : null,
+            ];
+        }
+
+        usort($validated, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']),);
+
+        return $validated;
+    }
+
+    /**
+     * @param list<array{name: string, has_value: bool, value: ?string}> $customFlags
+     * @return list<string>
+     */
+    public static function argumentsForCustomFlags(array $customFlags, array $selectedIds): array
+    {
+        $validated = self::validateCustomFlags($customFlags, $selectedIds);
+        $arguments = [];
+
+        foreach ($validated as $flag) {
+            $arguments[] = self::compilerDefineArgument(
+                $flag['name'],
+                $flag['has_value'] ? $flag['value'] : null,
+            );
+        }
+
+        return $arguments;
+    }
+
+    /**
      * Validate the browser-submitted selection against authoritative board
      * metadata and return a canonical list of flag identifiers.
      *

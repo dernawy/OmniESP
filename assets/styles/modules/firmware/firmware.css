@@ -697,3 +697,63 @@
 .firmware-build-flags__option input:disabled + .firmware-build-flags__content {
     opacity: 0.65;
 }
+
+.firmware-custom-build-flags {
+    display: grid;
+    gap: 0.85rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+}
+
+.firmware-custom-build-flags h6,
+.firmware-custom-build-flags p {
+    margin: 0;
+}
+
+.firmware-custom-build-flags > p {
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.firmware-custom-build-flags__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+}
+
+.firmware-custom-build-flags__row > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.firmware-custom-build-flags__row label {
+    font-size: 0.8rem;
+}
+
+.firmware-custom-build-flags__row button {
+    white-space: nowrap;
+}
+
+.firmware-custom-build-flags__row input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.firmware-custom-build-flags__add,
+.firmware-custom-build-flags__remove {
+    justify-self: start;
+}
+
+@media (max-width: 760px) {
+    .firmware-custom-build-flags__row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

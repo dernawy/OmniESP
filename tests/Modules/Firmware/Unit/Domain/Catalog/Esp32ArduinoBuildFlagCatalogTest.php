@@ -220,4 +220,124 @@ final class Esp32ArduinoBuildFlagCatalogTest extends TestCase
             "1\n-DINJECTED=1",
         );
     }
+
+    public function testItValidatesCustomFlagsWithNoValueAndExplicitEmptyValue(): void
+    {
+        $validated = Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+            [
+                [
+                    'name' => 'FEATURE_ENABLED',
+                    'has_value' => false,
+                    'value' => null,
+                ],
+                [
+                    'name' => 'EMPTY_VALUE',
+                    'has_value' => true,
+                    'value' => '',
+                ],
+                [
+                    'name' => 'BUFFER_SIZE',
+                    'has_value' => true,
+                    'value' => '4096',
+                ],
+            ],
+            [],
+        );
+
+        self::assertSame(
+            [
+                [
+                    'name' => 'BUFFER_SIZE',
+                    'has_value' => true,
+                    'value' => '4096',
+                ],
+                [
+                    'name' => 'EMPTY_VALUE',
+                    'has_value' => true,
+                    'value' => '',
+                ],
+                [
+                    'name' => 'FEATURE_ENABLED',
+                    'has_value' => false,
+                    'value' => null,
+                ],
+            ],
+            $validated,
+        );
+
+        self::assertSame(
+            [
+                '-DBUFFER_SIZE=4096',
+                '-DEMPTY_VALUE=',
+                '-DFEATURE_ENABLED',
+            ],
+            Esp32ArduinoBuildFlagCatalog::argumentsForCustomFlags($validated, []),
+        );
+    }
+
+    public function testItRejectsCustomFlagsThatConflictWithSelectedCatalogueFlags(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('conflicts with a selected catalogue flag');
+
+        Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+            [
+                [
+                    'name' => 'CORE_DEBUG_LEVEL',
+                    'has_value' => true,
+                    'value' => '5',
+                ],
+            ],
+            ['core_debug_verbose'],
+        );
+    }
+
+    public function testItRejectsDuplicateCustomFlagNames(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('is duplicated');
+
+        Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+            [
+                ['name' => 'MY_FLAG', 'has_value' => false, 'value' => null],
+                ['name' => 'MY_FLAG', 'has_value' => true, 'value' => '1'],
+            ],
+            [],
+        );
+    }
+
+    public function testItRejectsMoreThanTwentyCustomFlags(): void
+    {
+        $flags = [];
+
+        for ($index = 0; $index < 21; $index++) {
+            $flags[] = [
+                'name' => 'CUSTOM_FLAG_' . $index,
+                'has_value' => false,
+                'value' => null,
+            ];
+        }
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('no more than 20');
+
+        Esp32ArduinoBuildFlagCatalog::validateCustomFlags($flags, []);
+    }
+
+    public function testItRejectsCustomFlagValuesThatCouldInjectCompilerArguments(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('compiler define value is invalid');
+
+        Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+            [
+                [
+                    'name' => 'MY_FLAG',
+                    'has_value' => true,
+                    'value' => "1\n-DINJECTED=1",
+                ],
+            ],
+            [],
+        );
+    }
 }

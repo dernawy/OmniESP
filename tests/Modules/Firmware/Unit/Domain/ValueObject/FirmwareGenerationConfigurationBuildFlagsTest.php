@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 final class FirmwareGenerationConfigurationBuildFlagsTest extends TestCase
 {
-    private function createConfiguration(array $flags = []): FirmwareGenerationConfiguration
+    private function createConfiguration(array $flags = [], array $customFlags = [],): FirmwareGenerationConfiguration
     {
         return new FirmwareGenerationConfiguration(
             FirmwareTargetType::MCU,
@@ -28,6 +28,7 @@ final class FirmwareGenerationConfigurationBuildFlagsTest extends TestCase
             ],
             null,
             $flags,
+            $customFlags,
         );
     }
 
@@ -123,5 +124,105 @@ final class FirmwareGenerationConfigurationBuildFlagsTest extends TestCase
             $first->getChecksum(),
             $second->getChecksum(),
         );
+    }
+
+    public function testItSerializesAndRestoresCustomBuildFlags(): void
+    {
+        $configuration = $this->createConfiguration(
+            ['core_debug_verbose'],
+            [
+                [
+                    'name' => 'MY_FEATURE',
+                    'has_value' => false,
+                    'value' => null,
+                ],
+                [
+                    'name' => 'BUFFER_SIZE',
+                    'has_value' => true,
+                    'value' => '4096',
+                ],
+                [
+                    'name' => 'EMPTY_VALUE',
+                    'has_value' => true,
+                    'value' => '',
+                ],
+            ],
+        );
+
+        $serialized = $configuration->toArray();
+
+        self::assertSame(
+            [
+                [
+                    'name' => 'BUFFER_SIZE',
+                    'has_value' => true,
+                    'value' => '4096',
+                ],
+                [
+                    'name' => 'EMPTY_VALUE',
+                    'has_value' => true,
+                    'value' => '',
+                ],
+                [
+                    'name' => 'MY_FEATURE',
+                    'has_value' => false,
+                    'value' => null,
+                ],
+            ],
+            $serialized['custom_build_flags'],
+        );
+
+        $restored = FirmwareGenerationConfiguration::fromArray($serialized);
+
+        self::assertSame($serialized, $restored->toArray());
+    }
+
+    public function testItOmitsEmptyCustomFlagsForBackwardCompatibility(): void
+    {
+        $configuration = $this->createConfiguration();
+
+        self::assertArrayNotHasKey('custom_build_flags', $configuration->toArray());
+
+        $restored = FirmwareGenerationConfiguration::fromArray(
+            $configuration->toArray(),
+        );
+
+        self::assertSame([], $restored->customBuildFlags);
+    }
+
+    public function testItRejectsDuplicateCustomFlagNames(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('invalid or duplicate custom build flag');
+
+        $this->createConfiguration([], [
+            ['name' => 'DUPLICATE', 'has_value' => false, 'value' => null],
+            ['name' => 'DUPLICATE', 'has_value' => true, 'value' => '1'],
+        ]);
+    }
+
+    public function testCustomFlagsAreIncludedInImmutableRevisionIntegrity(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+
+        $first = FirmwareConfigurationRevision::create(
+            $firmwareId,
+            1,
+            $this->createConfiguration([], [
+                ['name' => 'MY_FEATURE', 'has_value' => false, 'value' => null],
+            ]),
+        );
+
+        $second = FirmwareConfigurationRevision::create(
+            $firmwareId,
+            2,
+            $this->createConfiguration([], [
+                ['name' => 'MY_FEATURE', 'has_value' => true, 'value' => '1'],
+            ]),
+        );
+
+        self::assertTrue($first->verifyIntegrity());
+        self::assertTrue($second->verifyIntegrity());
+        self::assertNotSame($first->getChecksum(), $second->getChecksum());
     }
 }

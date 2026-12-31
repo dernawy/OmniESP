@@ -113,6 +113,15 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
             $platformIo .= '    ' . $argument . "\n";
         }
 
+        $customBuildFlagArguments = Esp32ArduinoBuildFlagCatalog::argumentsForCustomFlags(
+            $configuration->customBuildFlags,
+            $configuration->buildFlags,
+        );
+
+        foreach ($customBuildFlagArguments as $argument) {
+            $platformIo .= '    ' . $argument . "\n";
+        }
+
         $platformIo .= "    -Iinclude\n";
 
         $audioTransportEnabled = $this->audioOutputSourceGenerator->isMasterSender($snapshot);

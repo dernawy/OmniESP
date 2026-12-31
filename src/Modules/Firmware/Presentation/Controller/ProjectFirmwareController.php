@@ -845,6 +845,31 @@ final class ProjectFirmwareController extends AbstractController
 
                 $buildFlags = Esp32ArduinoBuildFlagCatalog::validateSelection($submittedBuildFlags, $boardMetadata,);
 
+                $submittedCustomFlags = $submittedParameters['custom_build_flags'] ?? [];
+
+                if (!is_array($submittedCustomFlags) || !array_is_list($submittedCustomFlags)) {
+                    throw new DomainException('The submitted custom build flags are invalid.');
+                }
+
+                $normalizedCustomFlags = [];
+
+                foreach ($submittedCustomFlags as $submittedCustomFlag) {
+
+                    if (!is_array($submittedCustomFlag)) {
+                        throw new DomainException('A submitted custom build flag is invalid.');
+                    }
+
+                    $hasValue = ($submittedCustomFlag['has_value'] ?? '0') === '1';
+
+                    $normalizedCustomFlags[] = [
+                        'name' => $submittedCustomFlag['name'] ?? null,
+                        'has_value' => $hasValue,
+                        'value' => $hasValue ? ($submittedCustomFlag['value'] ?? null) : null,
+                    ];
+                }
+
+                $customBuildFlags = Esp32ArduinoBuildFlagCatalog::validateCustomFlags($normalizedCustomFlags, $buildFlags,);
+
                 $boardBuildMetadata = $boardMetadata['build'] ?? [];
                 $boardMcu = is_array($boardBuildMetadata) && is_string($boardBuildMetadata['mcu'] ?? null) ? strtolower(trim($boardBuildMetadata['mcu'])) : null;
 
@@ -872,6 +897,7 @@ final class ProjectFirmwareController extends AbstractController
                     ],
                     $partitionTable,
                     $buildFlags,
+                    $customBuildFlags,
                 );
 
                 $queued = $this->firmwareGenerationSubmission->submit($firmwareId, $configuration,);

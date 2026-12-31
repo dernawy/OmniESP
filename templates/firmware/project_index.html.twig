@@ -332,6 +332,7 @@
                                     </div>
 
                                     <details class="firmware-build-flags" data-build-flag-selector>
+
                                         <summary>{{ 'Advanced build flags'|trans }}</summary>
 
                                         <p>
@@ -345,6 +346,46 @@
                                         <input id="build_flag_search_{{ firmware.id }}" type="search" autocomplete="off" placeholder="{{ 'Search by flag name, description, or compatibility'|trans }}" data-build-flag-search>
 
                                         <div data-build-flag-options></div>
+
+                                        <section class="firmware-custom-build-flags" data-custom-build-flags>
+                                            <h6>{{ 'Custom compiler defines'|trans }}</h6>
+
+                                            <p>
+                                                {{ 'Add up to 20 custom compiler defines. Choose whether each define has no value or an explicit value.'|trans }}
+                                            </p>
+
+                                            <div data-custom-build-flag-rows></div>
+
+                                            <button type="button" class="firmware-custom-build-flags__add" data-custom-build-flag-add>{{ 'Add custom flag'|trans }}</button>
+
+                                            <p data-custom-build-flag-status role="status" aria-live="polite">
+                                                {{ 'No custom flags added.'|trans }}
+                                            </p>
+                                        </section>
+
+                                        <template data-custom-build-flag-template>
+                                            <div class="firmware-custom-build-flags__row">
+                                                <div>
+                                                    <label>{{ 'Define name'|trans }}</label>
+                                                    <input type="text" data-custom-flag-name maxlength="128" pattern="[A-Za-z_][A-Za-z0-9_]*" placeholder="MY_FEATURE" autocomplete="off">
+                                                </div>
+
+                                                <div>
+                                                    <label>{{ 'Value mode'|trans }}</label>
+                                                    <select data-custom-flag-value-mode>
+                                                        <option value="0">{{ 'No value'|trans }}</option>
+                                                        <option value="1">{{ 'Explicit value'|trans }}</option>
+                                                    </select>
+                                                </div>
+
+                                                <div>
+                                                    <label>{{ 'Value'|trans }}</label>
+                                                    <input type="text" data-custom-flag-value maxlength="128" pattern="[A-Za-z0-9_.+-]*" placeholder="1" autocomplete="off" disabled>
+                                                </div>
+
+                                                <button type="button" class="firmware-custom-build-flags__remove" data-custom-flag-remove>{{ 'Remove'|trans }}</button>
+                                            </div>
+                                        </template>
 
                                         <p data-build-flag-status role="status" aria-live="polite">
                                             {{ 'Select a development board to filter compatible build flags.'|trans }}

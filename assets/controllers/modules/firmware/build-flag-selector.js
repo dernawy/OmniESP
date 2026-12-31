@@ -1,4 +1,5 @@
 for (const container of document.querySelectorAll('[data-build-flag-selector]')) {
+
     const configuration = container.closest('[data-platform-board-selector]');
     const search = container.querySelector('[data-build-flag-search]');
     const options = container.querySelector('[data-build-flag-options]');
@@ -216,4 +217,57 @@ for (const container of document.querySelectorAll('[data-build-flag-selector]'))
     });
 
     render();
+
+    const customFlagsContainer = container.querySelector('[data-custom-build-flags]');
+    const customFlagRows = customFlagsContainer?.querySelector('[data-custom-build-flag-rows]');
+    const customFlagTemplate = customFlagsContainer?.querySelector('template[data-custom-build-flag-template]');
+    const customFlagAdd = customFlagsContainer?.querySelector('[data-custom-build-flag-add]');
+    const customFlagStatus = customFlagsContainer?.querySelector('[data-custom-build-flag-status]');
+
+    if (customFlagsContainer && customFlagRows && customFlagTemplate && customFlagAdd && customFlagStatus) {
+        const maximumCustomFlags = 20;
+
+        function updateCustomFlagRows() {
+            const rows = [...customFlagRows.querySelectorAll('.firmware-custom-build-flags__row')];
+
+            rows.forEach((row, index) => {
+                const name = row.querySelector('[data-custom-flag-name]');
+                const mode = row.querySelector('[data-custom-flag-value-mode]');
+                const value = row.querySelector('[data-custom-flag-value]');
+
+                name.name = `custom_build_flags[${index}][name]`;
+                mode.name = `custom_build_flags[${index}][has_value]`;
+                value.name = `custom_build_flags[${index}][value]`;
+
+                value.disabled = mode.value !== '1';
+            });
+
+            customFlagAdd.disabled = rows.length >= maximumCustomFlags;
+            customFlagStatus.textContent = `${rows.length} of ${maximumCustomFlags} custom flag(s) added.`;
+        }
+
+        customFlagAdd.addEventListener('click', () => {
+            if (customFlagRows.children.length >= maximumCustomFlags) {
+                return;
+            }
+
+            const fragment = customFlagTemplate.content.cloneNode(true);
+            const row = fragment.querySelector('.firmware-custom-build-flags__row');
+            const mode = row.querySelector('[data-custom-flag-value-mode]');
+            const value = row.querySelector('[data-custom-flag-value]');
+
+            mode.addEventListener('change', () => {
+                value.disabled = mode.value !== '1';
+            });
+
+            row.querySelector('[data-custom-flag-remove]').addEventListener('click', () => {
+                row.remove();
+                updateCustomFlagRows();
+            });
+
+            customFlagRows.appendChild(fragment);
+            updateCustomFlagRows();
+            row.querySelector('[data-custom-flag-name]').focus();
+        });
+    }
 }
