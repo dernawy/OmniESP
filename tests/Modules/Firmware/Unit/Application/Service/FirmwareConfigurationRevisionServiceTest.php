@@ -342,6 +342,211 @@ final class FirmwareConfigurationRevisionServiceTest extends TestCase
         );
     }
 
+    public function testItCreatesNewRevisionWithoutChangingPreviouslySavedRevisions(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $firstConfiguration = $this->createConfiguration();
+
+        $secondConfiguration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32-devkit',
+            'platformio',
+            'arduino',
+            ['board' => 'esp32s3-devkitc-1'],
+        );
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction
+            ->expects(self::exactly(2))
+            ->method('transactional')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
+        $firmwareRepository
+            ->expects(self::exactly(2))
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwareRepository
+            ->expects(self::exactly(2))
+            ->method('save')
+            ->with($firmware);
+
+        $revisionRepository
+            ->expects(self::exactly(2))
+            ->method('nextRevisionNumber')
+            ->with($firmware->getId())
+            ->willReturnOnConsecutiveCalls(1, 2);
+
+        $savedRevisions = [];
+
+        $revisionRepository
+            ->expects(self::exactly(2))
+            ->method('save')
+            ->willReturnCallback(
+                static function (FirmwareConfigurationRevision $revision) use (&$savedRevisions): void {
+                    $savedRevisions[] = $revision;
+                },
+            );
+
+        $service = new FirmwareConfigurationRevisionService(
+            $firmwareRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $firstRevision = $service->saveConfiguration(
+            $firmware->getId(),
+            $firstConfiguration,
+        );
+
+        $secondRevision = $service->saveConfiguration(
+            $firmware->getId(),
+            $secondConfiguration,
+        );
+
+        self::assertCount(2, $savedRevisions);
+
+        self::assertSame(1, $firstRevision->getRevisionNumber());
+        self::assertSame(2, $secondRevision->getRevisionNumber());
+
+        self::assertSame($firstConfiguration->toArray(), $firstRevision->getConfiguration()->toArray());
+        self::assertSame($secondConfiguration->toArray(), $secondRevision->getConfiguration()->toArray());
+
+        self::assertNotSame($firstRevision->getId(), $secondRevision->getId());
+        self::assertNotSame($firstRevision->getChecksum(), $secondRevision->getChecksum());
+
+        self::assertTrue($firstRevision->verifyIntegrity());
+        self::assertTrue($secondRevision->verifyIntegrity());
+
+        self::assertSame($firstRevision, $savedRevisions[0]);
+        self::assertSame($secondRevision, $savedRevisions[1]);
+
+        self::assertSame(
+            $secondRevision->getId(),
+            $firmware->getCurrentConfigurationRevisionId(),
+        );
+    }
+
+    public function testItRejectsConfigurationChangesWhileGenerationIsQueued(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $firmware->queueGeneration(
+            $this->createConfiguration(),
+            new FirmwareGenerationSnapshot([
+                'project_id' => Uuid::v4()->toRfc4122(),
+                'features' => [],
+            ]),
+            FirmwareGenerationAttemptId::generate(),
+        );
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
+        $firmwareRepository
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $revisionRepository
+            ->expects(self::never())
+            ->method('nextRevisionNumber');
+
+        $revisionRepository
+            ->expects(self::never())
+            ->method('save');
+
+        $firmwareRepository
+            ->expects(self::never())
+            ->method('save');
+
+        $service = new FirmwareConfigurationRevisionService(
+            $firmwareRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Firmware cannot be modified in its current status.');
+
+        $service->saveConfiguration(
+            $firmware->getId(),
+            $this->createConfiguration(),
+        );
+    }
+
+    public function testItRejectsApplyingARevisionWhoseChecksumWasModified(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $revision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $this->createConfiguration(),
+        );
+
+        $checksumProperty = new \ReflectionProperty(
+            FirmwareConfigurationRevision::class,
+            'checksum',
+        );
+
+        $checksumProperty->setValue($revision, str_repeat('0', 64));
+
+        self::assertFalse($revision->verifyIntegrity());
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
+        $firmwareRepository
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $revisionRepository
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($revision->getId())
+            ->willReturn($revision);
+
+        $firmwareRepository
+            ->expects(self::never())
+            ->method('save');
+
+        $service = new FirmwareConfigurationRevisionService(
+            $firmwareRepository,
+            $revisionRepository,
+            $transaction,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'The requested firmware configuration revision failed its integrity check.',
+        );
+
+        $service->applyRevision(
+            $firmware->getId(),
+            $revision->getId(),
+        );
+    }
+
     private function createFirmware(): Firmware
     {
         return Firmware::create(
