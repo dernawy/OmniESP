@@ -119,20 +119,23 @@ for (const container of document.querySelectorAll('[data-build-flag-selector]'))
                 checkbox.disabled = managed || !compatible;
 
                 checkbox.addEventListener('change', () => {
+
                     if (checkbox.checked) {
+
                         if (flag.conflictGroup) {
+
                             for (const other of catalog) {
-                                if (
-                                    other.id !== flag.id
-                                    && other.conflictGroup === flag.conflictGroup
-                                ) {
+
+                                if (other.id !== flag.id && other.conflictGroup === flag.conflictGroup) {
                                     selectedIds.delete(other.id);
                                 }
                             }
                         }
 
                         selectedIds.add(flag.id);
-                    } else {
+                    }
+                    else
+                    {
                         selectedIds.delete(flag.id);
                     }
 
@@ -149,23 +152,37 @@ for (const container of document.querySelectorAll('[data-build-flag-selector]'))
 
                 if (managed) {
                     compatibilityText += ' This option is managed automatically by OmniESP.';
-                } else if (!compatible) {
+                }
+                else if (!compatible) {
                     compatibilityText += ' Not compatible with the selected board.';
                 }
 
-                content.appendChild(createElement(
-                    'small',
-                    'firmware-build-flags__compatibility',
-                    compatibilityText,
-                ));
+                content.appendChild(createElement('small', 'firmware-build-flags__compatibility', compatibilityText,));
 
                 label.appendChild(content);
                 section.appendChild(label);
-                visibleCount++;
+
+                if (matchesSearch) {
+                    visibleCount++;
+                }
             }
+
+            section.hidden = !categoryFlags.some((flag) => {
+                const searchable = [
+                    flag.label,
+                    flag.description,
+                    flag.compatibility,
+                    flag.id,
+                    categoryLabel,
+                ].filter(Boolean).join(' ').toLocaleLowerCase();
+
+                return searchable.includes(term);
+            });
 
             options.appendChild(section);
         }
+
+
 
         if (visibleCount === 0) {
             options.appendChild(createElement(
