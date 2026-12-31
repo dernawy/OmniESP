@@ -80,6 +80,7 @@ final readonly class FirmwareGenerationConfiguration
             $options,
             $partitionData !== null ? FirmwarePartitionTableConfiguration::fromArray($partitionData) : null,
             $buildFlags,
+            $customBuildFlags,
         );
     }
 
