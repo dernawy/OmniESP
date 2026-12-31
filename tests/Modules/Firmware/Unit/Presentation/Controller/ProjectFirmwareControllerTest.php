@@ -592,12 +592,12 @@ final class ProjectFirmwareControllerTest extends TestCase
                      'data-partition-csv',
                      'data-partition-status',
                  ] as $selector) {
-            self::assertStringContainsString(
-                sprintf(
-                    "firmwareForm?.querySelector(\n    '[%s]',\n)",
-                    $selector,
+            self::assertSame(
+                1,
+                preg_match(
+                    "/firmwareForm\\?\\.querySelector\\(\\s*'\\[" . preg_quote($selector, '/') . "\\]'\\s*,?\\s*\\)/",
+                    $javascript,
                 ),
-                $javascript,
                 sprintf(
                     'The platform selector must retrieve "%s" from its owning firmware form.',
                     $selector,
