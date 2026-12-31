@@ -1,4 +1,4 @@
-**Last updated: 2026-12-31 06:05 (Europe/Paris) --- AGENTS.md version 27**
+**Last updated: 2026-12-31 21:20 (Europe/Paris) --- AGENTS.md version 28**
 
 # OmniESP Project Instructions
 
@@ -1090,6 +1090,28 @@ These are user-reported local PHPUnit results.
 -   [ ] **Step 6.5 --- UI and integration tests.** Cover form
     validation, authorization, CSRF, Twig shared layout, and related
     Firmware/Build module regressions.
+
+**Phase 6 progress — Firmware and Build Test Hardening (2026-12-31):**
+
+**Phase 6 status: Completed.** All six-stage acceptance coverage has been
+implemented and verified by the user's local PHPUnit runs.
+
+-   [x] Step 6.1 — Configuration revision tests.
+-   [x] Step 6.2 — Flash and partition tests.
+-   [x] Step 6.3 — Build flag tests.
+-   [x] Step 6.4 — Generation/build regression tests.
+-   [x] Step 6.5 — UI and integration tests.
+
+**User-reported final verification:**
+
+| Test suite | Tests | Assertions | Result |
+| --- | ---: | ---: | --- |
+| Step 6.5 focused UI/integration batch | 48 | 311 | Passed |
+| Complete Firmware and Build suites | **446** | **2,273** | **Passed; 3 skipped** |
+
+The complete Firmware and Build regression run reported no failures or
+errors. The three skipped tests remain skipped and are not represented as
+executed. These are user-reported local PHPUnit results.
 
 ### 13.7 Current Phase 1 Progress
 
