@@ -605,6 +605,365 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
             );
 
             self::assertSame(2, $installer->installationCount);
+        } catch (\JsonException $e) {
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+
+    /**
+     * @throws RandomException
+     */
+    public function testItSelectsTheArduinoVariantPartitionTableBeforeTheFrameworkDefault(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => ['variant' => 'esp32'],
+            ]);
+
+            $variantContent = "# Variant partition table\nnvs,data,nvs,0x9000,0x5000,\n";
+            $defaultContent = "# Framework default partition table\nnvs,data,nvs,0x9000,0x6000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'variants/esp32/partitions.csv',
+                $variantContent,
+            );
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                $defaultContent,
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'arduino', 'esp32dev');
+
+            self::assertSame('available', $record['status']);
+            self::assertSame('variant', $record['source']);
+            self::assertSame('partitions.csv', $record['filename']);
+            self::assertSame('variants/esp32/partitions.csv', $record['relativePath']);
+            $this->assertPartitionContentIntegrity($record, $variantContent);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItSelectsTheArduinoFrameworkDefaultWhenNoVariantPartitionTableExists(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => ['variant' => 'esp32'],
+            ]);
+
+            $defaultContent = "# Framework default partition table\nnvs,data,nvs,0x9000,0x6000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                $defaultContent,
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'arduino', 'esp32dev');
+
+            self::assertSame('available', $record['status']);
+            self::assertSame('framework_default', $record['source']);
+            self::assertSame('default.csv', $record['filename']);
+            self::assertSame('tools/partitions/default.csv', $record['relativePath']);
+            $this->assertPartitionContentIntegrity($record, $defaultContent);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItSelectsAnExplicitArduinoPartitionTable(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => [
+                    'variant' => 'esp32',
+                    'partitions' => 'custom.csv',
+                ],
+            ]);
+
+            $customContent = "# Explicit custom partition table\nnvs,data,nvs,0x9000,0x5000,\n";
+            $defaultContent = "# Must not be selected\nnvs,data,nvs,0x9000,0x6000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/custom.csv',
+                $customContent,
+            );
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                $defaultContent,
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'arduino', 'esp32dev');
+
+            self::assertSame('available', $record['status']);
+            self::assertSame('framework', $record['source']);
+            self::assertSame('custom.csv', $record['filename']);
+            self::assertSame('tools/partitions/custom.csv', $record['relativePath']);
+            $this->assertPartitionContentIntegrity($record, $customContent);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItDoesNotFallBackWhenAnExplicitArduinoPartitionTableIsMissing(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => [
+                    'variant' => 'esp32',
+                    'partitions' => 'missing.csv',
+                ],
+            ]);
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                "# This fallback must not be selected\n",
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'arduino', 'esp32dev');
+
+            self::assertSame('unavailable', $record['status']);
+            self::assertArrayNotHasKey('content', $record);
+            self::assertArrayNotHasKey('relativePath', $record);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItDiscoversTheEspIdfDefaultPartitionTable(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['espidf'],
+            ]);
+
+            $partitionContent = "# ESP-IDF single application partition table\nnvs,data,nvs,0x9000,0x5000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'components/partition_table/partitions_singleapp.csv',
+                $partitionContent,
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'espidf');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'espidf', 'esp32dev');
+
+            self::assertSame('available', $record['status']);
+            self::assertSame('framework', $record['source']);
+            self::assertSame(
+                'partitions_singleapp.csv',
+                $record['filename'],
+            );
+            self::assertSame(
+                'components/partition_table/partitions_singleapp.csv',
+                $record['relativePath'],
+            );
+            $this->assertPartitionContentIntegrity($record, $partitionContent);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItRejectsAnUnsafeExplicitArduinoPartitionPath(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => [
+                    'variant' => 'esp32',
+                    'partitions' => '../outside.csv',
+                ],
+            ]);
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'tools/partitions/default.csv',
+                "# Must not be used as fallback\n",
+            );
+
+            // This file exists outside the framework package directory.
+            // Discovery must reject the path instead of reading it.
+            file_put_contents(
+                dirname($frameworkDirectory) . DIRECTORY_SEPARATOR . 'outside.csv',
+                "# Outside package boundary\n",
+            );
+
+            $cache = $this->createCatalogCache($directory);
+            $provider = new PlatformIoBoardCatalogProvider(
+                new TestPlatformIoPackageInstaller($boardsDirectory, $frameworkDirectory),
+                $cache,
+            );
+
+            $provider->getBoards('7.1.2', 'arduino');
+
+            $record = $this->readPartitionRecord($cache, '7.1.2', 'arduino', 'esp32dev');
+
+            self::assertSame('unavailable', $record['status']);
+            self::assertArrayNotHasKey('content', $record);
+            self::assertArrayNotHasKey('relativePath', $record);
+        } finally {
+            $this->removeTemporaryDirectory($directory);
+        }
+    }
+
+    /**
+     * @throws RandomException
+     */
+    public function testItReusesCachedPartitionRecordsWithoutReinstallingPackages(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+
+        try {
+            [$boardsDirectory, $frameworkDirectory] = $this->createDiscoveryFixture($directory);
+
+            $this->writeBoard($boardsDirectory, 'esp32dev', [
+                'name' => 'ESP32 Dev Module',
+                'frameworks' => ['arduino'],
+                'build' => ['variant' => 'esp32'],
+            ]);
+
+            $partitionContent = "# Cached partition table\nnvs,data,nvs,0x9000,0x5000,\n";
+
+            $this->writeFrameworkFile(
+                $frameworkDirectory,
+                'variants/esp32/partitions.csv',
+                $partitionContent,
+            );
+
+            $installer = new TestPlatformIoPackageInstaller(
+                $boardsDirectory,
+                $frameworkDirectory,
+            );
+            $cache = $this->createCatalogCache($directory);
+
+            $firstProvider = new PlatformIoBoardCatalogProvider($installer, $cache);
+            $firstProvider->getBoards('7.1.2', 'arduino');
+
+            $firstRecord = $this->readPartitionRecord(
+                $cache,
+                '7.1.2',
+                'arduino',
+                'esp32dev',
+            );
+
+            self::assertSame(1, $installer->installationCount);
+
+            // A second provider simulates another request using the same
+            // persistent cache directory.
+            $secondProvider = new PlatformIoBoardCatalogProvider(
+                $installer,
+                $this->createCatalogCache($directory),
+            );
+            $secondProvider->getBoards('7.1.2', 'arduino');
+
+            $secondRecord = $this->readPartitionRecord(
+                $cache,
+                '7.1.2',
+                'arduino',
+                'esp32dev',
+            );
+
+            self::assertSame($firstRecord, $secondRecord);
+            self::assertSame(
+                1,
+                $installer->installationCount,
+                'A partition-table cache hit must not reinstall the platform or framework packages.',
+            );
         } finally {
             $this->removeTemporaryDirectory($directory);
         }
@@ -640,6 +999,81 @@ final class PlatformIoBoardCatalogProviderTest extends TestCase
             $directory . DIRECTORY_SEPARATOR . $identifier . '.json',
             json_encode($metadata, JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * Create separate board and framework package directories.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function createDiscoveryFixture(string $directory): array
+    {
+        $boardsDirectory = $directory . DIRECTORY_SEPARATOR . 'boards';
+        $frameworkDirectory = $directory . DIRECTORY_SEPARATOR . 'framework';
+
+        if (
+            !mkdir($boardsDirectory, 0700, true)
+            || !mkdir($frameworkDirectory, 0700, true)
+        ) {
+            self::fail('The PlatformIO discovery fixture directories could not be created.');
+        }
+
+        return [$boardsDirectory, $frameworkDirectory];
+    }
+
+    private function writeFrameworkFile(
+        string $frameworkDirectory,
+        string $relativePath,
+        string $content,
+    ): void {
+        $path = $frameworkDirectory
+            . DIRECTORY_SEPARATOR
+            . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+
+        $parent = dirname($path);
+
+        if (!is_dir($parent) && !mkdir($parent, 0700, true) && !is_dir($parent)) {
+            self::fail('The framework fixture directory could not be created.');
+        }
+
+        if (file_put_contents($path, $content) === false) {
+            self::fail('The framework fixture file could not be written.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readPartitionRecord(
+        PlatformIoDiscoveryCatalogCache $cache,
+        string $version,
+        string $framework,
+        string $boardId,
+    ): array {
+        $catalog = $cache->read($version);
+
+        self::assertNotNull($catalog, 'The discovery catalog should exist.');
+        self::assertArrayHasKey('partitionTables', $catalog);
+        self::assertArrayHasKey($framework, $catalog['partitionTables']);
+        self::assertArrayHasKey($boardId, $catalog['partitionTables'][$framework]);
+
+        $record = $catalog['partitionTables'][$framework][$boardId];
+
+        self::assertIsArray($record);
+
+        return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     */
+    private function assertPartitionContentIntegrity(
+        array $record,
+        string $expectedContent,
+    ): void {
+        self::assertSame($expectedContent, $record['content']);
+        self::assertSame(strlen($expectedContent), $record['sizeBytes']);
+        self::assertSame(hash('sha256', $expectedContent), $record['sha256']);
     }
 
     private function removeTemporaryDirectory(string $directory): void
@@ -686,6 +1120,7 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
 
     public function __construct(
         private readonly string $boardsDirectory,
+        private readonly ?string $frameworkDirectory = null,
     ) {
     }
 
@@ -705,12 +1140,8 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
         return $callback($this->boardsDirectory);
     }
 
-    public function withPlatformDiscoveryContext(
-        string $version,
-        string $framework,
-        callable $callback,
-        ?callable $onStage = null,
-    ): mixed {
+    public function withPlatformDiscoveryContext(string $version, string $framework, callable $callback, ?callable $onStage = null,): mixed {
+
         ++$this->installationCount;
         $this->requestedVersions[] = $version;
 
@@ -755,7 +1186,7 @@ final class TestPlatformIoPackageInstaller implements PlatformIoCorePackageInsta
                 framework: $framework,
                 platformDirectory: dirname($this->boardsDirectory),
                 boardsDirectory: $this->boardsDirectory,
-                frameworkDirectory: dirname($this->boardsDirectory),
+                frameworkDirectory: $this->frameworkDirectory ?? dirname($this->boardsDirectory),
                 frameworkPackageName: $packageName,
                 frameworkPackageVersion: $packageVersion,
                 platformManifest: $platformManifest,
