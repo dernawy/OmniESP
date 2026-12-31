@@ -57,6 +57,19 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         $platformVersion = $this->resolvePlatformVersion($configuration);
         $flashCapacityMb = $this->resolveFlashCapacityMb($configuration);
 
+        $partitionTable = $configuration->partitionTable;
+
+        if ($partitionTable === null) {
+            throw new DomainException('The immutable firmware configuration does not contain a partition table.',);
+        }
+
+        $maximumApplicationPartitionBytes =
+            $configuration->options['maximum_application_partition_bytes'] ?? null;
+
+        if (!is_int($maximumApplicationPartitionBytes) || $maximumApplicationPartitionBytes < 1 || $maximumApplicationPartitionBytes > $flashCapacityMb * 1024 * 1024) {
+            throw new DomainException('The immutable firmware configuration does not contain a valid maximum application partition size.',);
+        }
+
 
         $projectConfiguration = [
             'platform' => 'espressif32@' . $platformVersion,
@@ -64,7 +77,8 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
             'board_build.flash_mode' => 'dio',
             'board_build.f_flash' => '40000000L',
             'board_build.flash_size' => $flashCapacityMb . 'MB',
-            'board_build.partitions' => 'media_box_16MB.csv',
+            'board_build.partitions' => 'omni-partitions.csv',
+            'board_upload.maximum_size' => $maximumApplicationPartitionBytes,
             'framework' => 'arduino',
             'monitor_speed' => 115200,
         ];
@@ -160,22 +174,18 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
             'snapshot_checksum' => $snapshot->getChecksum(),
             'communications' => $this->buildCommunicationManifest($snapshot),
             'libraries' => $this->buildLibraryManifest($snapshot),
+            'partition_table' => [
+                'mode' => $partitionTable->mode,
+                'filename' => 'omni-partitions.csv',
+                'sha256' => $partitionTable->sha256,
+                'maximum_application_partition_bytes' => $maximumApplicationPartitionBytes,
+            ],
         ];
 
         yield new FirmwareSourceFile('platformio.ini', $platformIo);
+
         // TEMPORARY test fixture until partition configuration is implemented in the UI.
-        yield new FirmwareSourceFile(
-            'media_box_16MB.csv',
-            <<<'CSV'
-# Name,   Type, SubType, Offset,  Size, Flags
-nvs,      data, nvs,      0x9000,   0x5000,
-otadata,  data, ota,      0xe000,   0x2000,
-app0,     app,  ota_0,    0x10000,  0x600000,
-app1,     app,  ota_1,    0x610000, 0x600000,
-spiffs,   data, spiffs,   0xc10000, 0x280000,
-coredump, data, coredump, 0xe90000, 0x10000,
-CSV,
-        );
+        yield new FirmwareSourceFile('omni-partitions.csv', $partitionTable->content,);
 
         yield new FirmwareSourceFile('src/main.cpp', $mainSource . "\n",);
 

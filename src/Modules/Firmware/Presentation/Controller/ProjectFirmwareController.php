@@ -14,6 +14,7 @@ use App\Modules\Device\Application\Service\DeviceManagementService;
 use App\Modules\Device\Domain\Repository\DeviceRepositoryInterface;
 use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
+use App\Modules\Firmware\Application\Service\FirmwarePartitionTableValidator;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
@@ -67,6 +68,7 @@ final class ProjectFirmwareController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly PlatformIoRegistryClient $platformIoRegistry,
         private readonly PlatformIoBoardCatalogProvider $platformIoBoardCatalog,
+        private readonly FirmwarePartitionTableValidator $partitionTableValidator,
         private readonly PlatformIoBoardCatalogProgressStore $boardCatalogProgress,
     ) {
     }
@@ -834,7 +836,9 @@ final class ProjectFirmwareController extends AbstractController
 
                 $flashCapacityMb = $this->resolveFlashCapacityMb($request, $boardMetadata,);
 
-                $partitionTable = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId,);
+                $partitionValidation = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId, $flashCapacityMb,);
+
+                $partitionTable = $partitionValidation['configuration'];
 
                 $target = new BuildTarget('ESP32', $environment);
 
@@ -848,6 +852,7 @@ final class ProjectFirmwareController extends AbstractController
                         'platform_version' => $platformVersion,
                         'board' => $boardId,
                         'flash_capacity_mb' => $flashCapacityMb,
+                        'maximum_application_partition_bytes' => $partitionValidation['maximumApplicationPartitionBytes'],
                         'build_environment' => $target->environment,
                     ],
                     $partitionTable,
@@ -1063,21 +1068,36 @@ final class ProjectFirmwareController extends AbstractController
         );
     }
 
-    private function resolvePartitionTableConfiguration(Request $request, string $platformVersion, string $boardId,): FirmwarePartitionTableConfiguration {
+    /**
+     * Resolves, validates, and normalizes every supported partition-table input.
+     *
+     * All partition modes use the same parser and validator. Only normalized
+     * CSV content is persisted in the immutable generation configuration.
+     *
+     * @return array{
+     *     configuration: FirmwarePartitionTableConfiguration,
+     *     maximumApplicationPartitionBytes: int
+     * }
+     */
+    private function resolvePartitionTableConfiguration(Request $request, string $platformVersion, string $boardId, int $flashCapacityMb,): array {
 
         $mode = trim((string) $request->request->get('partition_mode', ''));
+
+        $sourceFilename = null;
+        $content = null;
 
         if ($mode === 'board_default' || $mode === 'huge_app') {
 
             $table = $this->platformIoBoardCatalog->getPartitionTable($platformVersion, 'arduino', $boardId, $mode,);
 
-            $content = $table['content'];
-            $filename = $table['filename'];
+            $content = $table['content'] ?? null;
+            $sourceFilename = $table['filename'] ?? null;
 
-            return $mode === 'board_default' ? FirmwarePartitionTableConfiguration::boardDefault($content, $filename,) : FirmwarePartitionTableConfiguration::hugeApplication($content, $filename,);
+            if (!is_string($content) || $content === '' || !is_string($sourceFilename) || $sourceFilename === '') {
+                throw new DomainException('The selected PlatformIO partition table is unavailable or invalid.',);
+            }
         }
-
-        if ($mode === 'custom_csv') {
+        elseif ($mode === 'custom_csv') {
 
             $file = $request->files->get('partition_csv');
 
@@ -1088,25 +1108,22 @@ final class ProjectFirmwareController extends AbstractController
             $size = $file->getSize();
 
             if ($size === false || $size < 1 || $size > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES) {
-                throw new DomainException('The partition CSV must contain between 1 byte and 128 KiB.');
+                throw new DomainException('The partition CSV must contain between 1 byte and 128 KiB.',);
             }
 
-            $filename = basename(str_replace('\\', '/', $file->getClientOriginalName()),);
+            $sourceFilename = basename(str_replace('\\', '/', $file->getClientOriginalName()),);
 
-            if (strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'csv') {
-                throw new DomainException('The uploaded partition file must have a .csv extension.');
+            if (strtolower(pathinfo($sourceFilename, PATHINFO_EXTENSION)) !== 'csv') {
+                throw new DomainException('The uploaded partition file must have a .csv extension.',);
             }
 
             $content = $file->getContent();
 
-            if (!is_string($content) || strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES) {
-                throw new DomainException('The uploaded partition CSV could not be read or exceeds the size limit.');
+            if (!is_string($content) || strlen($content) < 1 || strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES) {
+                throw new DomainException('The uploaded partition CSV could not be read or exceeds the size limit.',);
             }
-
-            return FirmwarePartitionTableConfiguration::customCsv($content, $filename,);
         }
-
-        if ($mode === 'visual') {
+        elseif ($mode === 'visual') {
 
             $content = $request->request->get('partition_visual_csv');
 
@@ -1114,14 +1131,37 @@ final class ProjectFirmwareController extends AbstractController
                 throw new DomainException('Add and complete at least one partition in the visual editor.',);
             }
 
-            if (strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES || str_contains($content, "\0") || preg_match('//u', $content) !== 1) {
-                throw new DomainException('The visual partition table is invalid or exceeds the 128 KiB limit.',);
-            }
-
-            return FirmwarePartitionTableConfiguration::visualEditor($content);
+            $sourceFilename = 'visual-editor.csv';
+        }
+        else
+        {
+            throw new DomainException('Select a supported partition table option.');
         }
 
-        throw new DomainException('Select a supported partition table option.');
+        if (!is_string($content) || strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES || str_contains($content, "\0") || preg_match('//u', $content) !== 1) {
+            throw new DomainException('The partition table is invalid or exceeds the 128 KiB limit.',);
+        }
+
+        try {
+            $validated = $this->partitionTableValidator->validate($content, $flashCapacityMb,);
+        }
+        catch (\InvalidArgumentException $exception) {
+            throw new DomainException($exception->getMessage(), previous: $exception,);
+        }
+
+        $normalizedCsv = $validated['normalizedCsv'];
+
+        $configuration = match ($mode) {
+            'board_default' => FirmwarePartitionTableConfiguration::boardDefault($normalizedCsv, $sourceFilename,),
+            'huge_app' => FirmwarePartitionTableConfiguration::hugeApplication($normalizedCsv, $sourceFilename,),
+            'custom_csv' => FirmwarePartitionTableConfiguration::customCsv($normalizedCsv, $sourceFilename,),
+            'visual' => FirmwarePartitionTableConfiguration::visualEditor($normalizedCsv,),
+        };
+
+        return [
+            'configuration' => $configuration,
+            'maximumApplicationPartitionBytes' => $validated['maximumApplicationPartitionBytes'],
+        ];
     }
 
     /**
