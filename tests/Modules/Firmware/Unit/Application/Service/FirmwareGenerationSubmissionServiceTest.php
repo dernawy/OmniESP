@@ -14,6 +14,7 @@ use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
@@ -121,6 +122,160 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         self::assertNull($result->getGenerationProgress());
         self::assertNotNull($result->getCurrentConfigurationRevisionId());
         self::assertNotNull($result->getGenerationAttemptId());
+    }
+
+    public function testItPersistsTheExactPartitionConfigurationInTheGenerationAttemptSnapshot(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $csvContent = "# Name, Type, SubType, Offset, Size, Flags\n"
+            . "nvs, data, nvs, 0x9000, 0x5000,\n"
+            . "app0, app, factory, 0x10000, 0x300000,\n";
+
+        $partitionConfiguration = FirmwarePartitionTableConfiguration::customCsv(
+            $csvContent,
+            'custom-partitions.csv',
+        );
+
+        $configuration = $this->createConfiguration($partitionConfiguration);
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $dispatcher = $this->createMock(FirmwareGenerationDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $contextProvider
+            ->expects(self::once())
+            ->method('createSnapshot')
+            ->with($firmware->getProjectId(), $firmware->getDeviceId())
+            ->willReturn(
+                new FirmwareGenerationSnapshot([
+                    'project_id' => $firmware->getProjectId(),
+                    'device_id' => $firmware->getDeviceId(),
+                ]),
+            );
+
+        $firmwareRepository
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwareRepository
+            ->expects(self::once())
+            ->method('save')
+            ->with($firmware);
+
+        $platformLookup
+            ->expects(self::once())
+            ->method('exists')
+            ->with('esp32')
+            ->willReturn(true);
+
+        $revisionRepository
+            ->expects(self::once())
+            ->method('nextRevisionNumber')
+            ->with($firmware->getId())
+            ->willReturn(1);
+
+        $revisionRepository
+            ->expects(self::once())
+            ->method('save')
+            ->with(self::callback(
+                static fn (FirmwareConfigurationRevision $revision): bool =>
+                    $revision->getFirmwareId() === $firmware->getId()
+                    && $revision->getRevisionNumber() === 1
+                    && $revision->verifyIntegrity()
+                    && $revision->getConfiguration()->toArray() === $configuration->toArray(),
+            ));
+
+        $savedAttempt = null;
+
+        $attemptRepository
+            ->expects(self::once())
+            ->method('save')
+            ->willReturnCallback(
+                static function (FirmwareGenerationAttempt $attempt) use (&$savedAttempt): void {
+                    $savedAttempt = $attempt;
+                },
+            );
+
+        $dispatcher
+            ->expects(self::once())
+            ->method('dispatch')
+            ->with(self::callback(
+                static fn (GenerateFirmwareMessage $message): bool =>
+                    $message->firmwareId === $firmware->getId()
+                    && $message->attemptId === $firmware->getGenerationAttemptId()?->getValue(),
+            ));
+
+        $service = new FirmwareGenerationSubmissionService(
+            $firmwareRepository,
+            $dispatcher,
+            $platformLookup,
+            $contextProvider,
+            $transaction,
+            $revisionRepository,
+            $attemptRepository,
+        );
+
+        $service->submit($firmware->getId(), $configuration);
+
+        self::assertInstanceOf(FirmwareGenerationAttempt::class, $savedAttempt);
+
+        $snapshot = $savedAttempt->getSnapshot();
+        $snapshotData = $snapshot->toArray();
+
+        self::assertSame(
+            $firmware->getProjectId(),
+            $snapshotData['project_id'],
+        );
+
+        self::assertSame(
+            $firmware->getDeviceId(),
+            $snapshotData['device_id'],
+        );
+
+        self::assertArrayHasKey('generation_configuration', $snapshotData);
+
+        self::assertSame(
+            $configuration->toArray(),
+            $snapshotData['generation_configuration'],
+        );
+
+        self::assertSame(
+            $partitionConfiguration->toArray(),
+            $snapshotData['generation_configuration']['partition_table'],
+        );
+
+        self::assertSame(
+            $csvContent,
+            $snapshotData['generation_configuration']['partition_table']['content'],
+        );
+
+        self::assertSame(
+            hash('sha256', $csvContent),
+            $snapshotData['generation_configuration']['partition_table']['sha256'],
+        );
+
+        self::assertSame(
+            $snapshot->getChecksum(),
+            $savedAttempt->getSnapshotChecksum(),
+        );
+
+        self::assertSame(
+            $snapshot->getChecksum(),
+            $firmware->getGenerationSnapshotChecksum(),
+        );
     }
 
     public function testItMarksTheFirmwareFailedWhenDispatchFails(): void
@@ -248,14 +403,16 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         );
     }
 
-    private function createConfiguration(): FirmwareGenerationConfiguration
-    {
+    private function createConfiguration(?FirmwarePartitionTableConfiguration $partitionTable = null,): FirmwareGenerationConfiguration {
+
         return new FirmwareGenerationConfiguration(
             FirmwareTargetType::MCU,
             'esp32',
             'esp32-devkit',
             'platformio',
             'arduino',
+            [],
+            $partitionTable,
         );
     }
 }

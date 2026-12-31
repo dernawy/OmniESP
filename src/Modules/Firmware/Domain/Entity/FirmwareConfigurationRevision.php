@@ -99,14 +99,7 @@ final class FirmwareConfigurationRevision
 
     public function getConfiguration(): FirmwareGenerationConfiguration
     {
-        return new FirmwareGenerationConfiguration(
-            FirmwareTargetType::from($this->configuration['target_type']),
-            $this->configuration['platform_code'],
-            $this->configuration['target_code'],
-            $this->configuration['toolchain_code'],
-            $this->configuration['framework_code'],
-            $this->configuration['options'] ?? [],
-        );
+        return FirmwareGenerationConfiguration::fromArray($this->configuration);
     }
 
     /**

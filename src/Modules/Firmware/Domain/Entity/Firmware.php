@@ -337,9 +337,7 @@ final class Firmware
             return null;
         }
 
-        $configuration = $this->generationConfiguration;
-
-        return new FirmwareGenerationConfiguration(FirmwareTargetType::from($configuration['target_type']), $configuration['platform_code'], $configuration['target_code'], $configuration['toolchain_code'], $configuration['framework_code'], $configuration['options'] ?? []);
+        return FirmwareGenerationConfiguration::fromArray($this->generationConfiguration,);
     }
 
     public function getGenerationSnapshot(): ?FirmwareGenerationSnapshot

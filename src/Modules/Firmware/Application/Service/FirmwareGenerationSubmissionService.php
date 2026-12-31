@@ -61,7 +61,11 @@ final readonly class FirmwareGenerationSubmissionService
 
                 $revision = $this->resolveConfigurationRevision($firmware, $configuration,);
 
-                $snapshot = $this->contextProvider->createSnapshot($firmware->getProjectId(), $firmware->getDeviceId(),);
+                $snapshotData = $this->contextProvider->createSnapshot($firmware->getProjectId(), $firmware->getDeviceId(),)->toArray();
+
+                $snapshotData['generation_configuration'] = $revision->getConfiguration()->toArray();
+
+                $snapshot = new \App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot($snapshotData,);
 
                 $attemptId = FirmwareGenerationAttemptId::generate();
 
