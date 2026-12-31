@@ -43,7 +43,7 @@ function partitionField(tagName, attributes = {}) {
     return element;
 }
 
-function createPartitionEditorRow(initial = {}) {
+function createPartitionEditorRow(initial = {}, onUpdate = () => {}) {
     const row = document.createElement('tr');
     row.dataset.partitionRow = '';
 
@@ -191,7 +191,7 @@ function createPartitionEditorRow(initial = {}) {
 
     type.addEventListener('change', () => {
         refreshSubtypes();
-        updatePartitionEditor();
+        onUpdate();
     });
 
     offsetMode.addEventListener('change', () => {
@@ -201,11 +201,11 @@ function createPartitionEditorRow(initial = {}) {
             offset.value = '';
         }
 
-        updatePartitionEditor();
+        onUpdate();
     });
 
-    row.addEventListener('input', updatePartitionEditor);
-    row.addEventListener('change', updatePartitionEditor);
+    row.addEventListener('input', onUpdate);
+    row.addEventListener('change',onUpdate);
 
     refreshSubtypes();
 
@@ -217,6 +217,7 @@ function createPartitionEditorRow(initial = {}) {
 }
 
 function serializePartitionRows(rows) {
+
     const lines = [
         '# Name, Type, SubType, Offset, Size, Flags',
     ];
@@ -255,6 +256,7 @@ function serializePartitionRows(rows) {
 }
 
 for (const editor of document.querySelectorAll('[data-partition-editor]')) {
+
     const form = editor.closest('form');
     const rowsContainer = editor.querySelector('[data-partition-rows]');
     const addButton = editor.querySelector('[data-partition-add]');
@@ -273,6 +275,7 @@ for (const editor of document.querySelectorAll('[data-partition-editor]')) {
     }
 
     function updatePartitionEditor() {
+
         const rows = getRows();
         const csv = serializePartitionRows(rows);
 
@@ -317,7 +320,9 @@ for (const editor of document.querySelectorAll('[data-partition-editor]')) {
     }
 
     function addRow(initial = {}) {
-        rowsContainer.appendChild(createPartitionEditorRow(initial));
+        rowsContainer.appendChild(
+            createPartitionEditorRow(initial, updatePartitionEditor),
+        );
         updatePartitionEditor();
     }
 
