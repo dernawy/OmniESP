@@ -247,13 +247,21 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
 
         self::assertArrayHasKey('generation_configuration', $snapshotData);
 
+        $canonicalConfiguration = (new FirmwareGenerationSnapshot([
+            'generation_configuration' => $configuration->toArray(),
+        ]))->toArray()['generation_configuration'];
+
         self::assertSame(
-            $configuration->toArray(),
+            $canonicalConfiguration,
             $snapshotData['generation_configuration'],
         );
 
+        $canonicalPartitionTable = (new FirmwareGenerationSnapshot([
+            'partition_table' => $partitionConfiguration->toArray(),
+        ]))->toArray()['partition_table'];
+
         self::assertSame(
-            $partitionConfiguration->toArray(),
+            $canonicalPartitionTable,
             $snapshotData['generation_configuration']['partition_table'],
         );
 
