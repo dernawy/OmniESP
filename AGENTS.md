@@ -1,4 +1,4 @@
-**Last updated: 2026-12-31 05:05 (Europe/Paris) --- AGENTS.md version 25**
+**Last updated: 2026-12-31 05:05 (Europe/Paris) --- AGENTS.md version 26**
 
 # OmniESP Project Instructions
 
@@ -1020,10 +1020,9 @@ implementation files. Provide a categorized, searchable build-flag
 catalogue with descriptions and compatibility information, filtered for
 the selected target/platform/framework/board. Keep this UI visually
 secondary or collapsed. Persist selections in the immutable configuration
-and generate the selected flags from that snapshot. Do not include custom
-flag authoring or custom name/value validation in Step 4.1; those belong
-to Steps 4.3 and 4.2 respectively. Keep automatically managed flag
-conflict handling within Step 4.4.
+and generate the selected flags from that snapshot. Do not include flags with and without values (Step 4.2), custom flag
+authoring and validation (Step 4.3), or automatically managed flag
+conflict handling (Step 4.4) in Step 4.1.
 
 ### 13.4 Advanced Build Flags
 
