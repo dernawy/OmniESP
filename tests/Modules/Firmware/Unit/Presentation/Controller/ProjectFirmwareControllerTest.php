@@ -482,6 +482,170 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
     }
 
+    public function testFirmwarePagesExtendTheSharedApplicationLayout(): void
+    {
+        foreach (['project_index.html.twig', 'show.html.twig'] as $templateName) {
+            $template = $this->getFirmwareTemplateSource($templateName);
+
+            self::assertStringStartsWith(
+                "{% extends 'base.html.twig' %}",
+                $template,
+                sprintf('%s must extend the shared application layout.', $templateName),
+            );
+        }
+    }
+
+    public function testDraftCreationFormDoesNotQueueGenerationOrCompilation(): void
+    {
+        $template = $this->getFirmwareTemplateSource('project_index.html.twig');
+
+        $matched = preg_match(
+            '/<form method="post" action="\{\{ path\(\'app_project_firmware_create\'[\s\S]*?<\/form>/',
+            $template,
+            $matches,
+        );
+
+        self::assertSame(1, $matched, 'The firmware draft creation form must exist.');
+
+        $form = $matches[0];
+
+        self::assertStringContainsString('name="device_id"', $form);
+        self::assertStringContainsString('name="name"', $form);
+        self::assertStringContainsString('name="version"', $form);
+        self::assertStringContainsString(
+            "csrf_token('create_project_firmware_' ~ project.id)",
+            $form,
+        );
+
+        self::assertStringNotContainsString('app_project_firmware_build', $form);
+        self::assertStringNotContainsString('name="platform_version"', $form);
+        self::assertStringNotContainsString('name="board"', $form);
+    }
+
+    public function testGenerationQueueFormContainsCsrfAndBuildConfigurationControls(): void
+    {
+        $template = $this->getFirmwareTemplateSource('project_index.html.twig');
+
+        $matched = preg_match(
+            '/<form method="post" enctype="multipart\/form-data"[\s\S]*?<\/form>/',
+            $template,
+            $matches,
+        );
+
+        self::assertSame(1, $matched, 'The source-generation queue form must exist.');
+
+        $form = $matches[0];
+
+        self::assertStringContainsString(
+            "csrf_token('submit_project_firmware_build_' ~ firmware.id)",
+            $form,
+        );
+
+        foreach ([
+                     'name="platform_version"',
+                     'name="board"',
+                     'name="flash_capacity_mb"',
+                     'name="partition_mode"',
+                     'name="partition_csv"',
+                     'name="partition_visual_csv"',
+                     'data-platform-board-selector',
+                     'data-partition-configuration',
+                     'data-build-flag-selector',
+                     'data-action-progress',
+                 ] as $requiredControl) {
+            self::assertStringContainsString(
+                $requiredControl,
+                $form,
+                sprintf('The generation form is missing "%s".', $requiredControl),
+            );
+        }
+
+        self::assertStringContainsString('role="status" aria-live="polite"', $form);
+    }
+
+    public function testGenerationStatusEndpointRequiresProjectEditAccessAndDisablesCaching(): void
+    {
+        $source = $this->getControllerMethodSource('generationStatus');
+
+        self::assertStringContainsString(
+            '$this->getEditableProject($projectId);',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            '$this->getProjectFirmware($firmwareId, $projectId);',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            "'Cache-Control' => 'private, no-store'",
+            $source,
+        );
+
+        $route = (new \ReflectionClass(ProjectFirmwareController::class))
+            ->getMethod('generationStatus')
+            ->getAttributes(Route::class)[0]
+            ->newInstance();
+
+        self::assertSame(['GET'], $route->getMethods());
+    }
+
+    public function testPlatformDiscoveryEndpointsRequireProjectEditAccess(): void
+    {
+        foreach (['platformVersions', 'boards', 'boardsProgress'] as $methodName) {
+            $source = $this->getControllerMethodSource($methodName);
+
+            self::assertStringContainsString(
+                '$this->getEditableProject($projectId);',
+                $source,
+                sprintf('%s must authorize access to the project.', $methodName),
+            );
+        }
+    }
+
+    public function testPermanentArchiveRemovalUiRequiresExplicitConfirmationAndCsrf(): void
+    {
+        $template = $this->getFirmwareTemplateSource('project_index.html.twig');
+
+        self::assertStringContainsString(
+            "csrf_token('delete_firmware_binary_archive_' ~ firmware.id)",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            'name="confirmation" value="yes" required',
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "{{ 'Permanently delete archive'|trans }}",
+            $template,
+        );
+    }
+
+    private function getFirmwareTemplateSource(string $templateName): string
+    {
+        $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))->getFileName();
+
+        self::assertIsString($controllerPath);
+
+        $templatePath = dirname($controllerPath, 6)
+            . DIRECTORY_SEPARATOR
+            . 'templates'
+            . DIRECTORY_SEPARATOR
+            . 'firmware'
+            . DIRECTORY_SEPARATOR
+            . $templateName;
+
+        self::assertFileExists($templatePath);
+
+        $template = file_get_contents($templatePath);
+
+        self::assertIsString($template);
+
+        return $template;
+    }
+
     /**
      * @throws \ReflectionException
      */

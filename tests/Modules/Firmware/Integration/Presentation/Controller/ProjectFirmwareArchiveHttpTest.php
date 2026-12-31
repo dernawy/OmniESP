@@ -510,6 +510,76 @@ final class ProjectFirmwareArchiveHttpTest extends WebTestCase
         );
     }
 
+    public function testAnotherUserCannotPermanentlyDeleteTheProjectsFirmwareArchive(): void
+    {
+        $attacker = $this->createActiveUser('archive-delete-attacker');
+        $this->users[$attacker->getId()] = $attacker;
+
+        $this->client->loginUser($attacker);
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('hasArchive');
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('delete');
+
+        $this->client->request(
+            'POST',
+            $this->url('app_project_firmware_delete_binary_archive'),
+            [
+                '_token' => 'valid-test-token',
+                'confirmation' => 'yes',
+            ],
+        );
+
+        self::assertGreaterThanOrEqual(
+            Response::HTTP_BAD_REQUEST,
+            $this->client->getResponse()->getStatusCode(),
+            'A user without project edit access must not permanently delete its firmware archive.',
+        );
+    }
+
+    public function testFirmwareFromAnotherProjectCannotHaveItsArchiveDeletedThroughThisProjectRoute(): void
+    {
+        $foreignFirmware = Firmware::create(
+            Uuid::v4()->toRfc4122(),
+            Uuid::v4()->toRfc4122(),
+            'Foreign archived firmware',
+            new FirmwareVersion('2.0.0'),
+        );
+
+        $foreignFirmware->markDeleted();
+
+        $this->firmwares[$foreignFirmware->getId()] = $foreignFirmware;
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('hasArchive');
+
+        $this->archiveStorage
+            ->expects(self::never())
+            ->method('delete');
+
+        $this->client->request(
+            'POST',
+            $this->url(
+                'app_project_firmware_delete_binary_archive',
+                ['firmwareId' => $foreignFirmware->getId()],
+            ),
+            [
+                '_token' => 'invalid-test-token',
+                'confirmation' => 'yes',
+            ],
+        );
+
+        self::assertSame(
+            Response::HTTP_NOT_FOUND,
+            $this->client->getResponse()->getStatusCode(),
+        );
+    }
+
     /**
      * @throws RandomException
      */
