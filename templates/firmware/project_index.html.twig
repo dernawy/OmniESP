@@ -428,7 +428,13 @@
                                         </div>
                                     {% endif %}
 
-                                    <button type="submit">{{ 'Generate firmware'|trans }}</button>
+                                    <button type="submit">
+                                        {% if latestBuild and latestBuild.status.value in ['FAILED', 'CANCELLED'] %}
+                                            {{ 'Retry compilation'|trans }}
+                                        {% else %}
+                                            {{ 'Generate firmware'|trans }}
+                                        {% endif %}
+                                    </button>
 
                                     <div class="firmware-action-progress" data-action-progress hidden role="status" aria-live="polite">
                                         <progress max="100" aria-label="{{ 'Request progress'|trans }}"></progress>

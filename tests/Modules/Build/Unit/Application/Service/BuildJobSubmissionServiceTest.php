@@ -24,6 +24,8 @@ use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFile;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFileMetadata;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
+use App\Modules\Build\Domain\ValueObject\BuildResult;
+use App\Modules\Build\Domain\Enum\BuildStatus;
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
 use DomainException;
 use PHPUnit\Framework\TestCase;
@@ -556,6 +558,243 @@ final class BuildJobSubmissionServiceTest extends TestCase
         );
 
         $this->expectException(DomainException::class);
+
+        $service->submit(
+            $firmware->getId(),
+            $firmware->getProjectId(),
+            new BuildTarget('ESP32', 'esp32dev'),
+        );
+    }
+
+    public function testItRetriesFailedCompilationWithTheSameImmutableGenerationAttempt(): void
+    {
+        $fixture = $this->generatedFixture();
+
+        $firmware = $fixture['firmware'];
+        $revision = $fixture['revision'];
+        $attempt = $fixture['attempt'];
+
+        $failedJob = BuildJob::create(
+            $firmware->getId(),
+            $firmware->getProjectId(),
+            new BuildTarget('ESP32', 'esp32dev'),
+            null,
+            $revision->getId(),
+            $attempt->getId(),
+            $attempt->getSnapshotChecksum(),
+        );
+
+        $failedJob->start();
+        $failedJob->fail(
+            BuildResult::failure(1, 150, '', 'PlatformIO compilation failed.'),
+            'PlatformIO compilation failed.',
+        );
+
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $dispatcher = $this->createMock(BuildJobDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+        $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $this->configureSuccessfulRepositories(
+            $fixture,
+            $firmwares,
+            $attempts,
+            $revisions,
+        );
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $platformLookup
+            ->method('isSelectable')
+            ->with('ESP32')
+            ->willReturn(true);
+
+        $repository
+            ->expects(self::once())
+            ->method('hasActiveByProjectAndFirmware')
+            ->with($firmware->getProjectId(), $firmware->getId())
+            ->willReturn(false);
+
+        $queuedJob = null;
+
+        $repository
+            ->expects(self::once())
+            ->method('save')
+            ->willReturnCallback(
+                static function (BuildJob $job) use (&$queuedJob): void {
+                    $queuedJob = $job;
+                },
+            );
+
+        $dispatchedJobId = null;
+
+        $dispatcher
+            ->expects(self::once())
+            ->method('dispatch')
+            ->willReturnCallback(
+                static function (string $jobId) use (&$dispatchedJobId): void {
+                    $dispatchedJobId = $jobId;
+                },
+            );
+
+        $service = $this->createService(
+            $repository,
+            $dispatcher,
+            $platformLookup,
+            $firmwares,
+            $transaction,
+            $attempts,
+            $revisions,
+        );
+
+        $retryJob = $service->submit(
+            $firmware->getId(),
+            $firmware->getProjectId(),
+            new BuildTarget('ESP32', 'esp32dev'),
+        );
+
+        self::assertSame(BuildStatus::FAILED, $failedJob->getStatus());
+
+        self::assertInstanceOf(BuildJob::class, $queuedJob);
+        self::assertNotSame($failedJob->getId(), $retryJob->getId());
+        self::assertSame(BuildStatus::QUEUED, $retryJob->getStatus());
+
+        self::assertSame($revision->getId(), $retryJob->getConfigurationRevisionId());
+        self::assertSame($attempt->getId(), $retryJob->getGenerationAttemptId());
+        self::assertSame(
+            $attempt->getSnapshotChecksum(),
+            $retryJob->getGenerationSnapshotChecksum(),
+        );
+
+        self::assertSame('ESP32', $retryJob->getTarget()->platformCode);
+        self::assertSame('esp32dev', $retryJob->getTarget()->environment);
+        self::assertSame($retryJob->getId(), $dispatchedJobId);
+    }
+
+    public function testItRejectsAnotherBuildWhileAFirmwareBuildIsActive(): void
+    {
+        $fixture = $this->generatedFixture();
+
+        $firmware = $fixture['firmware'];
+
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $dispatcher = $this->createMock(BuildJobDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+        $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $this->configureSuccessfulRepositories(
+            $fixture,
+            $firmwares,
+            $attempts,
+            $revisions,
+        );
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $platformLookup
+            ->method('isSelectable')
+            ->willReturn(true);
+
+        $repository
+            ->expects(self::once())
+            ->method('hasActiveByProjectAndFirmware')
+            ->with($firmware->getProjectId(), $firmware->getId())
+            ->willReturn(true);
+
+        $repository->expects(self::never())->method('save');
+        $dispatcher->expects(self::never())->method('dispatch');
+
+        $attempts->expects(self::never())->method('findByIdForUpdate');
+        $revisions->expects(self::never())->method('findById');
+
+        $service = $this->createService(
+            $repository,
+            $dispatcher,
+            $platformLookup,
+            $firmwares,
+            $transaction,
+            $attempts,
+            $revisions,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'A build is already queued or running for this firmware.',
+        );
+
+        $service->submit(
+            $firmware->getId(),
+            $firmware->getProjectId(),
+            new BuildTarget('ESP32', 'esp32dev'),
+        );
+    }
+
+    public function testItRequiresNewGenerationAfterFirmwareIsReopened(): void
+    {
+        $fixture = $this->generatedFixture();
+
+        $firmware = $fixture['firmware'];
+        $firmware->reopen();
+
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $dispatcher = $this->createMock(BuildJobDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+        $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $firmwares
+            ->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $platformLookup
+            ->method('isSelectable')
+            ->willReturn(true);
+
+        $repository->expects(self::never())->method('save');
+        $repository->expects(self::never())->method('hasActiveByProjectAndFirmware');
+        $dispatcher->expects(self::never())->method('dispatch');
+
+        $attempts->expects(self::never())->method('findByIdForUpdate');
+        $revisions->expects(self::never())->method('findById');
+
+        $service = $this->createService(
+            $repository,
+            $dispatcher,
+            $platformLookup,
+            $firmwares,
+            $transaction,
+            $attempts,
+            $revisions,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'Generated firmware source is required before compilation.',
+        );
 
         $service->submit(
             $firmware->getId(),

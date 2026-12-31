@@ -51,6 +51,10 @@ final readonly class BuildJobSubmissionService
                     throw new DomainException('Generated firmware source is required before compilation.',);
                 }
 
+                if ($this->buildJobRepository->hasActiveByProjectAndFirmware($projectId, $firmware->getId(),)) {
+                    throw new DomainException('A build is already queued or running for this firmware.',);
+                }
+
                 $currentAttemptId = $firmware->getGenerationAttemptId();
 
                 if ($currentAttemptId === null) {
