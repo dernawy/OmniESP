@@ -1,4 +1,4 @@
-**Last updated: 2026-12-31 05:05 (Europe/Paris) --- AGENTS.md version 26**
+**Last updated: 2026-12-31 06:05 (Europe/Paris) --- AGENTS.md version 27**
 
 # OmniESP Project Instructions
 
@@ -1013,20 +1013,30 @@ All three reported runs completed with no failures or errors. Skipped tests
 remain recorded as skipped; they are not represented as executed or passed.
 These are user-reported local PHPUnit results.
 
-**Next implementation step:** Step 4.1 — Categories and search, under
-Section 13.4 Advanced Build Flags. The user approved the proposed design
-on 2026-12-31. Begin by inspecting the current source of truth and relevant
-implementation files. Provide a categorized, searchable build-flag
-catalogue with descriptions and compatibility information, filtered for
-the selected target/platform/framework/board. Keep this UI visually
-secondary or collapsed. Persist selections in the immutable configuration
-and generate the selected flags from that snapshot. Do not include flags with and without values (Step 4.2), custom flag
-authoring and validation (Step 4.3), or automatically managed flag
-conflict handling (Step 4.4) in Step 4.1.
+**Phase 4 progress — Advanced Build Flags (2026-12-31):**
+
+-   **Step 4.1 — Categories and search: completed.** The categorized
+    catalogue, compatibility filtering, searchable multi-selection,
+    immutable configuration persistence, and generated compiler arguments
+    are implemented.
+-   User-reported verification: focused build-flag configuration test
+    passed with 5 tests and 13 assertions. The combined Firmware and Build
+    regression suites passed with 392 tests, 1,921 assertions, and 3
+    skipped; no failures or errors.
+-   **Next implementation step:** Step 4.2 — Flags with and without values.
+    Preserve the exact distinction between a macro defined without an
+    explicit value (for example,
+    `-DCONFIG_ESPTOOLPY_FLASHSIZE_16MB`) and a macro defined with a value
+    (for example, `-DCONFIG_LWIP_IP_FORWARD=1`). Never append `=1` to a
+    no-value flag. Inspect the existing catalogue, immutable
+    configuration, generated `platformio.ini`, and regression tests
+    before changing the implementation. Keep custom flag authoring
+    (Step 4.3) and automatically managed flag conflict handling
+    (Step 4.4) out of Step 4.2.
 
 ### 13.4 Advanced Build Flags
 
--   [ ] **Step 4.1 --- Categories and search.** Provide categorized,
+-   [x] **Step 4.1 --- Categories and search.** Provide categorized,
     searchable build flags with descriptions and compatibility
     information.
 -   [ ] **Step 4.2 --- Flags with and without values.** Support both
