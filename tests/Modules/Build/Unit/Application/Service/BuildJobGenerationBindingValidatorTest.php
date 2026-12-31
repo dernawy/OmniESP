@@ -77,6 +77,54 @@ final class BuildJobGenerationBindingValidatorTest extends TestCase
     /**
      * @throws \JsonException
      */
+    public function testItRejectsBuildJobWithEnvironmentDifferentFromImmutableConfiguration(): void
+    {
+        [$firmware, $revision, $attempt, $snapshot] = $this->createGeneratedFixture();
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $firmwareRepository
+            ->method('findById')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $attemptRepository
+            ->method('findById')
+            ->with($attempt->getId())
+            ->willReturn($attempt);
+
+        $revisionRepository
+            ->method('findById')
+            ->with($revision->getId())
+            ->willReturn($revision);
+
+        $validator = new BuildJobGenerationBindingValidator(
+            $firmwareRepository,
+            $attemptRepository,
+            $revisionRepository,
+        );
+
+        $job = $this->createBoundJob(
+            $firmware->getId(),
+            $revision->getId(),
+            $attempt->getId(),
+            $snapshot->getChecksum(),
+            'esp32',
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'The build target does not match the immutable firmware generation configuration.',
+        );
+
+        $validator->validate($job);
+    }
+
+    /**
+     * @throws \JsonException
+     */
     public function testItRejectsAJobBoundToAnOutdatedGenerationAttempt(): void
     {
         [$firmware, $revision, $attempt, $snapshot] = $this->createGeneratedFixture();
@@ -198,6 +246,9 @@ final class BuildJobGenerationBindingValidatorTest extends TestCase
             'esp32dev',
             'platformio',
             'arduino',
+            [
+                'build_environment' => 'esp32dev',
+            ],
         );
 
         $firmware = Firmware::create(
@@ -248,11 +299,12 @@ final class BuildJobGenerationBindingValidatorTest extends TestCase
         return [$firmware, $revision, $attempt, $snapshot];
     }
 
-    private function createBoundJob(string $firmwareId, string $revisionId, string $attemptId, string $snapshotChecksum,): BuildJob {
+    private function createBoundJob(string $firmwareId, string $revisionId, string $attemptId, string $snapshotChecksum, string $environment = 'esp32dev',): BuildJob {
+
         return BuildJob::create(
             $firmwareId,
             self::PROJECT_ID,
-            new BuildTarget('ESP32', 'esp32dev'),
+            new BuildTarget('ESP32', $environment),
             null,
             $revisionId,
             $attemptId,

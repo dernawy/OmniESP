@@ -12,6 +12,7 @@ use App\Modules\Firmware\Domain\Enum\FirmwareGenerationAttemptStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFileMetadata;
@@ -36,9 +37,7 @@ class BuildJobGenerationBindingValidator
         $snapshotChecksum = $job->getGenerationSnapshotChecksum();
 
         if ($revisionId === null || $attemptId === null || $snapshotChecksum === null) {
-            throw new DomainException(
-                'Build job is not bound to an immutable firmware configuration revision and generation attempt.',
-            );
+            throw new DomainException('Build job is not bound to an immutable firmware configuration revision and generation attempt.',);
         }
 
         $firmware = $this->firmwareRepository->findById($job->getFirmwareId());
@@ -86,6 +85,8 @@ class BuildJobGenerationBindingValidator
         if (!$revision->verifyIntegrity()) {
             throw new DomainException('The firmware configuration revision failed its integrity check.');
         }
+
+        $this->assertTargetMatchesConfiguration($job, $revision->getConfiguration(),);
 
         $this->validateSnapshots($firmware, $attempt, $snapshotChecksum);
         $this->validateSourceManifests($firmware, $attempt);
@@ -176,5 +177,15 @@ class BuildJobGenerationBindingValidator
         ksort($indexed, SORT_STRING);
 
         return json_encode(array_values($indexed), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,);
+    }
+
+    private function assertTargetMatchesConfiguration(BuildJob $job, FirmwareGenerationConfiguration $configuration,): void {
+
+        $target = $job->getTarget();
+        $expectedEnvironment = $configuration->options['build_environment'] ?? 'esp32';
+
+        if (strtoupper($configuration->platformCode) !== $target->platformCode || !is_string($expectedEnvironment) || preg_match('/^[a-zA-Z0-9_.-]{1,100}$/D', $expectedEnvironment) !== 1 || $expectedEnvironment !== $target->environment) {
+            throw new DomainException('The build target does not match the immutable firmware generation configuration.',);
+        }
     }
 }

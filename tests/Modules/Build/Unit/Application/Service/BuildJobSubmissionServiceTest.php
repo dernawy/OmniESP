@@ -38,10 +38,8 @@ final class BuildJobSubmissionServiceTest extends TestCase
      *     attempt: FirmwareGenerationAttempt
      * }
      */
-    private function generatedFixture(
-        bool $completeAttempt = true,
-        ?FirmwareGenerationSnapshot $attemptSnapshot = null,
-    ): array {
+    private function generatedFixture(bool $completeAttempt = true, ?FirmwareGenerationSnapshot $attemptSnapshot = null,): array {
+
         $firmware = Firmware::create(
             '22222222-2222-4222-8222-222222222222',
             '33333333-3333-4333-8333-333333333333',
@@ -55,6 +53,9 @@ final class BuildJobSubmissionServiceTest extends TestCase
             'esp32dev',
             'platformio',
             'arduino',
+            [
+                'build_environment' => 'esp32dev',
+            ],
         );
 
         $revision = FirmwareConfigurationRevision::create(
@@ -242,6 +243,63 @@ final class BuildJobSubmissionServiceTest extends TestCase
         self::assertSame(
             $attempt->getSnapshotChecksum(),
             $job->getGenerationSnapshotChecksum(),
+        );
+    }
+
+    public function testItRejectsBuildEnvironmentThatDiffersFromImmutableConfiguration(): void
+    {
+        $fixture = $this->generatedFixture();
+
+        $firmware = $fixture['firmware'];
+
+        $repository = $this->createMock(BuildJobRepositoryInterface::class);
+        $dispatcher = $this->createMock(BuildJobDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $firmwares = $this->createMock(FirmwareRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+        $attempts = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $revisions = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+
+        $this->configureSuccessfulRepositories(
+            $fixture,
+            $firmwares,
+            $attempts,
+            $revisions,
+        );
+
+        $transaction
+            ->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $platformLookup
+            ->method('isSelectable')
+            ->with('ESP32')
+            ->willReturn(true);
+
+        $repository->expects(self::never())->method('save');
+        $dispatcher->expects(self::never())->method('dispatch');
+
+        $service = $this->createService(
+            $repository,
+            $dispatcher,
+            $platformLookup,
+            $firmwares,
+            $transaction,
+            $attempts,
+            $revisions,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage(
+            'The build target does not match the immutable firmware generation configuration.',
+        );
+
+        $service->submit(
+            $firmware->getId(),
+            $firmware->getProjectId(),
+            new BuildTarget('ESP32', 'esp32'),
         );
     }
 
