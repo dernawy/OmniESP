@@ -15,6 +15,9 @@ final class FilesystemBuildWorkspaceTest extends TestCase
     private string $source;
     private FilesystemBuildWorkspace $workspace;
 
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/omni-build-workspace-' . bin2hex(random_bytes(6));
@@ -23,7 +26,9 @@ final class FilesystemBuildWorkspaceTest extends TestCase
         mkdir($this->source, 0700, true);
         mkdir($this->source . '/src', 0700);
 
-        file_put_contents($this->source . '/platformio.ini', '[env:esp32dev]');
+        file_put_contents($this->source . '/platformio.ini', "[env:esp32dev]\n" . "board = esp32dev\n" . "board_build.partitions = omni-partitions.csv\n",);
+
+        file_put_contents($this->source . '/omni-partitions.csv', "nvs,data,nvs,0x9000,0x5000,\n" . "app0,app,factory,0x10000,0x300000,\n",);
         file_put_contents($this->source . '/src/main.cpp', 'void setup() {}');
         mkdir($this->source . '/.pio', 0700);
         file_put_contents($this->source . '/.pio/old-build.bin', 'old');
@@ -37,14 +42,31 @@ final class FilesystemBuildWorkspaceTest extends TestCase
         $this->removeTree($this->source);
     }
 
-    public function testItCreatesAnIsolatedCopyAndExcludesPreviousPlatformIoOutput(): void
+    public function testItCreatesAnIsolatedCopyPreservingPartitionCsvBesidePlatformIoConfiguration(): void
     {
         $id = '33333333-3333-4333-8333-333333333333';
 
         $directory = $this->workspace->create($id, $this->source);
 
         self::assertFileExists($directory . '/platformio.ini');
+        self::assertFileExists($directory . '/omni-partitions.csv');
         self::assertFileExists($directory . '/src/main.cpp');
+
+        self::assertSame(
+            file_get_contents($this->source . '/platformio.ini'),
+            file_get_contents($directory . '/platformio.ini'),
+        );
+
+        self::assertSame(
+            file_get_contents($this->source . '/omni-partitions.csv'),
+            file_get_contents($directory . '/omni-partitions.csv'),
+        );
+
+        self::assertSame(
+            dirname($directory . '/platformio.ini'),
+            dirname($directory . '/omni-partitions.csv'),
+        );
+
         self::assertDirectoryDoesNotExist($directory . '/.pio');
         self::assertNotSame(realpath($this->source), realpath($directory));
 

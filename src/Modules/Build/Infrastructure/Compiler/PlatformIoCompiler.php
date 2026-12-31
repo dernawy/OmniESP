@@ -92,6 +92,12 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
             );
         }
 
+        $partitionValidationError = $this->validatePartitionTableFile($workspace, $configurationFile,);
+
+        if ($partitionValidationError !== null) {
+            return BuildResult::failure(exitCode: null, durationMilliseconds: 0, standardError: $partitionValidationError,);
+        }
+
         if (str_contains($workspace, ',')) {
             return BuildResult::failure(
                 exitCode: null,
@@ -254,6 +260,54 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
                 ),
             );
         }
+    }
+
+    private function validatePartitionTableFile(string $workspace, string $configurationFile,): ?string {
+
+        $configuration = file_get_contents($configurationFile);
+
+        if ($configuration === false) {
+            return 'Unable to read the workspace platformio.ini file.';
+        }
+
+        preg_match_all('/^[ \t]*board_build\.partitions[ \t]*=[ \t]*([^\r\n]*)$/mi', $configuration, $matches,);
+
+        if (count($matches[1]) !== 1) {
+            return 'The workspace platformio.ini must reference exactly one partition CSV file.';
+        }
+
+        $configuredValue = trim($matches[1][0]);
+
+        $commentPosition = strcspn($configuredValue, ';#');
+        $filename = trim(substr($configuredValue, 0, $commentPosition));
+
+        if ($filename === '' || strlen($filename) > 128 || str_contains($filename, '..') || str_contains($filename, '/') || str_contains($filename, '\\') || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.csv$/iD', $filename) !== 1) {
+            return 'The partition CSV reference in platformio.ini is invalid or unsafe.';
+        }
+
+        $partitionPath = $workspace . DIRECTORY_SEPARATOR . $filename;
+
+        if (is_link($partitionPath)) {
+            return 'The referenced partition CSV must not be a symbolic link.';
+        }
+
+        if (!is_file($partitionPath) || !is_readable($partitionPath)) {
+            return sprintf('The referenced partition CSV "%s" is missing or unreadable.', $filename,);
+        }
+
+        $realPartitionPath = realpath($partitionPath);
+
+        if ($realPartitionPath === false || dirname($realPartitionPath) !== $workspace) {
+            return 'The referenced partition CSV is outside the build workspace root.';
+        }
+
+        $size = filesize($realPartitionPath);
+
+        if ($size === false || $size < 1 || $size > 128 * 1024) {
+            return 'The referenced partition CSV is empty or exceeds the 128 KiB limit.';
+        }
+
+        return null;
     }
 
     private function prepareCacheDirectory(): ?string
