@@ -192,6 +192,87 @@ final class FirmwarePartitionTableValidatorTest extends TestCase
         );
     }
 
+    public function testItConvertsPhysicalFlashCapacitiesFromMegabytesToBytes(): void
+    {
+        $csv = "nvs,data,nvs,0x9000,0x5000,\n"
+            . "factory,app,factory,0x10000,1M,\n";
+
+        foreach ([4, 8, 16, 32] as $capacityMb) {
+            $result = $this->validator->validate($csv, $capacityMb);
+
+            self::assertSame(
+                $capacityMb * 1_048_576,
+                $result['flashCapacityBytes'],
+                sprintf('Incorrect byte conversion for %d MB flash.', $capacityMb),
+            );
+
+            self::assertSame(
+                1_048_576,
+                $result['maximumApplicationPartitionBytes'],
+            );
+
+            self::assertLessThanOrEqual(
+                $result['flashCapacityBytes'],
+                $result['partitions'][1]['end'],
+            );
+        }
+    }
+
+    public function testUploadedCsvAndVisualEditorProduceEquivalentValidatedLayouts(): void
+    {
+        $csv = implode("\n", [
+            '# Name, Type, SubType, Offset, Size, Flags',
+            'nvs,data,nvs,0x9000,20K,',
+            'factory,app,factory,,3M,',
+            'spiffs,data,spiffs,,1M,',
+            '',
+        ]);
+
+        $uploadedConfiguration = \App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration::customCsv(
+            $csv,
+            'uploaded-partitions.csv',
+        );
+
+        $visualConfiguration = \App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration::visualEditor(
+            $csv,
+        );
+
+        $uploadedResult = $this->validator->validate(
+            $uploadedConfiguration->content,
+            8,
+        );
+
+        $visualResult = $this->validator->validate(
+            $visualConfiguration->content,
+            8,
+        );
+
+        self::assertSame(
+            $uploadedResult['partitions'],
+            $visualResult['partitions'],
+        );
+
+        self::assertSame(
+            $uploadedResult['normalizedCsv'],
+            $visualResult['normalizedCsv'],
+        );
+
+        self::assertSame(
+            $uploadedResult['flashCapacityBytes'],
+            $visualResult['flashCapacityBytes'],
+        );
+
+        self::assertSame(
+            $uploadedResult['maximumApplicationPartitionBytes'],
+            $visualResult['maximumApplicationPartitionBytes'],
+        );
+
+        self::assertNotSame(
+            $uploadedConfiguration->mode,
+            $visualConfiguration->mode,
+        );
+    }
+
     public function testItRejectsInvalidPhysicalFlashCapacity(): void
     {
         $this->expectException(InvalidArgumentException::class);
