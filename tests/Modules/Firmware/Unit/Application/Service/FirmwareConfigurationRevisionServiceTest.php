@@ -14,6 +14,7 @@ use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
+use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use DomainException;
 use PHPUnit\Framework\TestCase;
@@ -77,6 +78,78 @@ final class FirmwareConfigurationRevisionServiceTest extends TestCase
         self::assertSame(1, $revision->getRevisionNumber());
         self::assertTrue($revision->verifyIntegrity());
         self::assertSame($revision->getId(), $firmware->getCurrentConfigurationRevisionId());
+    }
+
+    public function testItPreservesPartitionConfigurationAndIncludesItInRevisionIntegrity(): void
+    {
+        $firmware = $this->createFirmware();
+
+        $firstCsv = "nvs,data,nvs,0x9000,0x5000,\n"
+            . "app0,app,factory,0x10000,0x300000,\n";
+
+        $secondCsv = "nvs,data,nvs,0x9000,0x5000,\n"
+            . "app0,app,factory,0x10000,0x2F0000,\n";
+
+        $firstPartition = FirmwarePartitionTableConfiguration::customCsv(
+            $firstCsv,
+            'custom-partitions.csv',
+        );
+
+        $secondPartition = FirmwarePartitionTableConfiguration::customCsv(
+            $secondCsv,
+            'custom-partitions.csv',
+        );
+
+        $firstConfiguration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32-devkit',
+            'platformio',
+            'arduino',
+            ['board' => 'esp32dev'],
+            $firstPartition,
+        );
+
+        $secondConfiguration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32-devkit',
+            'platformio',
+            'arduino',
+            ['board' => 'esp32dev'],
+            $secondPartition,
+        );
+
+        $firstRevision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $firstConfiguration,
+        );
+
+        $secondRevision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            2,
+            $secondConfiguration,
+        );
+
+        self::assertTrue($firstRevision->verifyIntegrity());
+        self::assertTrue($secondRevision->verifyIntegrity());
+
+        self::assertSame(
+            $firstConfiguration->toArray(),
+            $firstRevision->getConfiguration()->toArray(),
+        );
+
+        self::assertSame(
+            $firstPartition->toArray(),
+            $firstRevision->getConfiguration()->partitionTable?->toArray(),
+        );
+
+        self::assertNotSame(
+            $firstRevision->getChecksum(),
+            $secondRevision->getChecksum(),
+            'Changing the partition CSV must change the immutable revision checksum.',
+        );
     }
 
     public function testItAppliesAnExistingRevisionWithoutCreatingANewOne(): void

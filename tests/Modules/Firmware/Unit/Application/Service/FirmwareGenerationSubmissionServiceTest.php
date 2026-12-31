@@ -284,6 +284,28 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
             $snapshot->getChecksum(),
             $firmware->getGenerationSnapshotChecksum(),
         );
+
+        $expectedSnapshot = new FirmwareGenerationSnapshot([
+            'project_id' => $firmware->getProjectId(),
+            'device_id' => $firmware->getDeviceId(),
+            'generation_configuration' => $configuration->toArray(),
+        ]);
+
+        self::assertSame(
+            $expectedSnapshot->getChecksum(),
+            $snapshot->getChecksum(),
+        );
+
+        $changedCsv = str_replace(
+            '0x300000',
+            '0x2F0000',
+            $csvContent,
+        );
+
+        $changedPartition = FirmwarePartitionTableConfiguration::customCsv(
+            $changedCsv,
+            'custom-partitions.csv',
+        );
     }
 
     public function testItMarksTheFirmwareFailedWhenDispatchFails(): void

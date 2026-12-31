@@ -162,6 +162,26 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
         self::assertSame('omni-esp-esp32-arduino', $manifest['generator'],);
 
         self::assertSame('esp32', $manifest['platform_code'],);
+
+        self::assertSame(
+            'custom_csv',
+            $manifest['partition_table']['mode'],
+        );
+
+        self::assertSame(
+            'omni-partitions.csv',
+            $manifest['partition_table']['filename'],
+        );
+
+        self::assertSame(
+            hash('sha256', self::PARTITION_CSV),
+            $manifest['partition_table']['sha256'],
+        );
+
+        self::assertSame(
+            6291456,
+            $manifest['partition_table']['maximum_application_partition_bytes'],
+        );
     }
 
     /**

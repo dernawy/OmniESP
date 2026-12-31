@@ -54,6 +54,45 @@ final class FilesystemFirmwareArtifactStorageTest extends TestCase
         );
     }
 
+    public function testItStoresAndListsPartitionCsvBesidePlatformIoConfiguration(): void
+    {
+        $firmwareId = Uuid::v4()->toRfc4122();
+        $attemptId = Uuid::v4()->toRfc4122();
+
+        $platformIo = "[env:esp32]\n"
+            . "board = esp32dev\n"
+            . "board_build.partitions = omni-partitions.csv\n";
+
+        $partitionCsv = "nvs,data,nvs,0x9000,0x5000,\n"
+            . "app0,app,factory,0x10000,0x300000,\n";
+
+        $this->storage->store(
+            $firmwareId,
+            $attemptId,
+            new FirmwareSourceFile('platformio.ini', $platformIo),
+        );
+
+        $this->storage->store(
+            $firmwareId,
+            $attemptId,
+            new FirmwareSourceFile('omni-partitions.csv', $partitionCsv),
+        );
+
+        $files = $this->storage->listFiles($firmwareId, $attemptId);
+
+        $filesByPath = [];
+
+        foreach ($files as $file) {
+            $filesByPath[$file->getPath()] = $file->getContent();
+        }
+
+        self::assertArrayHasKey('platformio.ini', $filesByPath);
+        self::assertArrayHasKey('omni-partitions.csv', $filesByPath);
+
+        self::assertSame($platformIo, $filesByPath['platformio.ini']);
+        self::assertSame($partitionCsv, $filesByPath['omni-partitions.csv']);
+    }
+
     public function testItReturnsNullForAMissingFile(): void
     {
         self::assertNull(

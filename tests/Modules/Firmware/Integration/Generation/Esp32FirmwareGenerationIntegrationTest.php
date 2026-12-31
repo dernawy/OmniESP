@@ -75,6 +75,7 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
             'project_id' => $firmware->getProjectId(),
             'device_id' => $firmware->getDeviceId(),
             'features' => [],
+            'generation_configuration' => $configuration->toArray(),
         ]);
 
         $revision = FirmwareConfigurationRevision::create(
@@ -220,6 +221,28 @@ final class Esp32FirmwareGenerationIntegrationTest extends TestCase
         self::assertArrayHasKey('src/main.cpp', $storedFiles);
         self::assertArrayHasKey('omni-firmware-manifest.json', $storedFiles);
         self::assertArrayHasKey('include/omni/communication/uart_config.hpp', $storedFiles);
+
+        $manifest = json_decode(
+            $storedFiles['omni-firmware-manifest.json'],
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertSame(
+            $snapshot->getChecksum(),
+            $manifest['snapshot_checksum'],
+        );
+
+        self::assertSame(
+            hash('sha256', self::PARTITION_CSV),
+            $manifest['partition_table']['sha256'],
+        );
+
+        self::assertSame(
+            6291456,
+            $manifest['partition_table']['maximum_application_partition_bytes'],
+        );
 
         self::assertNotNull($result->getManifestChecksum());
         self::assertNotNull($result->getGeneratedAt());
