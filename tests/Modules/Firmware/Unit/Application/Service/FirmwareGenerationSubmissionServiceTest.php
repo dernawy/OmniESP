@@ -137,7 +137,32 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
             'custom-partitions.csv',
         );
 
-        $configuration = $this->createConfiguration($partitionConfiguration);
+        $configuration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32',
+            'platformio',
+            'arduino',
+            [
+                'platform_version' => '7.1.2',
+                'board' => 'esp32s3-devkitc-1',
+                'board_mcu' => 'esp32s3',
+                'flash_capacity_mb' => 16,
+                'flash_mode' => 'dio',
+                'flash_frequency' => '40000000L',
+                'monitor_speed' => 115200,
+                'maximum_application_partition_bytes' => 3145728,
+            ],
+            $partitionConfiguration,
+            ['core_debug_verbose'],
+            [
+                [
+                    'name' => 'APP_FEATURE',
+                    'has_value' => true,
+                    'value' => '1',
+                ],
+            ],
+        );
 
         $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
         $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
@@ -256,6 +281,52 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
             $snapshotData['generation_configuration'],
         );
 
+        self::assertSame(
+            $configuration->toArray(),
+            $snapshotData['generation_configuration'],
+        );
+
+        self::assertSame(
+            '7.1.2',
+            $snapshotData['generation_configuration']['options']['platform_version'],
+        );
+
+        self::assertSame(
+            'esp32s3-devkitc-1',
+            $snapshotData['generation_configuration']['options']['board'],
+        );
+
+        self::assertSame(
+            16,
+            $snapshotData['generation_configuration']['options']['flash_capacity_mb'],
+        );
+
+        self::assertSame(
+            115200,
+            $snapshotData['generation_configuration']['options']['monitor_speed'],
+        );
+
+        self::assertSame(
+            ['core_debug_verbose'],
+            $snapshotData['generation_configuration']['build_flags'],
+        );
+
+        self::assertSame(
+            [
+                [
+                    'name' => 'APP_FEATURE',
+                    'has_value' => true,
+                    'value' => '1',
+                ],
+            ],
+            $snapshotData['generation_configuration']['custom_build_flags'],
+        );
+
+        self::assertSame(
+            $firmware->getCurrentConfigurationRevisionId(),
+            $savedAttempt->getConfigurationRevisionId(),
+        );
+
         $canonicalPartitionTable = (new FirmwareGenerationSnapshot([
             'partition_table' => $partitionConfiguration->toArray(),
         ]))->toArray()['partition_table'];
@@ -283,6 +354,16 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         self::assertSame(
             $snapshot->getChecksum(),
             $firmware->getGenerationSnapshotChecksum(),
+        );
+
+        self::assertSame(
+            $snapshot->getChecksum(),
+            $savedAttempt->getSnapshot()->getChecksum(),
+        );
+
+        self::assertSame(
+            $snapshot->getChecksum(),
+            $firmware->getGenerationSnapshot()?->getChecksum(),
         );
 
         $expectedSnapshot = new FirmwareGenerationSnapshot([
