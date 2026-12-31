@@ -14,11 +14,14 @@ use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
 use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
 use App\Modules\Firmware\Domain\ValueObject\FirmwarePartitionTableConfiguration;
 use App\Modules\Firmware\Domain\Repository\FirmwareConfigurationRevisionRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationConfiguration;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFile;
+use App\Modules\Firmware\Domain\ValueObject\FirmwareSourceFileMetadata;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationSnapshot;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareVersion;
 use App\Modules\PlatformCatalog\Application\Contract\PlatformLookupInterface;
@@ -382,6 +385,139 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
             $changedCsv,
             'custom-partitions.csv',
         );
+    }
+
+    public function testItQueuesANewAttemptUsingTheNewRevisionAfterFirmwareIsReopened(): void
+    {
+        $firmware = $this->createFirmware();
+        $oldConfiguration = $this->createConfiguration();
+
+        $oldRevision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            1,
+            $oldConfiguration,
+        );
+
+        $firmware->applyConfigurationRevision($oldRevision);
+
+        $oldSnapshot = new FirmwareGenerationSnapshot([
+            'project_id' => $firmware->getProjectId(),
+            'device_id' => $firmware->getDeviceId(),
+        ]);
+
+        $oldAttemptId = FirmwareGenerationAttemptId::generate();
+
+        $firmware->queueGeneration($oldConfiguration, $oldSnapshot, $oldAttemptId);
+        $firmware->startGeneration($oldConfiguration, $oldSnapshot, $oldAttemptId);
+        $firmware->completeGeneration([
+            FirmwareSourceFileMetadata::fromSourceFile(
+                new FirmwareSourceFile('platformio.ini', '[env:esp32dev]'),
+            ),
+        ], $oldAttemptId);
+
+        self::assertSame(FirmwareStatus::GENERATED, $firmware->getStatus());
+
+        $firmware->reopen();
+
+        $newConfiguration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32-devkit',
+            'platformio',
+            'arduino',
+            ['board' => 'esp32s3-devkitc-1'],
+        );
+
+        $newRevision = FirmwareConfigurationRevision::create(
+            $firmware->getId(),
+            2,
+            $newConfiguration,
+        );
+
+        $firmware->applyConfigurationRevision($newRevision);
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $revisionRepository = $this->createMock(FirmwareConfigurationRevisionRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $dispatcher = $this->createMock(FirmwareGenerationDispatcherInterface::class);
+        $platformLookup = $this->createMock(PlatformLookupInterface::class);
+        $contextProvider = $this->createMock(FirmwareGenerationContextProviderInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $transaction->method('transactional')
+            ->willReturnCallback(static fn (callable $operation): mixed => $operation());
+
+        $platformLookup->expects(self::once())
+            ->method('exists')
+            ->with('esp32')
+            ->willReturn(true);
+
+        $firmwareRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwareRepository->expects(self::once())
+            ->method('save')
+            ->with($firmware);
+
+        $revisionRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($newRevision->getId())
+            ->willReturn($newRevision);
+
+        $revisionRepository->expects(self::never())
+            ->method('nextRevisionNumber');
+
+        $contextProvider->expects(self::once())
+            ->method('createSnapshot')
+            ->with($firmware->getProjectId(), $firmware->getDeviceId())
+            ->willReturn(new FirmwareGenerationSnapshot([
+                'project_id' => $firmware->getProjectId(),
+                'device_id' => $firmware->getDeviceId(),
+            ]));
+
+        $savedAttempt = null;
+
+        $attemptRepository->expects(self::once())
+            ->method('save')
+            ->willReturnCallback(
+                static function (FirmwareGenerationAttempt $attempt) use (&$savedAttempt): void {
+                    $savedAttempt = $attempt;
+                },
+            );
+
+        $dispatcher->expects(self::once())
+            ->method('dispatch')
+            ->with(self::callback(
+                static fn (GenerateFirmwareMessage $message): bool =>
+                    $message->firmwareId === $firmware->getId()
+                    && $message->attemptId !== $oldAttemptId->getValue(),
+            ));
+
+        $service = new FirmwareGenerationSubmissionService(
+            $firmwareRepository,
+            $dispatcher,
+            $platformLookup,
+            $contextProvider,
+            $transaction,
+            $revisionRepository,
+            $attemptRepository,
+        );
+
+        $service->submit($firmware->getId(), $newConfiguration);
+
+        self::assertInstanceOf(FirmwareGenerationAttempt::class, $savedAttempt);
+        self::assertSame(2, $newRevision->getRevisionNumber());
+        self::assertSame($newRevision->getId(), $savedAttempt->getConfigurationRevisionId());
+        self::assertNotSame($oldAttemptId->getValue(), $savedAttempt->getId());
+        self::assertSame(
+            $newConfiguration->toArray(),
+            $savedAttempt->getSnapshot()->toArray()['generation_configuration'],
+        );
+        self::assertTrue($oldRevision->verifyIntegrity());
+        self::assertSame($oldConfiguration->toArray(), $oldRevision->getConfiguration()->toArray());
+        self::assertSame(FirmwareStatus::QUEUED, $firmware->getStatus());
     }
 
     public function testItMarksTheFirmwareFailedWhenDispatchFails(): void

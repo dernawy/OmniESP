@@ -125,6 +125,55 @@ final class FirmwareGenerationHeartbeatServiceTest extends TestCase
         self::assertNotNull($attempt->getLeaseExpiresAt());
     }
 
+    public function testItRejectsAHeartbeatFromAnOutdatedGenerationAttempt(): void
+    {
+        $firmware = $this->createFirmwareGenerating();
+        $staleAttemptId = FirmwareGenerationAttemptId::generate();
+
+        $firmwareRepository = $this->createMock(FirmwareRepositoryInterface::class);
+        $attemptRepository = $this->createMock(FirmwareGenerationAttemptRepositoryInterface::class);
+        $transaction = $this->createMock(FirmwareTransactionInterface::class);
+
+        $firmwareRepository->expects(self::once())
+            ->method('findByIdForUpdate')
+            ->with($firmware->getId())
+            ->willReturn($firmware);
+
+        $firmwareRepository->expects(self::never())
+            ->method('save');
+
+        $attemptRepository->expects(self::never())
+            ->method('findByIdForUpdate');
+
+        $attemptRepository->expects(self::never())
+            ->method('save');
+
+        $transaction->method('transactional')
+            ->willReturnCallback(
+                static fn (callable $operation): mixed => $operation(),
+            );
+
+        $service = new FirmwareGenerationHeartbeatService(
+            $firmwareRepository,
+            $transaction,
+            $attemptRepository,
+        );
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage(
+            'This generation worker belongs to an outdated attempt.',
+        );
+
+        $service->heartbeat(
+            $firmware->getId(),
+            $staleAttemptId,
+            180,
+            50,
+            'Stale worker progress must not be published.',
+            true,
+        );
+    }
+
     public function testItRejectsAMissingPersistedAttemptWhenRequired(): void
     {
         $firmware = $this->createFirmwareGenerating();
