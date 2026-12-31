@@ -27,6 +27,7 @@ use App\Modules\Firmware\Domain\Entity\Firmware;
 use App\Modules\Firmware\Domain\Entity\FirmwareConfigurationRevision;
 use App\Modules\Firmware\Domain\Entity\FirmwareGenerationAttempt;
 use App\Modules\Firmware\Domain\Enum\FirmwareTargetType;
+use App\Modules\Firmware\Domain\Enum\FirmwareStatus;
 use App\Modules\Firmware\Domain\Repository\FirmwareGenerationAttemptRepositoryInterface;
 use App\Modules\Firmware\Domain\Repository\FirmwareRepositoryInterface;
 use App\Modules\Firmware\Domain\ValueObject\FirmwareGenerationAttemptId;
@@ -475,6 +476,9 @@ final class BuildJobProcessorTest extends TestCase
             ->expects(self::never())
             ->method('deleteForBuild');
 
+        $sourceManifestChecksum = $firmware->getManifestChecksum();
+        $sourceFilesBeforeCompilation = $firmware->getSourceFiles();
+
         try {
             $processor = new BuildJobProcessor(
                 $repository,
@@ -492,7 +496,13 @@ final class BuildJobProcessorTest extends TestCase
             self::assertSame(BuildStatus::SUCCEEDED, $job->getStatus());
             self::assertSame(1, $job->getAttemptCount());
             self::assertCount(1, $job->getResult()?->getArtifacts() ?? []);
-        } finally {
+            // Compilation must not change the independent source-generation lifecycle.
+            self::assertSame(FirmwareStatus::GENERATED, $firmware->getStatus());
+            self::assertSame($attemptId->getValue(), $firmware->getGenerationAttemptId()?->getValue(),);
+            self::assertSame($sourceManifestChecksum, $firmware->getManifestChecksum(),);
+            self::assertSame($sourceFilesBeforeCompilation, $firmware->getSourceFiles(),);
+        }
+        finally {
             if (is_dir($sourceRoot)) {
                 @rmdir($sourceRoot);
             }

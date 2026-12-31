@@ -433,6 +433,55 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
     }
 
+    public function testFirmwarePagePresentsSourceGenerationAndCompilationAsIndependentStatuses(): void
+    {
+        $projectRoot = dirname(
+            (new \ReflectionClass(ProjectFirmwareController::class))->getFileName(),
+            5,
+        );
+
+        $template = file_get_contents(
+            $projectRoot . '/templates/firmware/project_index.html.twig',
+        );
+
+        self::assertIsString($template);
+
+        self::assertStringContainsString(
+            'data-source-generation-status',
+            $template,
+        );
+
+        self::assertStringContainsString(
+            'data-compilation-status',
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "firmware.status.value == 'generated'",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "latestBuild.status.value == 'SUCCEEDED'",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "{{ 'Generated'|trans }}",
+            $template,
+        );
+
+        self::assertStringContainsString(
+            "{{ 'Successful'|trans }}",
+            $template,
+        );
+
+        self::assertStringNotContainsString(
+            "firmware.status.value == 'SUCCEEDED'",
+            $template,
+        );
+    }
+
     /**
      * @throws \ReflectionException
      */
