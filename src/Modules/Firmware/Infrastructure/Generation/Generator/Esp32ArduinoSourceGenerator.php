@@ -57,6 +57,9 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
 
         $platformVersion = $this->resolvePlatformVersion($configuration);
         $flashCapacityMb = $this->resolveFlashCapacityMb($configuration);
+        $flashMode = $this->resolveFlashMode($configuration);
+        $flashFrequency = $this->resolveFlashFrequency($configuration);
+        $monitorSpeed = $this->resolveMonitorSpeed($configuration);
 
         $partitionTable = $configuration->partitionTable;
 
@@ -75,13 +78,13 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         $projectConfiguration = [
             'platform' => 'espressif32@' . $platformVersion,
             'board' => $this->resolveBoard($configuration),
-            'board_build.flash_mode' => 'dio',
-            'board_build.f_flash' => '40000000L',
+            'board_build.flash_mode' => $flashMode,
+            'board_build.f_flash' => $flashFrequency,
             'board_build.flash_size' => $flashCapacityMb . 'MB',
             'board_build.partitions' => 'omni-partitions.csv',
             'board_upload.maximum_size' => $maximumApplicationPartitionBytes,
             'framework' => 'arduino',
-            'monitor_speed' => 115200,
+            'monitor_speed' => $monitorSpeed,
         ];
 
         $platformIo = "[platformio]\n";
@@ -141,6 +144,7 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
                 '{{AUDIO_FEATURE_CONTROLLER_INCLUDE}}',
                 '{{AUDIO_FEATURE_CONTROLLER_SETUP}}',
                 '{{AUDIO_FEATURE_CONTROLLER_UPDATE}}',
+                '{{MONITOR_SPEED}}',
             ],
             [
                 $featureIncludes,
@@ -149,6 +153,7 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
                 $audioFeatureControllerInclude,
                 $audioFeatureControllerSetup,
                 $audioFeatureControllerUpdate,
+                (string) $monitorSpeed,
             ],
             <<<'CPP'
             #include <Arduino.h>
@@ -162,7 +167,7 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
              */
             void setup()
             {
-                Serial.begin(115200);
+                Serial.begin({{MONITOR_SPEED}});
             {{AUDIO_TRANSPORT_SETUP}}
             {{AUDIO_FEATURE_CONTROLLER_SETUP}}
             }
@@ -603,6 +608,57 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         }
 
         return $capacity;
+    }
+
+    /**
+     * Resolves the flash mode captured in the immutable configuration.
+     */
+    private function resolveFlashMode(FirmwareGenerationConfiguration $configuration): string
+    {
+        $mode = $configuration->options['flash_mode'] ?? null;
+
+        if (!is_string($mode) || !in_array($mode, ['qio', 'qout', 'dio', 'dout'], true)) {
+            throw new DomainException(
+                'The immutable firmware configuration does not contain a supported flash mode.',
+            );
+        }
+
+        return $mode;
+    }
+
+    /**
+     * Resolves the flash frequency captured in the immutable configuration.
+     */
+    private function resolveFlashFrequency(FirmwareGenerationConfiguration $configuration): string
+    {
+        $frequency = $configuration->options['flash_frequency'] ?? null;
+
+        if (
+            !is_string($frequency)
+            || !in_array($frequency, ['80000000L', '40000000L', '26000000L', '20000000L'], true)
+        ) {
+            throw new DomainException(
+                'The immutable firmware configuration does not contain a supported flash frequency.',
+            );
+        }
+
+        return $frequency;
+    }
+
+    /**
+     * Resolves the serial monitor speed captured in the immutable configuration.
+     */
+    private function resolveMonitorSpeed(FirmwareGenerationConfiguration $configuration): int
+    {
+        $speed = $configuration->options['monitor_speed'] ?? null;
+
+        if (!is_int($speed) || $speed < 300 || $speed > 5_000_000) {
+            throw new DomainException(
+                'The immutable firmware configuration does not contain a valid serial monitor speed.',
+            );
+        }
+
+        return $speed;
     }
 
     /**

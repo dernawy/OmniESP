@@ -43,6 +43,9 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
                     'platform_version' => '7.1.2',
                     'flash_capacity_mb' => 16,
                     'maximum_application_partition_bytes' => 6291456,
+                    'flash_mode' => 'dio',
+                    'flash_frequency' => '40000000L',
+                    'monitor_speed' => 115200,
                 ],
                 $options,
             ),
@@ -507,6 +510,87 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
                         'platform_version' => 'latest',
                     ],
                 ),
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
+    public function testItUsesFlashSettingsAndMonitorSpeedFromImmutableConfiguration(): void
+    {
+        $configuration = $this->createConfiguration(
+            options: [
+                'flash_mode' => 'qio',
+                'flash_frequency' => '80000000L',
+                'monitor_speed' => 2000000,
+            ],
+        );
+
+        $files = iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+
+        $filesByPath = [];
+
+        foreach ($files as $file) {
+            $filesByPath[$file->getPath()] = $file->getContent();
+        }
+
+        self::assertStringContainsString('board_build.flash_mode = qio', $filesByPath['platformio.ini']);
+        self::assertStringContainsString('board_build.f_flash = 80000000L', $filesByPath['platformio.ini']);
+        self::assertStringContainsString('monitor_speed = 2000000', $filesByPath['platformio.ini']);
+        self::assertStringContainsString('Serial.begin(2000000);', $filesByPath['src/main.cpp']);
+        self::assertStringNotContainsString('Serial.begin(115200);', $filesByPath['src/main.cpp']);
+    }
+
+    public function testItRejectsMissingFlashMode(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('supported flash mode');
+
+        $configuration = $this->createConfiguration(
+            options: ['flash_mode' => null],
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
+    public function testItRejectsUnsupportedFlashFrequency(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('supported flash frequency');
+
+        $configuration = $this->createConfiguration(
+            options: ['flash_frequency' => '12345678L'],
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
+    public function testItRejectsInvalidMonitorSpeed(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('serial monitor speed');
+
+        $configuration = $this->createConfiguration(
+            options: ['monitor_speed' => 0],
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
                 $this->createSnapshot(),
             ),
         );
