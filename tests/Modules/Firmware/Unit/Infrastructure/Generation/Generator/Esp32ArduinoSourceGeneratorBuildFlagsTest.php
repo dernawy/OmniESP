@@ -24,6 +24,7 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         array $flags = [],
         string $boardMcu = 'esp32s3',
         array $customFlags = [],
+        int $flashCapacityMb = 16,
     ): FirmwareGenerationConfiguration {
         return new FirmwareGenerationConfiguration(
             FirmwareTargetType::MCU,
@@ -35,7 +36,7 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
                 'platform_version' => '7.1.2',
                 'board' => 'esp32s3-devkitc-1',
                 'board_mcu' => $boardMcu,
-                'flash_capacity_mb' => 16,
+                'flash_capacity_mb' => $flashCapacityMb,
                 'maximum_application_partition_bytes' => 3145728,
             ],
             FirmwarePartitionTableConfiguration::customCsv(self::PARTITION_CSV),
@@ -44,6 +45,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     private function generatePlatformIo(FirmwareGenerationConfiguration $configuration): string
     {
         $files = iterator_to_array(
@@ -66,6 +70,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         self::fail('The generator did not produce platformio.ini.');
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItGeneratesOnlyTheSelectedCatalogueFlags(): void
     {
         $platformIo = $this->generatePlatformIo(
@@ -82,6 +89,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         self::assertStringNotContainsString('    -DARDUINO_USB_MODE=0', $platformIo);
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItPreservesSystemManagedFlagsSeparatelyFromUserSelections(): void
     {
         $platformIo = $this->generatePlatformIo(
@@ -96,6 +106,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         self::assertStringContainsString('    -DCORE_DEBUG_LEVEL=3', $platformIo);
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItRejectsAFlagThatDoesNotMatchTheImmutableBoardMetadata(): void
     {
         $this->expectException(DomainException::class);
@@ -109,6 +122,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItRejectsAnAutomaticallyManagedFlagInTheUserSelection(): void
     {
         $this->expectException(DomainException::class);
@@ -119,6 +135,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItGeneratesManagedDefinesWithTheirExactValuePresence(): void
     {
         $platformIo = $this->generatePlatformIo(
@@ -146,6 +165,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItGeneratesCustomFlagsWithAndWithoutExplicitValues(): void
     {
         $platformIo = $this->generatePlatformIo(
@@ -167,6 +189,9 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
         self::assertStringNotContainsString('-DMY_FEATURE=', $platformIo);
     }
 
+    /**
+     * @throws \JsonException
+     */
     public function testItRejectsCustomFlagsThatConflictWithSelectedCatalogueFlags(): void
     {
         $this->expectException(DomainException::class);
@@ -178,6 +203,54 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
                 'esp32s3',
                 [
                     ['name' => 'CORE_DEBUG_LEVEL', 'has_value' => true, 'value' => '1'],
+                ],
+            ),
+        );
+    }
+
+    /**
+     * @throws \JsonException
+     */
+    public function testItDerivesTheManagedFlashSizeDefineFromImmutableConfiguration(): void
+    {
+        $platformIo = $this->generatePlatformIo(
+            $this->createConfiguration(
+                [],
+                'esp32s3',
+                [],
+                8,
+            ),
+        );
+
+        self::assertStringContainsString(
+            "    -DCONFIG_ESPTOOLPY_FLASHSIZE_8MB\n",
+            $platformIo,
+        );
+
+        self::assertStringNotContainsString(
+            'CONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+            $platformIo,
+        );
+    }
+
+    /**
+     * @throws \JsonException
+     */
+    public function testItRejectsCustomFlagsThatAttemptToOverrideManagedDefines(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('managed automatically by OmniESP');
+
+        $this->generatePlatformIo(
+            $this->createConfiguration(
+                [],
+                'esp32s3',
+                [
+                    [
+                        'name' => 'BOARD_HAS_PSRAM',
+                        'has_value' => true,
+                        'value' => '0',
+                    ],
                 ],
             ),
         );

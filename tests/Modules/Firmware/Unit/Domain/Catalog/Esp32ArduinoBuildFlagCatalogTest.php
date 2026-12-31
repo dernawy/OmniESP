@@ -340,4 +340,69 @@ final class Esp32ArduinoBuildFlagCatalogTest extends TestCase
             [],
         );
     }
+
+    public function testItRejectsCustomFlagsThatConflictWithAutomaticallyManagedDefines(): void
+    {
+        foreach ([
+                     'BOARD_HAS_PSRAM',
+                     'CONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+                     'CONFIG_LWIP_IPV4_NAPT',
+                     'CONFIG_LWIP_IP_FORWARD',
+                 ] as $name) {
+            try {
+                Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+                    [
+                        [
+                            'name' => $name,
+                            'has_value' => true,
+                            'value' => '1',
+                        ],
+                    ],
+                    [],
+                );
+
+                self::fail(sprintf('The managed define "%s" must be rejected.', $name));
+            } catch (DomainException $exception) {
+                self::assertStringContainsString(
+                    'managed automatically by OmniESP',
+                    $exception->getMessage(),
+                );
+            }
+        }
+    }
+
+    public function testItReservesTheCompleteFlashSizeDefineNamespace(): void
+    {
+        self::assertTrue(
+            Esp32ArduinoBuildFlagCatalog::isManagedDefineName(
+                'CONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+            ),
+        );
+
+        self::assertTrue(
+            Esp32ArduinoBuildFlagCatalog::isManagedDefineName(
+                'CONFIG_ESPTOOLPY_FLASHSIZE_128MB',
+            ),
+        );
+
+        self::assertFalse(
+            Esp32ArduinoBuildFlagCatalog::isManagedDefineName(
+                'CONFIG_ESPTOOLPY_FLASHMODE_DIO',
+            ),
+        );
+    }
+
+    public function testItGeneratesAllManagedArgumentsFromTheEffectiveFlashCapacity(): void
+    {
+        self::assertSame(
+            [
+                '-DBOARD_HAS_PSRAM',
+                '-mfix-esp32-psram-cache-issue',
+                '-DCONFIG_ESPTOOLPY_FLASHSIZE_8MB',
+                '-DCONFIG_LWIP_IPV4_NAPT=1',
+                '-DCONFIG_LWIP_IP_FORWARD=1',
+            ],
+            Esp32ArduinoBuildFlagCatalog::managedArguments(8),
+        );
+    }
 }
