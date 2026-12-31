@@ -1,4 +1,4 @@
-**Last updated: 2026-12-31 03:57 (Europe/Paris) --- AGENTS.md version 24**
+**Last updated: 2026-12-31 05:05 (Europe/Paris) --- AGENTS.md version 25**
 
 # OmniESP Project Instructions
 
@@ -934,24 +934,24 @@ the selected attempt.
 
 ### 13.3 Partition Table Management
 
--   [ ] **Step 3.1 --- Partition selection.** Support the platform/board
+-   [x] **Step 3.1 --- Partition selection.** Support the platform/board
     default, Huge Application preset, custom CSV upload, and visual
     partition editor.
 
--   [ ] **Step 3.2 --- Visual partition editor.** Support partition
+-   [x] **Step 3.2 --- Visual partition editor.** Support partition
     name, type, subtype, offset, size, and flags.
 
--   [ ] **Step 3.3 --- Shared parser and validation.** Uploaded CSV and
+-   [x] **Step 3.3 --- Shared parser and validation.** Uploaded CSV and
     visual editor must use the same underlying partition model, parser,
     and validator. Validate types/subtypes, offsets, sizes, alignment,
     overlaps, application partition requirements, and bounds against
     selected physical flash capacity.
 
--   [ ] **Step 3.4 --- Snapshot and artifact integration.** Include the
+-   [x] **Step 3.4 --- Snapshot and artifact integration.** Include the
     effective partition definition and normalized CSV in the immutable
     generation snapshot and generated firmware artifacts.
 
--   [ ] **Step 3.5 --- Partition CSV placement in build workspace.**
+-   [x] **Step 3.5 --- Partition CSV placement in build workspace.**
     Whenever `platformio.ini` contains
     `board_build.partitions = <filename>.csv`, the referenced CSV must
     exist in the generated PlatformIO project root, at the same
@@ -977,6 +977,53 @@ the selected attempt.
     currently queued or running. Its emptiness while idle is not itself
     a defect; verify the contents during an actual workspace
     preparation/build attempt.
+
+### 13.8 Phase 3 Progress — Partition Table Management
+
+**Phase 3 status: Completed (Sections 3.1–3.5).** The implementation,
+regression coverage, and user-reported test verification for partition
+selection, the visual editor, shared parsing/validation, immutable
+snapshot/artifact integration, and build-workspace CSV placement are
+complete.
+
+-   [x] Step 3.1 — Partition selection, including board default, Huge
+    Application, custom CSV upload, and visual-editor mode.
+-   [x] Step 3.2 — Visual partition editor with partition name, type,
+    subtype, offset, size, and flags.
+-   [x] Step 3.3 — Shared partition parser and server-side validation,
+    including alignment, overlap, application partition requirements,
+    and physical flash-capacity bounds.
+-   [x] Step 3.4 — Immutable generation snapshot and generated artifact
+    integration, including the normalized partition CSV and integrity
+    metadata.
+-   [x] Step 3.5 — Preserve the referenced partition CSV beside
+    `platformio.ini` through artifact storage, source materialization,
+    and build workspace preparation; validate the file before invoking
+    PlatformIO.
+
+**User-reported final regression verification (2026-12-31):**
+
+| Test suite | Tests | Assertions | Result |
+| --- | ---: | ---: | --- |
+| `FilesystemBuildWorkspaceTest` and `PlatformIoCompilerTest` | 17 | 31 | Passed; 1 skipped |
+| Complete `tests/Modules/Build` suite | 82 | 263 | Passed; 1 skipped |
+| Complete `tests/Modules/Firmware` suite | 292 | 1,613 | Passed; 2 skipped |
+
+All three reported runs completed with no failures or errors. Skipped tests
+remain recorded as skipped; they are not represented as executed or passed.
+These are user-reported local PHPUnit results.
+
+**Next implementation step:** Step 4.1 — Categories and search, under
+Section 13.4 Advanced Build Flags. The user approved the proposed design
+on 2026-12-31. Begin by inspecting the current source of truth and relevant
+implementation files. Provide a categorized, searchable build-flag
+catalogue with descriptions and compatibility information, filtered for
+the selected target/platform/framework/board. Keep this UI visually
+secondary or collapsed. Persist selections in the immutable configuration
+and generate the selected flags from that snapshot. Do not include custom
+flag authoring or custom name/value validation in Step 4.1; those belong
+to Steps 4.3 and 4.2 respectively. Keep automatically managed flag
+conflict handling within Step 4.4.
 
 ### 13.4 Advanced Build Flags
 
