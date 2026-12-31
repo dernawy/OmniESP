@@ -275,6 +275,70 @@ final class Esp32ArduinoBuildFlagCatalogTest extends TestCase
         );
     }
 
+    public function testItRejectsMalformedCustomFlagStructures(): void
+    {
+        $invalidFlags = [
+            [
+                'name' => 'VALID_NAME',
+                'has_value' => 'false',
+                'value' => null,
+            ],
+            [
+                'name' => 'VALID_NAME',
+                'has_value' => false,
+                'value' => '1',
+            ],
+            [
+                'name' => 'VALID_NAME',
+                'has_value' => true,
+                'value' => null,
+            ],
+            [
+                'name' => 'INVALID-NAME',
+                'has_value' => false,
+                'value' => null,
+            ],
+            [
+                'name' => 'VALID_NAME',
+                'has_value' => true,
+            ],
+        ];
+
+        foreach ($invalidFlags as $flag) {
+            try {
+                Esp32ArduinoBuildFlagCatalog::validateCustomFlags(
+                    [$flag],
+                    [],
+                );
+
+                self::fail('Malformed custom build flags must be rejected.');
+            } catch (DomainException $exception) {
+                self::assertNotSame('', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testItAcceptsMaximumDefineValueLengthAndRejectsLongerValues(): void
+    {
+        $maximumValue = str_repeat('A', 128);
+
+        self::assertSame(
+            '-DVALUE=' . $maximumValue,
+            Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+                'VALUE',
+                $maximumValue,
+            ),
+        );
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('The compiler define value is invalid.');
+
+        Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+            'VALUE',
+            str_repeat('A', 129),
+        );
+    }
+
     public function testItRejectsCustomFlagsThatConflictWithSelectedCatalogueFlags(): void
     {
         $this->expectException(DomainException::class);
