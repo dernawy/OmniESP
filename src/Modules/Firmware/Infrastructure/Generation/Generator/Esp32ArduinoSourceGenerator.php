@@ -54,13 +54,16 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
             $this->assertAudioLibrarySelected($snapshot);
         }
 
+        $platformVersion = $this->resolvePlatformVersion($configuration);
+        $flashCapacityMb = $this->resolveFlashCapacityMb($configuration);
+
+
         $projectConfiguration = [
-            'platform' => 'espressif32@7.1.2',
+            'platform' => 'espressif32@' . $platformVersion,
             'board' => $this->resolveBoard($configuration),
             'board_build.flash_mode' => 'dio',
             'board_build.f_flash' => '40000000L',
-            'board_build.flash_size' => '16MB',
-            'board_upload.maximum_size' => '16777216',
+            'board_build.flash_size' => $flashCapacityMb . 'MB',
             'board_build.partitions' => 'media_box_16MB.csv',
             'framework' => 'arduino',
             'monitor_speed' => 115200,
@@ -77,7 +80,7 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         $platformIo .= "build_flags =\n";
         $platformIo .= "    -DBOARD_HAS_PSRAM\n";
         $platformIo .= "    -mfix-esp32-psram-cache-issue\n";
-        $platformIo .= "    -DCONFIG_ESPTOOLPY_FLASHSIZE_16MB\n";
+        $platformIo .= sprintf("    -DCONFIG_ESPTOOLPY_FLASHSIZE_%dMB\n", $flashCapacityMb,);
         $platformIo .= "    -DCONFIG_LWIP_IPV4_NAPT=1\n";
         $platformIo .= "    -DCONFIG_LWIP_IP_FORWARD=1\n";
         $platformIo .= "    -Iinclude\n";
@@ -95,6 +98,7 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         $audioFeatureControllerSetup = $audioFeatureEnabled ? "    if (!OmniESP::Features::audioFeatureController().begin()) {\n" . "        Serial.println(\"Audio feature initialization failed.\");\n" . "    }\n" : '';
 
         $audioFeatureControllerUpdate = $audioFeatureEnabled ? "    OmniESP::Features::audioFeatureController().update();\n" : '';
+
 
         $mainSource = str_replace(
             [
@@ -540,6 +544,36 @@ CSV,
         }
 
         return $manifest;
+    }
+
+    /**
+     * Resolves the exact platform version captured in the immutable
+     * generation configuration.
+     */
+    private function resolvePlatformVersion(FirmwareGenerationConfiguration $configuration,): string {
+
+        $version = $configuration->options['platform_version'] ?? null;
+
+        if (!is_string($version) || preg_match('/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $version,) !== 1) {
+            throw new DomainException('The immutable firmware configuration does not contain a valid PlatformIO platform version.',);
+        }
+
+        return $version;
+    }
+
+    /**
+     * Resolves the physical flash capacity captured in the immutable
+     * generation configuration.
+     */
+    private function resolveFlashCapacityMb(FirmwareGenerationConfiguration $configuration,): int {
+
+        $capacity = $configuration->options['flash_capacity_mb'] ?? null;
+
+        if (!is_int($capacity) || !in_array($capacity, [2, 4, 8, 16, 32, 64, 128], true)) {
+            throw new DomainException('The immutable firmware configuration does not contain a supported physical flash capacity.',);
+        }
+
+        return $capacity;
     }
 
     /**

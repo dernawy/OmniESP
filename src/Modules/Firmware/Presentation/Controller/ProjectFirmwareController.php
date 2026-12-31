@@ -830,7 +830,9 @@ final class ProjectFirmwareController extends AbstractController
 
                 $boardId = trim((string) $request->request->get('board', ''),);
 
-                $this->assertSupportedPlatformBoard($platformVersion, $boardId,);
+                $boardMetadata = $this->assertSupportedPlatformBoard($platformVersion, $boardId);
+
+                $flashCapacityMb = $this->resolveFlashCapacityMb($request, $boardMetadata,);
 
                 $partitionTable = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId,);
 
@@ -845,6 +847,7 @@ final class ProjectFirmwareController extends AbstractController
                     [
                         'platform_version' => $platformVersion,
                         'board' => $boardId,
+                        'flash_capacity_mb' => $flashCapacityMb,
                         'build_environment' => $target->environment,
                     ],
                     $partitionTable,
@@ -1122,36 +1125,122 @@ final class ProjectFirmwareController extends AbstractController
     }
 
     /**
-    * @throws DomainException When the selected version or board is invalid.
-    * @throws RuntimeException When the Registry or catalog is unavailable.
-     * @throws InvalidArgumentException
+     * Resolves the effective physical flash capacity.
+     *
+     * The default is taken from the authoritative board JSON. The user may
+     * override it, but only with one of the supported physical capacities.
+     *
+     * @param array<string, mixed> $boardMetadata
      */
-    private function assertSupportedPlatformBoard(string $platformVersion, string $boardId,): void {
+    private function resolveFlashCapacityMb(Request $request, array $boardMetadata,): int {
 
-        if (preg_match('/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D', $platformVersion,) !== 1) {
-            throw new DomainException('Select a valid PlatformIO platform version.',);
+        $upload = $boardMetadata['upload'] ?? null;
+
+        if (!is_array($upload)) {
+            throw new DomainException(
+                'The selected board does not provide flash-capacity metadata.',
+            );
+        }
+
+        $boardFlashSize = $upload['flash_size'] ?? null;
+
+        if (
+            !is_string($boardFlashSize)
+            || preg_match('/^([0-9]+)\s*(?:MB|M)$/iD', trim($boardFlashSize), $matches) !== 1
+        ) {
+            throw new DomainException(
+                'The selected board does not provide a supported default flash capacity.',
+            );
+        }
+
+        $boardDefaultMb = (int) $matches[1];
+
+        $supportedCapacities = [2, 4, 8, 16, 32, 64, 128];
+
+        if (!in_array($boardDefaultMb, $supportedCapacities, true)) {
+            throw new DomainException(
+                'The selected board reports an unsupported default flash capacity.',
+            );
+        }
+
+        $submitted = trim((string) $request->request->get('flash_capacity_mb', ''));
+
+        // Non-JavaScript submissions may omit the field. In that case, use
+        // the verified board default rather than browser-provided metadata.
+        if ($submitted === '') {
+            return $boardDefaultMb;
+        }
+
+        if (preg_match('/^[0-9]+$/D', $submitted) !== 1) {
+            throw new DomainException(
+                'Enter a valid physical flash capacity in MB.',
+            );
+        }
+
+        $capacityMb = (int) $submitted;
+
+        if (!in_array($capacityMb, $supportedCapacities, true)) {
+            throw new DomainException(
+                'Choose a supported physical flash capacity: 2, 4, 8, 16, 32, 64, or 128 MB.',
+            );
+        }
+
+        return $capacityMb;
+    }
+
+    /**
+     * Returns authoritative board metadata from the exact selected platform
+     * version. Browser-submitted board metadata is never trusted.
+     *
+     * @return array<string, mixed>
+     */
+    private function assertSupportedPlatformBoard(string $platformVersion, string $boardId,): array {
+
+        if (preg_match(
+                '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D',
+                $platformVersion,
+            ) !== 1) {
+            throw new DomainException('Select a valid PlatformIO platform version.');
         }
 
         if (preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $boardId) !== 1) {
-            throw new DomainException('Select a valid PlatformIO board.',);
+            throw new DomainException('Select a valid PlatformIO board.');
         }
 
         $availableVersions = $this->platformIoRegistry->getAvailableVersions();
 
         if (!in_array($platformVersion, $availableVersions, true)) {
-            throw new DomainException('The selected PlatformIO platform version is no longer available. Refresh the version list and select an available version.',);
+            throw new DomainException(
+                'The selected PlatformIO platform version is no longer available. Refresh the version list and select an available version.',
+            );
         }
 
-        $boards = $this->platformIoBoardCatalog->getBoards($platformVersion, 'arduino',);
+        $boards = $this->platformIoBoardCatalog->getBoards(
+            $platformVersion,
+            'arduino',
+        );
 
         foreach ($boards as $board) {
-
-            if (($board['id'] ?? null) === $boardId) {
-                return;
+            if (($board['id'] ?? null) !== $boardId) {
+                continue;
             }
+
+            $metadata = $board['metadata'] ?? null;
+
+            if (!is_array($metadata)) {
+                throw new DomainException(
+                    'The selected board does not contain valid PlatformIO metadata.',
+                );
+            }
+
+            return $metadata;
         }
 
-        throw new DomainException(sprintf('Board "%s" is not available for PlatformIO version "%s" with the Arduino framework. Select a compatible board.', $boardId, $platformVersion,),);
+        throw new DomainException(sprintf(
+            'Board "%s" is not available for PlatformIO version "%s" with the Arduino framework. Select a compatible board.',
+            $boardId,
+            $platformVersion,
+        ));
     }
 
     private function getEditableProject(string $projectId): Project

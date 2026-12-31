@@ -101,6 +101,14 @@ for (const container of document.querySelectorAll(
         '[data-board-select]',
     );
 
+    const flashCapacitySelect = container.querySelector(
+        '[data-flash-capacity]',
+    );
+
+    const flashCapacityStatus = container.querySelector(
+        '[data-flash-capacity-status]',
+    );
+
     const boardIndicator = container.querySelector(
         '[data-board-indicator]',
     );
@@ -145,6 +153,8 @@ for (const container of document.querySelectorAll(
         || !partitionUpload
         || !partitionCsv
         || !partitionStatus
+        || !flashCapacitySelect
+        || !flashCapacityStatus
     ) {
         continue;
     }
@@ -269,6 +279,7 @@ for (const container of document.querySelectorAll(
         }
 
         updatePartitionSelection();
+        updateFlashCapacityFromSelectedBoard();
     }
 
     function applyProgressStage(stage) {
@@ -356,6 +367,65 @@ for (const container of document.querySelectorAll(
                  */
             }
         }
+    }
+
+    function updateFlashCapacityFromSelectedBoard() {
+        const selectedBoard = availableBoards.find(
+            (board) => board.id === boardSelect.value,
+        );
+
+        if (!selectedBoard) {
+            flashCapacitySelect.value = '';
+            flashCapacitySelect.disabled = true;
+
+            flashCapacityStatus.textContent =
+                'Select a board to retrieve its default physical flash capacity.';
+
+            return;
+        }
+
+        const flashSize = selectedBoard.metadata?.upload?.flash_size;
+
+        if (typeof flashSize !== 'string') {
+            flashCapacitySelect.value = '';
+            flashCapacitySelect.disabled = true;
+
+            flashCapacityStatus.textContent =
+                'The selected board does not provide a readable default flash capacity.';
+
+            return;
+        }
+
+        const match = flashSize.trim().match(/^([0-9]+)\s*(?:MB|M)$/i);
+
+        if (!match) {
+            flashCapacitySelect.value = '';
+            flashCapacitySelect.disabled = true;
+
+            flashCapacityStatus.textContent =
+                'The selected board reports an unsupported flash-capacity format.';
+
+            return;
+        }
+
+        const capacity = match[1];
+        const supportedCapacities = ['2', '4', '8', '16', '32', '64', '128'];
+
+        if (!supportedCapacities.includes(capacity)) {
+            flashCapacitySelect.value = '';
+            flashCapacitySelect.disabled = true;
+
+            flashCapacityStatus.textContent =
+                'The selected board reports an unsupported default flash capacity.';
+
+            return;
+        }
+
+        flashCapacitySelect.disabled = false;
+        flashCapacitySelect.value = capacity;
+
+        flashCapacityStatus.textContent =
+            `Board default: ${capacity} MB. You can select another supported physical capacity if your board has a custom flash configuration.`;
     }
 
     async function loadBoards(platformVersion) {
@@ -642,6 +712,7 @@ for (const container of document.querySelectorAll(
 
     boardSelect.addEventListener('change', () => {
         updatePartitionSelection();
+        updateFlashCapacityFromSelectedBoard();
     });
 
     const partitionEditor = container.closest('form')?.querySelector('[data-partition-editor]');

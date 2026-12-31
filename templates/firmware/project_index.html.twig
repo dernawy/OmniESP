@@ -223,6 +223,29 @@
                                             <span class="firmware-selector-visually-hidden" data-board-indicator-status role="status" aria-live="polite"></span>
                                         </div>
 
+                                        <div>
+                                            <label for="flash_capacity_mb_{{ firmware.id }}">
+                                                {{ 'Physical flash capacity (MB)'|trans }}
+                                            </label>
+
+                                            <select id="flash_capacity_mb_{{ firmware.id }}" name="flash_capacity_mb" required data-flash-capacity disabled>
+                                                <option value="">
+                                                    {{ 'Select a board first'|trans }}
+                                                </option>
+                                                <option value="2">2 MB</option>
+                                                <option value="4">4 MB</option>
+                                                <option value="8">8 MB</option>
+                                                <option value="16">16 MB</option>
+                                                <option value="32">32 MB</option>
+                                                <option value="64">64 MB</option>
+                                                <option value="128">128 MB</option>
+                                            </select>
+
+                                            <p data-flash-capacity-status role="status" aria-live="polite">
+                                                {{ 'Select a board to retrieve its default physical flash capacity.'|trans }}
+                                            </p>
+                                        </div>
+
                                         <p class="firmware-selector-status" data-selector-status role="status" aria-live="polite">
                                             {{ 'Retrieving available PlatformIO versions...'|trans }}
                                         </p>
@@ -260,13 +283,7 @@
                                                 {{ 'Partition CSV file'|trans }}
                                             </label>
 
-                                            <input
-                                                id="partition_csv_{{ firmware.id }}"
-                                                type="file"
-                                                name="partition_csv"
-                                                accept=".csv,text/csv"
-                                                data-partition-csv
-                                            >
+                                            <input id="partition_csv_{{ firmware.id }}" type="file" name="partition_csv" accept=".csv,text/csv" data-partition-csv>
 
                                             <p>
                                                 {{ 'Maximum file size: 128 KiB. Partition structure validation will be performed on the server.'|trans }}
@@ -301,12 +318,7 @@
                                                 {{ 'Add partition'|trans }}
                                             </button>
 
-                                            <input
-                                                type="hidden"
-                                                name="partition_visual_csv"
-                                                value=""
-                                                data-partition-visual-csv
-                                            >
+                                            <input type="hidden" name="partition_visual_csv" value="" data-partition-visual-csv>
 
                                             <p data-partition-editor-status role="status" aria-live="polite">
                                                 {{ 'Add at least one partition and complete its fields.'|trans }}

@@ -12,21 +12,15 @@ use PHPUnit\Framework\TestCase;
 
 final class Esp32ArduinoSourceGeneratorTest extends TestCase
 {
-    private function createConfiguration(
-        FirmwareTargetType $targetType = FirmwareTargetType::MCU,
-        string $platform = 'esp32',
-        string $target = 'esp32',
-        string $toolchain = 'platformio',
-        string $framework = 'arduino',
-        array $options = [],
-    ): FirmwareGenerationConfiguration {
+    private function createConfiguration(FirmwareTargetType $targetType = FirmwareTargetType::MCU, string $platform = 'esp32', string $target = 'esp32', string $toolchain = 'platformio', string $framework = 'arduino', array $options = [],): FirmwareGenerationConfiguration {
+
         return new FirmwareGenerationConfiguration(
             $targetType,
             $platform,
             $target,
             $toolchain,
             $framework,
-            $options,
+            array_merge(['platform_version' => '7.1.2', 'flash_capacity_mb' => 16,], $options,),
         );
     }
 
@@ -395,6 +389,95 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
             (new Esp32ArduinoSourceGenerator())->generate(
                 $this->createConfiguration(),
                 $snapshot,
+            ),
+        );
+    }
+
+    public function testItUsesTheExactPlatformVersionAndFlashCapacityFromConfiguration(): void
+    {
+        $generator = new Esp32ArduinoSourceGenerator();
+
+        $files = iterator_to_array(
+            $generator->generate(
+                $this->createConfiguration(
+                    options: [
+                        'platform_version' => '7.0.1',
+                        'flash_capacity_mb' => 4,
+                    ],
+                ),
+                $this->createSnapshot(),
+            ),
+        );
+
+        $platformIo = null;
+
+        foreach ($files as $file) {
+            if ($file->getPath() === 'platformio.ini') {
+                $platformIo = $file->getContent();
+                break;
+            }
+        }
+
+        self::assertIsString($platformIo);
+        self::assertStringContainsString(
+            'platform = espressif32@7.0.1',
+            $platformIo,
+        );
+        self::assertStringContainsString(
+            'board_build.flash_size = 4MB',
+            $platformIo,
+        );
+        self::assertStringContainsString(
+            '-DCONFIG_ESPTOOLPY_FLASHSIZE_4MB',
+            $platformIo,
+        );
+        self::assertStringNotContainsString(
+            'board_upload.maximum_size = 16777216',
+            $platformIo,
+        );
+    }
+
+    public function testItRejectsMissingFlashCapacity(): void
+    {
+        $configuration = new FirmwareGenerationConfiguration(
+            FirmwareTargetType::MCU,
+            'esp32',
+            'esp32',
+            'platformio',
+            'arduino',
+            [
+                'platform_version' => '7.1.2',
+            ],
+        );
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage(
+            'does not contain a supported physical flash capacity',
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
+    public function testItRejectsAnInvalidPlatformVersion(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage(
+            'does not contain a valid PlatformIO platform version',
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $this->createConfiguration(
+                    options: [
+                        'platform_version' => 'latest',
+                    ],
+                ),
+                $this->createSnapshot(),
             ),
         );
     }
