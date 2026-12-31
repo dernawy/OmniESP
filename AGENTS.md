@@ -1,4 +1,4 @@
-**Last updated: 2026-12-30 23:55 (Europe/Paris) --- AGENTS.md version 23**
+**Last updated: 2026-12-31 03:57 (Europe/Paris) --- AGENTS.md version 24**
 
 # OmniESP Project Instructions
 
@@ -17,6 +17,7 @@
 -   Always identify the exact file path and explain where a replacement
     belongs.
 -   Avoid regenerating files that do not need changes.
+-   The assistant is responsible for authoring and updating all tests required by an implementation. Never ask the user to create, write, or modify tests. Provide complete test code or exact complete test-file/method replacements alongside implementation changes. The user runs the supplied test commands and reports the results; the assistant handles test design, coverage, and corrections.
 
 ## 2. Project Architecture
 
