@@ -249,21 +249,69 @@
                                                 <option value="custom_csv">
                                                     {{ 'Upload custom CSV'|trans }}
                                                 </option>
+                                                <option value="visual">
+                                                    {{ 'Visual partition editor'|trans }}
+                                                </option>
                                             </select>
                                         </div>
 
                                         <div data-partition-upload hidden>
-
                                             <label for="partition_csv_{{ firmware.id }}">
                                                 {{ 'Partition CSV file'|trans }}
                                             </label>
 
-                                            <input id="partition_csv_{{ firmware.id }}" type="file" name="partition_csv" accept=".csv,text/csv" data-partition-csv>
+                                            <input
+                                                id="partition_csv_{{ firmware.id }}"
+                                                type="file"
+                                                name="partition_csv"
+                                                accept=".csv,text/csv"
+                                                data-partition-csv
+                                            >
 
                                             <p>
                                                 {{ 'Maximum file size: 128 KiB. Partition structure validation will be performed on the server.'|trans }}
                                             </p>
                                         </div>
+
+                                        <section class="firmware-partition-editor" data-partition-editor hidden>
+                                            <h6>{{ 'Partition layout editor'|trans }}</h6>
+
+                                            <p>
+                                                {{ 'Add and arrange partition rows. Automatic offsets are left blank in the CSV for the partition-table tool to calculate.'|trans }}
+                                            </p>
+
+                                            <div class="firmware-partition-editor__table-wrapper">
+                                                <table class="firmware-partition-editor__table">
+                                                    <thead>
+                                                    <tr>
+                                                        <th>{{ 'Name'|trans }}</th>
+                                                        <th>{{ 'Type'|trans }}</th>
+                                                        <th>{{ 'Subtype'|trans }}</th>
+                                                        <th>{{ 'Offset'|trans }}</th>
+                                                        <th>{{ 'Size'|trans }}</th>
+                                                        <th>{{ 'Flags'|trans }}</th>
+                                                        <th>{{ 'Actions'|trans }}</th>
+                                                    </tr>
+                                                    </thead>
+                                                    <tbody data-partition-rows></tbody>
+                                                </table>
+                                            </div>
+
+                                            <button type="button" class="firmware-partition-editor__add" data-partition-add>
+                                                {{ 'Add partition'|trans }}
+                                            </button>
+
+                                            <input
+                                                type="hidden"
+                                                name="partition_visual_csv"
+                                                value=""
+                                                data-partition-visual-csv
+                                            >
+
+                                            <p data-partition-editor-status role="status" aria-live="polite">
+                                                {{ 'Add at least one partition and complete its fields.'|trans }}
+                                            </p>
+                                        </section>
 
                                         <p data-partition-status role="status" aria-live="polite">
                                             {{ 'Select a platform version and board to retrieve the available partition tables.'|trans }}

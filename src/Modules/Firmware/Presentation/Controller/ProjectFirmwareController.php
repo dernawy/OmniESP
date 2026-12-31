@@ -1103,6 +1103,21 @@ final class ProjectFirmwareController extends AbstractController
             return FirmwarePartitionTableConfiguration::customCsv($content, $filename,);
         }
 
+        if ($mode === 'visual') {
+
+            $content = $request->request->get('partition_visual_csv');
+
+            if (!is_string($content) || trim($content) === '') {
+                throw new DomainException('Add and complete at least one partition in the visual editor.',);
+            }
+
+            if (strlen($content) > FirmwarePartitionTableConfiguration::MAX_CSV_BYTES || str_contains($content, "\0") || preg_match('//u', $content) !== 1) {
+                throw new DomainException('The visual partition table is invalid or exceeds the 128 KiB limit.',);
+            }
+
+            return FirmwarePartitionTableConfiguration::visualEditor($content);
+        }
+
         throw new DomainException('Select a supported partition table option.');
     }
 

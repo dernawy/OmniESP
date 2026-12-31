@@ -25,6 +25,7 @@ import './styles/modules/admin/device/device-form.css';
 import './styles/modules/admin/device/device-detail.css';
 import './styles/modules/library/library-workspace.css';
 import './styles/modules/firmware/firmware.css';
+import './controllers/modules/firmware/partition-table-editor.js';
 import './styles/modules/build/build-monitor.css';
 
 import './controllers/modules/firmware/firmware-progress.js';

@@ -644,16 +644,34 @@ for (const container of document.querySelectorAll(
         updatePartitionSelection();
     });
 
-    partitionMode.addEventListener('change', () => {
+    const partitionEditor = container.closest('form')?.querySelector('[data-partition-editor]');
+
+    function updatePartitionModeVisibility() {
+
         const customSelected = partitionMode.value === 'custom_csv';
+        const visualSelected = partitionMode.value === 'visual';
 
         partitionUpload.hidden = !customSelected;
         partitionCsv.required = customSelected;
 
-        partitionStatus.textContent = customSelected
-            ? 'Upload a CSV file. Its size, encoding, and checksum will be checked before saving.'
-            : 'The selected partition preset will be retrieved and verified on the server.';
-    });
+        if (partitionEditor) {
+            partitionEditor.hidden = !visualSelected;
+        }
+
+        if (customSelected) {
+            partitionStatus.textContent =
+                'Upload a CSV file. Its size, encoding, and checksum will be checked before saving.';
+        } else if (visualSelected) {
+            partitionStatus.textContent =
+                'Design the partition rows in the visual editor. The generated CSV will be stored with this firmware configuration.';
+        } else {
+            partitionStatus.textContent =
+                'The selected partition preset will be retrieved and verified on the server.';
+        }
+    }
+
+    partitionMode.addEventListener('change', updatePartitionModeVisibility);
+    updatePartitionModeVisibility();
 
     loadVersions();
 }

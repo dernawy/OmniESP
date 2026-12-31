@@ -115,4 +115,29 @@ final class FirmwarePartitionTableConfigurationTest extends TestCase
             FirmwarePartitionTableConfiguration::visualEditor($content)->mode,
         );
     }
+
+    public function testItPreservesTheExactVisualEditorCsvAcrossSerialization(): void
+    {
+        $content = implode("\n", [
+            '# Name, Type, SubType, Offset, Size, Flags',
+            'nvs,data,nvs,0x9000,20K,',
+            'app0,app,factory,,3M,',
+            '',
+        ]);
+
+        $configuration = FirmwarePartitionTableConfiguration::visualEditor(
+            $content,
+        );
+
+        self::assertSame('visual', $configuration->mode);
+        self::assertSame($content, $configuration->content);
+        self::assertSame('visual-editor.csv', $configuration->sourceFilename);
+        self::assertSame(hash('sha256', $content), $configuration->sha256);
+
+        $restored = FirmwarePartitionTableConfiguration::fromArray(
+            $configuration->toArray(),
+        );
+
+        self::assertSame($configuration->toArray(), $restored->toArray());
+    }
 }

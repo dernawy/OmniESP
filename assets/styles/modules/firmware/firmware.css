@@ -550,3 +550,86 @@
         border-right-color: currentColor;
     }
 }
+
+/* Visual partition-table editor */
+
+.firmware-partition-editor {
+    display: grid;
+    gap: 0.85rem;
+    min-width: 0;
+    padding: 1rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+}
+
+.firmware-partition-editor[hidden] {
+    display: none;
+}
+
+.firmware-partition-editor h6 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.firmware-partition-editor > p {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.firmware-partition-editor__table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.firmware-partition-editor__table {
+    min-width: 900px;
+}
+
+.firmware-partition-editor__table th,
+.firmware-partition-editor__table td {
+    padding: 0.5rem;
+}
+
+.firmware-partition-editor__table input,
+.firmware-partition-editor__table select {
+    min-width: 5rem;
+    min-height: 2.4rem;
+    padding: 0.4rem 0.5rem;
+}
+
+.firmware-partition-editor__table td:nth-child(1) input {
+    min-width: 7rem;
+}
+
+.firmware-partition-editor__table td:nth-child(4) input {
+    min-width: 7rem;
+}
+
+.firmware-partition-editor__table td:nth-child(5) input {
+    width: 5rem;
+    min-width: 5rem;
+}
+
+.firmware-partition-editor__table td:nth-child(6) input {
+    min-width: 7rem;
+}
+
+.firmware-partition-editor__actions {
+    white-space: nowrap;
+}
+
+.firmware-partition-editor__actions button {
+    min-height: 2.2rem;
+    margin: 0.1rem;
+    padding: 0.35rem 0.55rem;
+}
+
+.firmware-partition-editor__add {
+    justify-self: start;
+}
+
+.firmware-partition-editor [data-partition-editor-status][role="alert"] {
+    color: var(--color-danger, #a12622);
+}
