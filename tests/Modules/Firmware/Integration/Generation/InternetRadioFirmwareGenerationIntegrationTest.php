@@ -71,6 +71,9 @@ final class InternetRadioFirmwareGenerationIntegrationTest extends TestCase
                 'platform_version' => '7.1.2',
                 'flash_capacity_mb' => 16,
                 'maximum_application_partition_bytes' => 6291456,
+                'flash_mode' => 'dio',
+                'flash_frequency' => '40000000L',
+                'monitor_speed' => 115200,
             ],
             FirmwarePartitionTableConfiguration::customCsv(
                 self::PARTITION_CSV,
