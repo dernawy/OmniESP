@@ -457,7 +457,7 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
     }
 
-    public function testVisualPartitionEditorCsvIsAcceptedThroughTheExistingConfigurationResolver(): void
+    public function testVisualPartitionEditorCsvIsValidatedAndNormalizedThroughTheExistingConfigurationResolver(): void
     {
         $source = file_get_contents(
             dirname((new \ReflectionClass(ProjectFirmwareController::class))->getFileName())
@@ -465,20 +465,39 @@ final class ProjectFirmwareControllerTest extends TestCase
         );
 
         self::assertIsString($source);
+
         self::assertStringContainsString(
-            "if (\$mode === 'visual')",
+            "elseif (\$mode === 'visual')",
             $source,
         );
+
         self::assertStringContainsString(
             "\$request->request->get('partition_visual_csv')",
             $source,
         );
+
         self::assertStringContainsString(
-            'FirmwarePartitionTableConfiguration::visualEditor($content)',
+            '$this->partitionTableValidator->validate($content, $flashCapacityMb',
             $source,
         );
+
+        self::assertStringContainsString(
+            "\$normalizedCsv = \$validated['normalizedCsv']",
+            $source,
+        );
+
+        self::assertStringContainsString(
+            'FirmwarePartitionTableConfiguration::visualEditor($normalizedCsv',
+            $source,
+        );
+
         self::assertStringContainsString(
             'FirmwarePartitionTableConfiguration::MAX_CSV_BYTES',
+            $source,
+        );
+
+        self::assertStringContainsString(
+            "\$validated['maximumApplicationPartitionBytes']",
             $source,
         );
     }
