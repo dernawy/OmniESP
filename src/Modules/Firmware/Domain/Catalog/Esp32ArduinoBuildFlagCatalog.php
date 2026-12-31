@@ -166,6 +166,27 @@ final class Esp32ArduinoBuildFlagCatalog
     }
 
     /**
+     * Builds an exact compiler define argument.
+     *
+     * A null value means that no equals sign or value is supplied.
+     * An empty string is different: it produces an explicit empty value.
+     *
+     * @throws DomainException When the define name or value is invalid.
+     */
+    public static function compilerDefineArgument(string $name, ?string $value = null,): string {
+
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,127}$/D', $name) !== 1) {
+            throw new DomainException('The compiler define name is invalid.');
+        }
+
+        if ($value !== null && (strlen($value) > 128 || preg_match('/^[A-Za-z0-9_.+-]*$/D', $value) !== 1)) {
+            throw new DomainException('The compiler define value is invalid.');
+        }
+
+        return '-D' . $name . ($value === null ? '' : '=' . $value);
+    }
+
+    /**
      * Validate the browser-submitted selection against authoritative board
      * metadata and return a canonical list of flag identifiers.
      *

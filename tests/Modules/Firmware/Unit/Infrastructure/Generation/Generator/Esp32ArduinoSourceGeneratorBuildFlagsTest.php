@@ -116,4 +116,31 @@ final class Esp32ArduinoSourceGeneratorBuildFlagsTest extends TestCase
             $this->createConfiguration(['managed_board_has_psram']),
         );
     }
+
+    public function testItGeneratesManagedDefinesWithTheirExactValuePresence(): void
+    {
+        $platformIo = $this->generatePlatformIo(
+            $this->createConfiguration(),
+        );
+
+        self::assertStringContainsString(
+            "    -DCONFIG_ESPTOOLPY_FLASHSIZE_16MB\n",
+            $platformIo,
+        );
+
+        self::assertStringNotContainsString(
+            '-DCONFIG_ESPTOOLPY_FLASHSIZE_16MB=1',
+            $platformIo,
+        );
+
+        self::assertStringContainsString(
+            "    -DCONFIG_LWIP_IP_FORWARD=1\n",
+            $platformIo,
+        );
+
+        self::assertStringContainsString(
+            "    -DCONFIG_LWIP_IPV4_NAPT=1\n",
+            $platformIo,
+        );
+    }
 }

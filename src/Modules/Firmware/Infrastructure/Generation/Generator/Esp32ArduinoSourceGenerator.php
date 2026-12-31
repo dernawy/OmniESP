@@ -93,11 +93,16 @@ final readonly class Esp32ArduinoSourceGenerator implements FirmwareTargetSource
         }
 
         $platformIo .= "build_flags =\n";
-        $platformIo .= "    -DBOARD_HAS_PSRAM\n";
+
+        $platformIo .= '    ' . Esp32ArduinoBuildFlagCatalog::compilerDefineArgument('BOARD_HAS_PSRAM',) . "\n";
+
         $platformIo .= "    -mfix-esp32-psram-cache-issue\n";
-        $platformIo .= sprintf("    -DCONFIG_ESPTOOLPY_FLASHSIZE_%dMB\n", $flashCapacityMb,);
-        $platformIo .= "    -DCONFIG_LWIP_IPV4_NAPT=1\n";
-        $platformIo .= "    -DCONFIG_LWIP_IP_FORWARD=1\n";
+
+        $platformIo .= '    ' . Esp32ArduinoBuildFlagCatalog::compilerDefineArgument('CONFIG_ESPTOOLPY_FLASHSIZE_' . $flashCapacityMb . 'MB',) . "\n";
+
+        $platformIo .= '    ' . Esp32ArduinoBuildFlagCatalog::compilerDefineArgument('CONFIG_LWIP_IPV4_NAPT', '1',) . "\n";
+
+        $platformIo .= '    ' . Esp32ArduinoBuildFlagCatalog::compilerDefineArgument('CONFIG_LWIP_IP_FORWARD', '1',) . "\n";
 
         $boardMcu = $configuration->options['board_mcu'] ?? null;
         $boardMcu = is_string($boardMcu) ? $boardMcu : null;

@@ -172,4 +172,52 @@ final class Esp32ArduinoBuildFlagCatalogTest extends TestCase
             ),
         );
     }
+
+    public function testItPreservesCompilerDefinesWithAndWithoutExplicitValues(): void
+    {
+        self::assertSame(
+            '-DCONFIG_LWIP_IP_FORWARD=1',
+            Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+                'CONFIG_LWIP_IP_FORWARD',
+                '1',
+            ),
+        );
+
+        self::assertSame(
+            '-DCONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+            Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+                'CONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+            ),
+        );
+
+        self::assertSame(
+            '-DNAME=',
+            Esp32ArduinoBuildFlagCatalog::compilerDefineArgument('NAME', ''),
+        );
+    }
+
+    public function testItRejectsInvalidCompilerDefineNamesAndValues(): void
+    {
+        try {
+            Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+                'INVALID-NAME',
+                '1',
+            );
+
+            self::fail('Invalid compiler define names must be rejected.');
+        } catch (DomainException $exception) {
+            self::assertSame(
+                'The compiler define name is invalid.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('The compiler define value is invalid.');
+
+        Esp32ArduinoBuildFlagCatalog::compilerDefineArgument(
+            'VALID_NAME',
+            "1\n-DINJECTED=1",
+        );
+    }
 }
