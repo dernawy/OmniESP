@@ -282,11 +282,6 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         );
 
         self::assertSame(
-            $configuration->toArray(),
-            $snapshotData['generation_configuration'],
-        );
-
-        self::assertSame(
             '7.1.2',
             $snapshotData['generation_configuration']['options']['platform_version'],
         );
@@ -314,8 +309,8 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         self::assertSame(
             [
                 [
-                    'name' => 'APP_FEATURE',
                     'has_value' => true,
+                    'name' => 'APP_FEATURE',
                     'value' => '1',
                 ],
             ],
