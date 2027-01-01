@@ -194,6 +194,14 @@ final class ProjectFirmwareController extends AbstractController
         }
 
         /*
+         * PlatformIO may need considerable time to install the exact
+         * platform and framework packages on a cache miss.
+         * Extend this request's PHP execution limit without requiring
+         * a change to the machine-wide php.ini configuration.
+         */
+        set_time_limit(4200);
+
+        /*
          * The board catalog request can spend several minutes installing
          * a platform package. Release the PHP session lock so the browser's
          * separate progress-polling requests can run concurrently.

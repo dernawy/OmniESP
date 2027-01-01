@@ -72,6 +72,11 @@ final class PlatformIoCorePackageInstallerTest extends TestCase
             'platformio/espressif32@7.0.1',
             implode(' ', $runner->commands[0]),
         );
+        self::assertSame(
+            4200,
+            $runner->timeouts[0],
+            'PlatformIO installation must receive the approved 4,200-second timeout.',
+        );
 
         self::assertContains('--skip-dependencies', $runner->commands[0]);
         self::assertContains('--global', $runner->commands[0]);
@@ -246,7 +251,7 @@ final class PlatformIoCorePackageInstallerTest extends TestCase
             cpuLimit: 2.0,
             memoryLimit: '2g',
             processLimit: 512,
-            installationTimeoutSeconds: 600,
+            installationTimeoutSeconds: 4200,
             temporaryStorageRoot: $this->temporaryRoot,
         );
     }
@@ -282,6 +287,9 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
     /** @var list<list<string>> */
     public array $commands = [];
 
+    /** @var list<int> */
+    public array $timeouts = [];
+
     public ?string $storageDirectory = null;
 
     public function __construct(
@@ -295,11 +303,11 @@ final class FakePlatformIoProcessRunner implements PlatformIoProcessRunnerInterf
     /**
      * @throws \JsonException
      */
-    public function run(
-        array $command,
-        int $timeoutSeconds,
-    ): PlatformIoProcessResult {
+    public function run(array $command, int $timeoutSeconds,): PlatformIoProcessResult {
+
         $this->commands[] = $command;
+
+        $this->timeouts[] = $timeoutSeconds;
 
         if (($command[1] ?? null) === 'rm') {
             return new PlatformIoProcessResult(0);

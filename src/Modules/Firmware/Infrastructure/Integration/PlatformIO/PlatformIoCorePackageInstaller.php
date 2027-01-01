@@ -31,7 +31,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         private float $cpuLimit = 2.0,
         private string $memoryLimit = '2g',
         private int $processLimit = 512,
-        private int $installationTimeoutSeconds = 600,
+        private int $installationTimeoutSeconds = 4200,
         private ?string $temporaryStorageRoot = null,
     ) {
         if (trim($this->dockerBinaryPath) === '' || trim($this->image) === '') {
@@ -50,7 +50,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             throw new RuntimeException('PlatformIO Docker process limit is invalid.');
         }
 
-        if ($this->installationTimeoutSeconds < 30 || $this->installationTimeoutSeconds > 1800) {
+        if ($this->installationTimeoutSeconds < 30 || $this->installationTimeoutSeconds > 4200) {
             throw new RuntimeException('PlatformIO installation timeout is invalid.');
         }
     }
