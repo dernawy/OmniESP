@@ -605,21 +605,18 @@ final class ProjectFirmwareControllerTest extends TestCase
 
     public function testMonitorSpeedResolutionDoesNotUsePlatformIoUploadSpeed(): void
     {
-        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
-        $method = $reflection->getMethod('resolveMonitorSpeed');
-
-        $source = file_get_contents($reflection->getFileName());
-
-        self::assertIsString($source);
+        $source = $this->getControllerMethodSource('resolveMonitorSpeed');
 
         self::assertStringContainsString(
-            'The selected board does not provide a monitor-speed default.',
+            'monitor_speed',
             $source,
+            'Monitor speed must be resolved from explicit monitor-speed metadata.',
         );
 
         self::assertStringNotContainsString(
-            "['upload']['speed']",
+            "['upload']",
             $source,
+            'PlatformIO upload settings must never be used as serial monitor speed.',
         );
     }
 
