@@ -562,6 +562,26 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
         );
     }
 
+    /**
+     * @throws \JsonException
+     */
+    public function testItRejectsMissingFlashFrequency(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('supported flash frequency');
+
+        $configuration = $this->createConfiguration(
+            options: ['flash_frequency' => null],
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
     public function testItRejectsUnsupportedFlashFrequency(): void
     {
         $this->expectException(\DomainException::class);
@@ -569,6 +589,26 @@ final class Esp32ArduinoSourceGeneratorTest extends TestCase
 
         $configuration = $this->createConfiguration(
             options: ['flash_frequency' => '12345678L'],
+        );
+
+        iterator_to_array(
+            (new Esp32ArduinoSourceGenerator())->generate(
+                $configuration,
+                $this->createSnapshot(),
+            ),
+        );
+    }
+
+    /**
+     * @throws \JsonException
+     */
+    public function testItRejectsMissingMonitorSpeed(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('serial monitor speed');
+
+        $configuration = $this->createConfiguration(
+            options: ['monitor_speed' => null],
         );
 
         iterator_to_array(

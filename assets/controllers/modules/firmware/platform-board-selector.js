@@ -108,6 +108,10 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
         '[data-flash-capacity-status]',
     );
 
+    const flashModeSelect = container.querySelector('[data-flash-mode]');
+    const flashFrequencySelect = container.querySelector('[data-flash-frequency]');
+    const monitorSpeedSelect = container.querySelector('[data-monitor-speed]');
+
     const boardIndicator = container.querySelector(
         '[data-board-indicator]',
     );
@@ -155,6 +159,9 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
         || !partitionCsv
         || !partitionStatus
         || !flashCapacitySelect
+        || !flashModeSelect
+        || !flashFrequencySelect
+        || !monitorSpeedSelect
         || !flashCapacityStatus
     ) {
         continue;
@@ -418,6 +425,86 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
 
         flashCapacityStatus.textContent =
             `Board default: ${capacity} MB. You can select another supported physical capacity if your board has a custom flash configuration.`;
+    }
+
+    function updateBuildSettingsFromSelectedBoard() {
+        const selectedBoard = availableBoards.find(
+            (board) => board.id === boardSelect.value,
+        );
+
+        const build = selectedBoard?.metadata?.build;
+
+        if (!selectedBoard || !build || typeof build !== 'object') {
+            flashModeSelect.value = '';
+            flashFrequencySelect.value = '';
+            monitorSpeedSelect.value = '';
+
+            return;
+        }
+
+        const supportedFlashModes = ['qio', 'qout', 'dio', 'dout'];
+        const supportedFlashFrequencies = [
+            '80000000L',
+            '40000000L',
+            '26000000L',
+            '20000000L',
+        ];
+
+        const boardFlashMode = typeof build.flash_mode === 'string'
+            ? build.flash_mode.trim().toLowerCase()
+            : '';
+
+        const boardFlashFrequency = typeof build.f_flash === 'string'
+            ? build.f_flash.trim()
+            : '';
+
+        flashModeSelect.value = supportedFlashModes.includes(boardFlashMode)
+            ? boardFlashMode
+            : '';
+
+        flashFrequencySelect.value = supportedFlashFrequencies.includes(boardFlashFrequency)
+            ? boardFlashFrequency
+            : '';
+
+        const rawMonitorSpeed =
+            selectedBoard.metadata.monitor_speed
+            ?? build.monitor_speed
+            ?? null;
+
+        const monitorSpeed = typeof rawMonitorSpeed === 'number'
+            ? rawMonitorSpeed
+            : (
+                typeof rawMonitorSpeed === 'string'
+                && /^[0-9]+$/.test(rawMonitorSpeed.trim())
+                    ? Number(rawMonitorSpeed.trim())
+                    : null
+            );
+
+        monitorSpeedSelect.value = '';
+
+        if (
+            Number.isInteger(monitorSpeed)
+            && monitorSpeed >= 300
+            && monitorSpeed <= 5000000
+        ) {
+            const value = String(monitorSpeed);
+
+            let option = Array.from(monitorSpeedSelect.options).find(
+                (candidate) => candidate.value === value,
+            );
+
+            if (!option) {
+                option = createOption(
+                    value,
+                    `${value} baud (board default)`,
+                );
+
+                option.dataset.boardDefault = 'true';
+                monitorSpeedSelect.appendChild(option);
+            }
+
+            monitorSpeedSelect.value = value;
+        }
     }
 
     function notifySelectedBoard() {
@@ -714,6 +801,7 @@ for (const container of document.querySelectorAll('[data-platform-board-selector
     boardSelect.addEventListener('change', () => {
         updatePartitionSelection();
         updateFlashCapacityFromSelectedBoard();
+        updateBuildSettingsFromSelectedBoard();
         notifySelectedBoard();
     });
 

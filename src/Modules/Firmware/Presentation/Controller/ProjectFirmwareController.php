@@ -883,6 +883,10 @@ final class ProjectFirmwareController extends AbstractController
 
                 $flashCapacityMb = $this->resolveFlashCapacityMb($request, $boardMetadata,);
 
+                $flashMode = $this->resolveFlashMode($request, $boardMetadata);
+                $flashFrequency = $this->resolveFlashFrequency($request, $boardMetadata);
+                $monitorSpeed = $this->resolveMonitorSpeed($request, $boardMetadata);
+
                 $partitionValidation = $this->resolvePartitionTableConfiguration($request, $platformVersion, $boardId, $flashCapacityMb,);
 
                 $partitionTable = $partitionValidation['configuration'];
@@ -900,6 +904,9 @@ final class ProjectFirmwareController extends AbstractController
                         'board' => $boardId,
                         'board_mcu' => $boardMcu,
                         'flash_capacity_mb' => $flashCapacityMb,
+                        'flash_mode' => $flashMode,
+                        'flash_frequency' => $flashFrequency,
+                        'monitor_speed' => $monitorSpeed,
                         'maximum_application_partition_bytes' => $partitionValidation['maximumApplicationPartitionBytes'],
                         'build_environment' => $target->environment,
                     ],
@@ -1276,6 +1283,134 @@ final class ProjectFirmwareController extends AbstractController
         }
 
         return $capacityMb;
+    }
+
+    /**
+     * Resolves the selected flash mode against the supported generator values.
+     *
+     * The exact selected board metadata provides the initial default.
+     * A valid user override is permitted.
+     *
+     * @param array<string, mixed> $boardMetadata
+     */
+    private function resolveFlashMode(Request $request, array $boardMetadata): string
+    {
+        $build = $boardMetadata['build'] ?? [];
+        $boardDefault = is_array($build) ? ($build['flash_mode'] ?? null) : null;
+
+        $submitted = $request->request->get('flash_mode');
+
+        if ($submitted !== null && !is_string($submitted)) {
+            throw new DomainException('The submitted flash mode is invalid.');
+        }
+
+        $mode = trim($submitted ?? '');
+
+        if ($mode === '') {
+            $mode = is_string($boardDefault)
+                ? strtolower(trim($boardDefault))
+                : '';
+        }
+
+        if (!in_array($mode, ['qio', 'qout', 'dio', 'dout'], true)) {
+            throw new DomainException(
+                'Select a supported flash mode: QIO, QOUT, DIO, or DOUT.',
+            );
+        }
+
+        return $mode;
+    }
+
+    /**
+     * Resolves the selected flash frequency against the supported generator values.
+     *
+     * The exact selected board metadata provides the initial default.
+     * A valid user override is permitted.
+     *
+     * @param array<string, mixed> $boardMetadata
+     */
+    private function resolveFlashFrequency(Request $request, array $boardMetadata): string
+    {
+        $build = $boardMetadata['build'] ?? [];
+        $boardDefault = is_array($build) ? ($build['f_flash'] ?? null) : null;
+
+        $submitted = $request->request->get('flash_frequency');
+
+        if ($submitted !== null && !is_string($submitted)) {
+            throw new DomainException('The submitted flash frequency is invalid.');
+        }
+
+        $frequency = trim($submitted ?? '');
+
+        if ($frequency === '') {
+            $frequency = is_string($boardDefault)
+                ? trim($boardDefault)
+                : '';
+        }
+
+        if (!in_array(
+            $frequency,
+            ['80000000L', '40000000L', '26000000L', '20000000L'],
+            true,
+        )) {
+            throw new DomainException(
+                'Select a supported flash frequency: 80, 40, 26, or 20 MHz.',
+            );
+        }
+
+        return $frequency;
+    }
+
+    /**
+     * Resolves the serial monitor speed.
+     *
+     * A board default is used only when explicitly available in its metadata.
+     * PlatformIO upload.speed is deliberately not treated as monitor speed.
+     *
+     * @param array<string, mixed> $boardMetadata
+     */
+    private function resolveMonitorSpeed(Request $request, array $boardMetadata): int
+    {
+        $build = $boardMetadata['build'] ?? [];
+
+        $boardDefault = $boardMetadata['monitor_speed']
+            ?? (is_array($build) ? ($build['monitor_speed'] ?? null) : null);
+
+        $submitted = $request->request->get('monitor_speed');
+
+        if (
+            $submitted !== null
+            && !is_string($submitted)
+            && !is_int($submitted)
+        ) {
+            throw new DomainException('The submitted serial monitor speed is invalid.');
+        }
+
+        $value = $submitted !== null ? trim((string) $submitted) : '';
+
+        if ($value === '') {
+            if (!is_string($boardDefault) && !is_int($boardDefault)) {
+                throw new DomainException(
+                    'Select a serial monitor speed because the selected board does not provide a monitor-speed default.',
+                );
+            }
+
+            $value = trim((string) $boardDefault);
+        }
+
+        if (preg_match('/^[0-9]{1,7}$/D', $value) !== 1) {
+            throw new DomainException('Enter a valid serial monitor speed.');
+        }
+
+        $speed = (int) $value;
+
+        if ($speed < 300 || $speed > 5_000_000) {
+            throw new DomainException(
+                'The serial monitor speed must be between 300 and 5,000,000 baud.',
+            );
+        }
+
+        return $speed;
     }
 
     /**

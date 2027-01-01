@@ -563,6 +563,66 @@ final class ProjectFirmwareControllerTest extends TestCase
         self::assertStringContainsString('role="status" aria-live="polite"', $form);
     }
 
+    public function testGenerationQueueFormContainsFlashModeFrequencyAndMonitorSpeedControls(): void
+    {
+        $template = $this->getFirmwareTemplateSource('project_index.html.twig');
+
+        foreach ([
+                     'name="flash_mode"',
+                     'name="flash_frequency"',
+                     'name="monitor_speed"',
+                     'data-flash-mode',
+                     'data-flash-frequency',
+                     'data-monitor-speed',
+                 ] as $requiredControl) {
+            self::assertStringContainsString(
+                $requiredControl,
+                $template,
+                sprintf('The generation form is missing "%s".', $requiredControl),
+            );
+        }
+    }
+
+    public function testBuildActionPersistsAllThreeFlashAndMonitorSettings(): void
+    {
+        $source = $this->getControllerMethodSource('build');
+
+        foreach ([
+                     '$this->resolveFlashMode($request, $boardMetadata)',
+                     '$this->resolveFlashFrequency($request, $boardMetadata)',
+                     '$this->resolveMonitorSpeed($request, $boardMetadata)',
+                     "'flash_mode' => \$flashMode",
+                     "'flash_frequency' => \$flashFrequency",
+                     "'monitor_speed' => \$monitorSpeed",
+                 ] as $requiredCode) {
+            self::assertStringContainsString(
+                $requiredCode,
+                $source,
+                sprintf('The build action is missing "%s".', $requiredCode),
+            );
+        }
+    }
+
+    public function testMonitorSpeedResolutionDoesNotUsePlatformIoUploadSpeed(): void
+    {
+        $reflection = new \ReflectionClass(ProjectFirmwareController::class);
+        $method = $reflection->getMethod('resolveMonitorSpeed');
+
+        $source = file_get_contents($reflection->getFileName());
+
+        self::assertIsString($source);
+
+        self::assertStringContainsString(
+            'The selected board does not provide a monitor-speed default.',
+            $source,
+        );
+
+        self::assertStringNotContainsString(
+            "['upload']['speed']",
+            $source,
+        );
+    }
+
     public function testVisualPartitionEditorUsesTheEspIdfOtaDataSubtype(): void
     {
         $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))
