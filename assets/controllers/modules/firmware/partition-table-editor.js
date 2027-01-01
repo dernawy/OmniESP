@@ -9,7 +9,7 @@ const PARTITION_TYPES = {
     ],
     data: [
         ['nvs', 'NVS'],
-        ['otadata', 'OTA data'],
+        ['ota', 'OTA data'],
         ['phy', 'PHY initialization'],
         ['nvs_keys', 'NVS keys'],
         ['coredump', 'Core dump'],
