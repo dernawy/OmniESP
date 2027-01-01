@@ -282,9 +282,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
     private function installExactFrameworkPackage(string $storageDirectory, string $owner, string $packageName, string $versionConstraint,): void {
 
         if (str_contains($storageDirectory, ',')) {
-            throw new RuntimeException(
-                'The temporary PlatformIO path cannot contain commas.',
-            );
+            throw new RuntimeException('The temporary PlatformIO path cannot contain commas.',);
         }
 
         $volumeName = 'omni-pio-framework-' . bin2hex(random_bytes(16));
@@ -304,18 +302,13 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             );
 
             if (!$volumeResult->isSuccessful()) {
-                throw new RuntimeException(
-                    'The temporary Docker volume for PlatformIO framework installation could not be created: '
-                    . trim($volumeResult->standardError . "\n" . $volumeResult->standardOutput),
-                );
+                throw new RuntimeException('The temporary Docker volume for PlatformIO framework installation could not be created: ' . trim($volumeResult->standardError . "\n" . $volumeResult->standardOutput),);
             }
 
             $volumeCreated = true;
 
             if (trim($volumeResult->standardOutput) !== $volumeName) {
-                throw new RuntimeException(
-                    'Docker returned an unexpected temporary PlatformIO volume name.',
-                );
+                throw new RuntimeException('Docker returned an unexpected temporary PlatformIO volume name.',);
             }
 
             $command = [
@@ -351,34 +344,32 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             ];
 
             try {
-                $result = $this->processRunner->run(
-                    $command,
-                    $this->installationTimeoutSeconds,
-                );
-            } catch (Throwable $exception) {
+                $result = $this->processRunner->run($command, $this->installationTimeoutSeconds,);
+            }
+            catch (Throwable $exception) {
                 $this->removeContainer($containerName);
 
                 throw $exception;
             }
 
             if (!$result->isSuccessful()) {
+
                 $this->removeContainer($containerName);
 
-                $details = trim(
-                    $result->standardError . "\n" . $result->standardOutput,
-                );
+                $details = trim($result->standardError . "\n" . $result->standardOutput,);
 
-                throw new RuntimeException(
-                    'PlatformIO Core framework package installation failed: '
-                    . $details,
-                );
+                throw new RuntimeException('PlatformIO Core framework package installation failed: ' . $details,);
             }
 
             $this->exportFrameworkVolume(
                 $volumeName,
                 $storageDirectory,
+                $packageName,
             );
-        } finally {
+        }
+        catch (\JsonException|RandomException $e) {
+        }
+        finally {
             if ($volumeCreated) {
                 $this->removeTemporaryVolume($volumeName);
             }
@@ -392,12 +383,95 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
      * Package installation and unpacking happen inside Docker's native
      * volume storage. The Windows bind mount is used only for the final
      * sequential export.
+     * @throws RandomException
+     * @throws \JsonException
      */
-    private function exportFrameworkVolume(
-        string $volumeName,
-        string $storageDirectory,
-    ): void {
+    private function exportFrameworkVolume(string $volumeName, string $storageDirectory, string $expectedPackageName,): void {
+
         $containerName = 'omni-pio-export-' . bin2hex(random_bytes(12));
+        $archiveName = '.framework-export-' . bin2hex(random_bytes(12)) . '.zip';
+        $archivePath = $storageDirectory . DIRECTORY_SEPARATOR . $archiveName;
+
+        $expectedPackageJson = json_encode($expectedPackageName, JSON_THROW_ON_ERROR);
+
+        $pythonScript = <<<PYTHON
+        import json
+        import os
+        import shutil
+        import stat
+        import zipfile
+
+        root = "/source"
+        expected_name = {$expectedPackageJson}
+        matches = []
+        entry_limit = 10000
+        byte_limit = 2147483648
+        path_limit = 512
+
+        for current, directories, files in os.walk(root, topdown=True, followlinks=False):
+            for directory in directories:
+                path = os.path.join(current, directory)
+                if os.path.islink(path):
+                    raise RuntimeError("The PlatformIO volume contains a symbolic link.")
+
+            for filename in files:
+                path = os.path.join(current, filename)
+                metadata = os.lstat(path)
+
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise RuntimeError("The PlatformIO volume contains an unsupported filesystem entry.")
+
+                if filename != "package.json":
+                    continue
+
+                try:
+                    with open(path, "r", encoding="utf-8") as manifest_file:
+                        manifest = json.load(manifest_file)
+                except (OSError, ValueError):
+                    continue
+
+                if isinstance(manifest, dict) and manifest.get("name") == expected_name:
+                    matches.append(current)
+
+        if len(matches) != 1:
+            raise RuntimeError("The exact installed PlatformIO framework package could not be identified uniquely.")
+
+        package_root = matches[0]
+        archive_path = "/tmp/framework-export.zip"
+        entry_count = 0
+        total_bytes = 0
+
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as archive:
+            for current, directories, files in os.walk(package_root, topdown=True, followlinks=False):
+                for directory in directories:
+                    path = os.path.join(current, directory)
+                    if os.path.islink(path):
+                        raise RuntimeError("The framework package contains a symbolic link.")
+
+                for filename in files:
+                    path = os.path.join(current, filename)
+                    metadata = os.lstat(path)
+
+                    if not stat.S_ISREG(metadata.st_mode):
+                        raise RuntimeError("The framework package contains an unsupported filesystem entry.")
+
+                    relative_path = os.path.relpath(path, package_root).replace(os.sep, "/")
+                    archive_path_name = os.path.basename(package_root) + "/" + relative_path
+
+                    if not relative_path or len(archive_path_name) > path_limit or ".." in relative_path.split("/"):
+                        raise RuntimeError("The framework package contains an unsafe relative path.")
+
+                    entry_count += 1
+                    total_bytes += metadata.st_size
+
+                    if entry_count > entry_limit or total_bytes > byte_limit:
+                        raise RuntimeError("The framework package exceeds the export safety limits.")
+
+                    archive.write(path, archive_path_name)
+
+        shutil.copyfile(archive_path, "/export/{$archiveName}")
+        os.remove(archive_path)
+        PYTHON;
 
         $command = [
             $this->dockerBinaryPath,
@@ -414,32 +488,120 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             $this->image,
             'python',
             '-c',
-            'import shutil; shutil.copytree("/source", "/export", dirs_exist_ok=True, symlinks=False)',
+            $pythonScript,
         ];
 
         try {
-            $result = $this->processRunner->run($command, 900);
-        } catch (Throwable $exception) {
+            $result = $this->processRunner->run($command, 1800);
+
+            if (!$result->isSuccessful()) {
+                $details = trim($result->standardError . "\n" . $result->standardOutput);
+
+                throw new RuntimeException('The installed PlatformIO framework package could not be archived: ' . $details,);
+            }
+
+            $this->extractVerifiedFrameworkArchive($archivePath, $storageDirectory);
+        }
+        catch (Throwable $exception) {
             $this->removeContainer($containerName);
 
-            throw new RuntimeException(
-                'The installed PlatformIO framework package could not be exported from temporary Docker storage.',
-                0,
-                $exception,
-            );
+            throw new RuntimeException('The installed PlatformIO framework package could not be exported and verified from temporary Docker storage.', 0, $exception,);
+        }
+        finally {
+            if (is_file($archivePath) && !is_link($archivePath)) {
+                @unlink($archivePath);
+            }
+        }
+    }
+
+    private function extractVerifiedFrameworkArchive(string $archivePath, string $storageDirectory,): void {
+
+        if (!is_file($archivePath) || is_link($archivePath) || !is_dir($storageDirectory) || is_link($storageDirectory)) {
+            throw new RuntimeException('The temporary PlatformIO framework archive or extraction directory is unsafe.');
         }
 
-        if (!$result->isSuccessful()) {
-            $this->removeContainer($containerName);
+        $archiveSize = filesize($archivePath);
 
-            $details = trim(
-                $result->standardError . "\n" . $result->standardOutput,
-            );
+        if ($archiveSize === false || $archiveSize < 22 || $archiveSize > 2147483648) {
+            throw new RuntimeException('The temporary PlatformIO framework archive has an invalid size.');
+        }
 
-            throw new RuntimeException(
-                'The installed PlatformIO framework package could not be exported: '
-                . $details,
-            );
+        $archive = new \ZipArchive();
+        $opened = $archive->open($archivePath, \ZipArchive::RDONLY);
+
+        if ($opened !== true) {
+            throw new RuntimeException('The temporary PlatformIO framework archive is not a valid ZIP archive.');
+        }
+
+        try {
+            if ($archive->numFiles < 1 || $archive->numFiles > self::MAX_PACKAGE_ENTRIES) {
+                throw new RuntimeException('The framework archive contains an invalid number of entries.');
+            }
+
+            $seenPaths = [];
+            $totalUncompressedBytes = 0;
+
+            for ($index = 0; $index < $archive->numFiles; ++$index) {
+                $entry = $archive->statIndex($index);
+
+                if (!is_array($entry) || !is_string($entry['name'] ?? null)) {
+                    throw new RuntimeException('The framework archive contains an invalid entry.');
+                }
+
+                $name = $entry['name'];
+                $normalizedName = str_replace('\\', '/', $name);
+                $relativeName = rtrim($normalizedName, '/');
+
+                if ($relativeName === '' || str_starts_with($normalizedName, '/') || preg_match('/^[A-Za-z]:/', $normalizedName) === 1 || preg_match('/[\x00-\x1F]/', $normalizedName) === 1 || strlen($relativeName) > self::MAX_RELATIVE_PATH_LENGTH) {
+                    throw new RuntimeException('The framework archive contains an unsafe path.');
+                }
+
+                $segments = explode('/', $relativeName);
+
+                foreach ($segments as $segment) {
+                    if ($segment === '' || $segment === '.' || $segment === '..') {
+                        throw new RuntimeException('The framework archive contains a path traversal entry.');
+                    }
+                }
+
+                $pathKey = strtolower($relativeName);
+
+                if (isset($seenPaths[$pathKey])) {
+                    throw new RuntimeException('The framework archive contains duplicate paths.');
+                }
+
+                $seenPaths[$pathKey] = true;
+
+                $entrySize = $entry['size'] ?? null;
+
+                if (!is_int($entrySize) || $entrySize < 0) {
+                    throw new RuntimeException('The framework archive contains an invalid file size.');
+                }
+
+                if ($entrySize > 2147483648 - $totalUncompressedBytes) {
+                    throw new RuntimeException('The framework archive exceeds the maximum uncompressed size.');
+                }
+
+                $totalUncompressedBytes += $entrySize;
+
+                $operatingSystem = 0;
+                $externalAttributes = 0;
+
+                if ($archive->getExternalAttributesIndex($index, $operatingSystem, $externalAttributes,) && $operatingSystem === \ZipArchive::OPSYS_UNIX) {
+                    $fileType = ($externalAttributes >> 16) & 0170000;
+
+                    if (!in_array($fileType, [0, 0100000, 0040000], true)) {
+                        throw new RuntimeException('The framework archive contains a symbolic link or unsupported filesystem entry.');
+                    }
+                }
+            }
+
+            if (!$archive->extractTo($storageDirectory)) {
+                throw new RuntimeException('The verified framework archive could not be extracted.');
+            }
+        }
+        finally {
+            $archive->close();
         }
     }
 
