@@ -117,6 +117,16 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             'zipfile.ZipFile',
             implode(' ', $runner->exportCommands[0]),
         );
+
+        $exportScript = $runner->exportCommands[0][array_key_last(
+            $runner->exportCommands[0],
+        )];
+
+        self::assertStringContainsString(
+            'chr(92) in segment',
+            $exportScript,
+            'The Python exporter must validate backslashes without PHP heredoc escaping.',
+        );
         self::assertSame([1800], $runner->exportTimeouts);
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
