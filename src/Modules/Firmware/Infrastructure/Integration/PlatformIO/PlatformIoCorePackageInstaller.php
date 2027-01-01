@@ -17,7 +17,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
     private const VERSION_PATTERN =
         '/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/D';
 
-    private const MAX_PACKAGE_ENTRIES = 10000;
+    private const MAX_PACKAGE_ENTRIES = 20000;
 
     private const MAX_RELATIVE_PATH_LENGTH = 512;
 
@@ -403,7 +403,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         root = "/source"
         expected_name = {$expectedPackageJson}
         matches = []
-        entry_limit = 10000
+        entry_limit = 20000
         byte_limit = 2147483648
         path_limit = 512
 
