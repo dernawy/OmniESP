@@ -13,7 +13,7 @@ final readonly class PlatformIoBoardCatalogProgressStore
 {
     private const CACHE_PREFIX = 'platformio_board_catalog_progress_';
 
-    private const TTL_SECONDS = 900;
+    private const TTL_SECONDS = 4800;
 
     private const PROGRESS_ID_PATTERN = '/^[a-f0-9]{32}$/D';
 
