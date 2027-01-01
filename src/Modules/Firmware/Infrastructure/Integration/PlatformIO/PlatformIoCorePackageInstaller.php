@@ -10,7 +10,6 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
-use Symfony\Component\Process\Process;
 use Throwable;
 
 final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePackageInstallerInterface
@@ -291,6 +290,10 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         $volumeCreated = false;
 
         try {
+            // Docker may create the volume even if the CLI call later times out.
+            // Mark it for cleanup before invoking Docker so that failure path is covered.
+            $volumeCreated = true;
+
             $volumeResult = $this->processRunner->run(
                 [
                     $this->dockerBinaryPath,
@@ -304,8 +307,6 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             if (!$volumeResult->isSuccessful()) {
                 throw new RuntimeException('The temporary Docker volume for PlatformIO framework installation could not be created: ' . trim($volumeResult->standardError . "\n" . $volumeResult->standardOutput),);
             }
-
-            $volumeCreated = true;
 
             if (trim($volumeResult->standardOutput) !== $volumeName) {
                 throw new RuntimeException('Docker returned an unexpected temporary PlatformIO volume name.',);
@@ -366,10 +367,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
                 $storageDirectory,
                 $packageName,
             );
-        }
-        catch (\JsonException|RandomException $e) {
-        }
-        finally {
+        } finally {
             if ($volumeCreated) {
                 $this->removeTemporaryVolume($volumeName);
             }
@@ -397,6 +395,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         $pythonScript = <<<PYTHON
         import json
         import os
+        import re
         import shutil
         import stat
         import zipfile
@@ -408,7 +407,10 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         byte_limit = 2147483648
         path_limit = 512
 
-        for current, directories, files in os.walk(root, topdown=True, followlinks=False):
+        def raise_walk_error(error):
+            raise error
+
+        for current, directories, files in os.walk(root, topdown=True, followlinks=False, onerror=raise_walk_error):
             directories[:] = [
                 directory for directory in directories
                 if not os.path.islink(os.path.join(current, directory))
@@ -434,32 +436,6 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
 
 
 
-
-                for current, directories, files in os.walk(root, topdown=True, followlinks=False):
-                    for directory in directories:
-                        path = os.path.join(current, directory)
-                        if os.path.islink(path):
-                            raise RuntimeError("The PlatformIO volume contains a symbolic link.")
-
-                    for filename in files:
-                        path = os.path.join(current, filename)
-                        metadata = os.lstat(path)
-
-                        if not stat.S_ISREG(metadata.st_mode):
-                            raise RuntimeError("The PlatformIO volume contains an unsupported filesystem entry.")
-
-                        if filename != "package.json":
-                            continue
-
-                        try:
-                            with open(path, "r", encoding="utf-8") as manifest_file:
-                                manifest = json.load(manifest_file)
-                        except (OSError, ValueError):
-                            continue
-
-                        if isinstance(manifest, dict) and manifest.get("name") == expected_name:
-                            matches.append(current)
-
         if len(matches) != 1:
             raise RuntimeError("The exact installed PlatformIO framework package could not be identified uniquely.")
 
@@ -469,7 +445,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         total_bytes = 0
 
         with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1, allowZip64=True) as archive:
-            for current, directories, files in os.walk(package_root, topdown=True, followlinks=False):
+            for current, directories, files in os.walk(package_root, topdown=True, followlinks=False, onerror=raise_walk_error):
                 for directory in directories:
                     path = os.path.join(current, directory)
                     if os.path.islink(path):
@@ -484,8 +460,25 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
 
                     relative_path = os.path.relpath(path, package_root).replace(os.sep, "/")
                     archive_path_name = os.path.basename(package_root) + "/" + relative_path
+                    path_segments = archive_path_name.split("/")
 
-                    if not relative_path or len(archive_path_name) > path_limit or ".." in relative_path.split("/"):
+                    if (
+                        not relative_path
+                        or len(archive_path_name) > path_limit
+                        or any(
+                            not segment
+                            or segment in (".", "..")
+                            or "\\" in segment
+                            or any(character in segment for character in '<>:"|?*')
+                            or segment.endswith((".", " "))
+                            or re.match(
+                                r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$",
+                                segment,
+                                re.IGNORECASE,
+                            )
+                            for segment in path_segments
+                        )
+                    ):
                         raise RuntimeError("The framework package contains an unsafe relative path.")
 
                     entry_count += 1
@@ -541,9 +534,14 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         }
     }
 
-    private function extractVerifiedFrameworkArchive(string $archivePath, string $storageDirectory,): void {
-
-        if (!is_file($archivePath) || is_link($archivePath) || !is_dir($storageDirectory) || is_link($storageDirectory)) {
+    private function extractVerifiedFrameworkArchive(string $archivePath, string $storageDirectory,): void
+    {
+        if (
+            !is_file($archivePath)
+            || is_link($archivePath)
+            || !is_dir($storageDirectory)
+            || is_link($storageDirectory)
+        ) {
             throw new RuntimeException('The temporary PlatformIO framework archive or extraction directory is unsafe.');
         }
 
@@ -566,6 +564,8 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             }
 
             $seenPaths = [];
+            $seenDirectories = [];
+            $archiveRoot = null;
             $totalUncompressedBytes = 0;
 
             for ($index = 0; $index < $archive->numFiles; ++$index) {
@@ -576,25 +576,73 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
                 }
 
                 $name = $entry['name'];
-                $normalizedName = str_replace('\\', '/', $name);
-                $relativeName = rtrim($normalizedName, '/');
 
-                if ($relativeName === '' || str_starts_with($normalizedName, '/') || preg_match('/^[A-Za-z]:/', $normalizedName) === 1 || preg_match('/[\x00-\x1F]/', $normalizedName) === 1 || strlen($relativeName) > self::MAX_RELATIVE_PATH_LENGTH) {
+                // The exporter writes files only; directory entries are unnecessary.
+                if ($name === '' || str_ends_with($name, '/')) {
+                    throw new RuntimeException('The framework archive contains an invalid directory entry.');
+                }
+
+                $normalizedName = str_replace('\\', '/', $name);
+
+                if (
+                    str_starts_with($normalizedName, '/')
+                    || preg_match('/^[A-Za-z]:/', $normalizedName) === 1
+                    || preg_match('/[\x00-\x1F]/', $normalizedName) === 1
+                ) {
                     throw new RuntimeException('The framework archive contains an unsafe path.');
                 }
 
-                $segments = explode('/', $relativeName);
+                $segments = explode('/', $normalizedName);
+
+                if (count($segments) < 2) {
+                    throw new RuntimeException('The framework archive entry is outside its package directory.');
+                }
 
                 foreach ($segments as $segment) {
-                    if ($segment === '' || $segment === '.' || $segment === '..') {
-                        throw new RuntimeException('The framework archive contains a path traversal entry.');
+                    if (
+                        $segment === ''
+                        || $segment === '.'
+                        || $segment === '..'
+                        || preg_match('/[<>:"|?*\\\\]/', $segment) === 1
+                        || str_ends_with($segment, '.')
+                        || str_ends_with($segment, ' ')
+                        || preg_match('/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/iD', $segment) === 1
+                    ) {
+                        throw new RuntimeException('The framework archive contains an unsafe path segment.');
                     }
+                }
+
+                $root = strtolower($segments[0]);
+
+                if ($archiveRoot === null) {
+                    $archiveRoot = $root;
+                } elseif ($archiveRoot !== $root) {
+                    throw new RuntimeException('The framework archive contains more than one package root.');
+                }
+
+                $relativeName = implode('/', $segments);
+
+                if (strlen($relativeName) > self::MAX_RELATIVE_PATH_LENGTH) {
+                    throw new RuntimeException('The framework archive contains an excessively long path.');
                 }
 
                 $pathKey = strtolower($relativeName);
 
-                if (isset($seenPaths[$pathKey])) {
-                    throw new RuntimeException('The framework archive contains duplicate paths.');
+                if (isset($seenPaths[$pathKey]) || isset($seenDirectories[$pathKey])) {
+                    throw new RuntimeException('The framework archive contains duplicate or conflicting paths.');
+                }
+
+                $parentSegments = [];
+
+                foreach (array_slice($segments, 0, -1) as $segment) {
+                    $parentSegments[] = $segment;
+                    $parentKey = strtolower(implode('/', $parentSegments));
+
+                    if (isset($seenPaths[$parentKey])) {
+                        throw new RuntimeException('The framework archive contains a file used as a parent directory.');
+                    }
+
+                    $seenDirectories[$parentKey] = true;
                 }
 
                 $seenPaths[$pathKey] = true;
@@ -614,20 +662,32 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
                 $operatingSystem = 0;
                 $externalAttributes = 0;
 
-                if ($archive->getExternalAttributesIndex($index, $operatingSystem, $externalAttributes,) && $operatingSystem === \ZipArchive::OPSYS_UNIX) {
+                if (
+                    $archive->getExternalAttributesIndex($index, $operatingSystem, $externalAttributes)
+                    && $operatingSystem === \ZipArchive::OPSYS_UNIX
+                ) {
                     $fileType = ($externalAttributes >> 16) & 0170000;
 
-                    if (!in_array($fileType, [0, 0100000, 0040000], true)) {
+                    if (!in_array($fileType, [0, 0100000], true)) {
                         throw new RuntimeException('The framework archive contains a symbolic link or unsupported filesystem entry.');
                     }
                 }
             }
 
-            if (!$archive->extractTo($storageDirectory)) {
+            $extractionDirectory = $storageDirectory . DIRECTORY_SEPARATOR . 'framework-package-export';
+
+            if (file_exists($extractionDirectory) || is_link($extractionDirectory)) {
+                throw new RuntimeException('The framework package extraction directory already exists or is unsafe.');
+            }
+
+            if (!mkdir($extractionDirectory, 0700)) {
+                throw new RuntimeException('The framework package extraction directory could not be created.');
+            }
+
+            if (!$archive->extractTo($extractionDirectory)) {
                 throw new RuntimeException('The verified framework archive could not be extracted.');
             }
-        }
-        finally {
+        } finally {
             $archive->close();
         }
     }
