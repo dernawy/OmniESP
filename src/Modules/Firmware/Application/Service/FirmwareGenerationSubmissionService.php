@@ -100,35 +100,36 @@ final readonly class FirmwareGenerationSubmissionService
 
         $selectedRevisionId = $firmware->getCurrentConfigurationRevisionId();
 
-        if ($selectedRevisionId === null) {
+        if ($selectedRevisionId !== null) {
 
-            $revision = FirmwareConfigurationRevision::create($firmware->getId(), $this->revisionRepository->nextRevisionNumber($firmware->getId()), $configuration,);
+            $revision = $this->revisionRepository->findByIdForUpdate($selectedRevisionId);
 
-            $firmware->applyConfigurationRevision($revision);
-            $this->revisionRepository->save($revision);
+            if (!$revision instanceof FirmwareConfigurationRevision) {
+                throw new DomainException('The selected firmware configuration revision could not be found.');
+            }
 
-            return $revision;
+            if ($revision->getFirmwareId() !== $firmware->getId()) {
+                throw new DomainException('The selected configuration revision does not belong to this firmware.');
+            }
+
+            if (!$revision->verifyIntegrity()) {
+                throw new DomainException('The selected firmware configuration revision failed its integrity check.');
+            }
+
+            // Reuse the current revision when the submitted configuration is identical.
+            if ($revision->getConfiguration()->toArray() === $configuration->toArray()) {
+                return $revision;
+            }
         }
 
-        $revision = $this->revisionRepository->findByIdForUpdate($selectedRevisionId,);
+        // Create a new immutable revision when the submitted configuration has changed.
+        // The old revision remains untouched and available in revision history.
+        $newRevision = FirmwareConfigurationRevision::create($firmware->getId(), $this->revisionRepository->nextRevisionNumber($firmware->getId()), $configuration,);
 
-        if (!$revision instanceof FirmwareConfigurationRevision) {
-            throw new DomainException('The selected firmware configuration revision could not be found.',);
-        }
+        $firmware->applyConfigurationRevision($newRevision);
+        $this->revisionRepository->save($newRevision);
 
-        if ($revision->getFirmwareId() !== $firmware->getId()) {
-            throw new DomainException('The selected configuration revision does not belong to this firmware.',);
-        }
-
-        if (!$revision->verifyIntegrity()) {
-            throw new DomainException('The selected firmware configuration revision failed its integrity check.',);
-        }
-
-        if ($revision->getConfiguration()->toArray() !== $configuration->toArray()) {
-            throw new DomainException('The submitted configuration does not match the selected immutable revision. Save a new configuration revision before queuing generation.',);
-        }
-
-        return $revision;
+        return $newRevision;
     }
 
     private function failQueuedSubmission(string $firmwareId, FirmwareGenerationAttemptId $attemptId,): void {
