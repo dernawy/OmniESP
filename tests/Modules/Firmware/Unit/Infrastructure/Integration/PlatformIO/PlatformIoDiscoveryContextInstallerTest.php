@@ -76,6 +76,35 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             $runner->installationCommands[1],
         );
 
+        self::assertSame(
+            4200,
+            $runner->installationTimeouts[1],
+            'Framework installation must use the configured 4,200-second timeout.',
+        );
+
+        self::assertStringContainsString(
+            'type=volume,source=',
+            implode(' ', $runner->installationCommands[1]),
+        );
+
+        self::assertCount(1, $runner->createdVolumes);
+        self::assertSame(
+            $runner->createdVolumes,
+            $runner->removedVolumes,
+            'The temporary Docker volume must be removed after successful export.',
+        );
+
+        self::assertCount(1, $runner->exportCommands);
+        self::assertStringContainsString(
+            'type=volume,source=',
+            implode(' ', $runner->exportCommands[0]),
+        );
+
+        self::assertStringContainsString(
+            'type=bind,source=',
+            implode(' ', $runner->exportCommands[0]),
+        );
+
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
     }
 
@@ -100,6 +129,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
         }
 
         self::assertCount(1, $runner->installationCommands);
+        self::assertSame([], $runner->createdVolumes);
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
     }
 
@@ -120,12 +150,16 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             self::fail('The callback exception should propagate.');
         } catch (RuntimeException $exception) {
             self::assertSame(
-                'The temporary Docker volume for PlatformIO framework installation could not be created: Unexpected Docker command.',
+                'Context callback failure.',
                 $exception->getMessage(),
             );
         }
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
+        self::assertSame(
+            $runner->createdVolumes,
+            $runner->removedVolumes,
+        );
     }
 
     public function testItRejectsInvalidFrameworkIdentifiersBeforeExecutingDocker(): void
@@ -149,6 +183,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
         }
 
         self::assertSame([], $runner->installationCommands);
+        self::assertSame([], $runner->createdVolumes);
     }
 
     private function createInstaller(
@@ -161,7 +196,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             cpuLimit: 2.0,
             memoryLimit: '2g',
             processLimit: 512,
-            installationTimeoutSeconds: 600,
+            installationTimeoutSeconds: 4200,
             temporaryStorageRoot: $this->temporaryRoot,
         );
     }
@@ -197,12 +232,28 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
     /** @var list<list<string>> */
     public array $installationCommands = [];
 
+    /** @var list<int> */
+    public array $installationTimeouts = [];
+
+    /** @var list<list<string>> */
+    public array $exportCommands = [];
+
+    /** @var list<string> */
+    public array $createdVolumes = [];
+
+    /** @var list<string> */
+    public array $removedVolumes = [];
+
     public ?string $storageDirectory = null;
 
     public function run(
         array $command,
         int $timeoutSeconds,
     ): PlatformIoProcessResult {
+        if (($command[1] ?? null) === 'volume') {
+            return $this->handleVolumeCommand($command);
+        }
+
         if (($command[1] ?? null) === 'rm') {
             return new PlatformIoProcessResult(0);
         }
@@ -215,56 +266,95 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
             );
         }
 
-        $this->installationCommands[] = $command;
-
-        $mountIndex = array_search('--mount', $command, true);
-
-        if (!is_int($mountIndex) || !isset($command[$mountIndex + 1])) {
-            return new PlatformIoProcessResult(
-                1,
-                '',
-                'Docker mount argument was not supplied.',
-            );
-        }
-
-        $mount = $command[$mountIndex + 1];
-        $prefix = 'type=bind,source=';
-        $suffix = ',target=/opt/platformio';
-
-        if (
-            !str_starts_with($mount, $prefix)
-            || !str_ends_with($mount, $suffix)
-        ) {
-            return new PlatformIoProcessResult(
-                1,
-                '',
-                'Docker mount argument is invalid.',
-            );
-        }
-
-        $this->storageDirectory = substr(
-            $mount,
-            strlen($prefix),
-            -strlen($suffix),
-        );
-
         if (in_array('--platform', $command, true)) {
-            return $this->installPlatform();
+            $this->installationCommands[] = $command;
+            $this->installationTimeouts[] = $timeoutSeconds;
+
+            return $this->installPlatform($command);
         }
 
         if (in_array('--tool', $command, true)) {
-            return $this->installFramework();
+            $this->installationCommands[] = $command;
+            $this->installationTimeouts[] = $timeoutSeconds;
+
+            return $this->installFramework($command);
+        }
+
+        if ($this->isExportCommand($command)) {
+            $this->exportCommands[] = $command;
+
+            return $this->exportFramework();
         }
 
         return new PlatformIoProcessResult(
             1,
             '',
-            'Unexpected PlatformIO package installation command.',
+            'Unexpected Docker run command.',
         );
     }
 
-    private function installPlatform(): PlatformIoProcessResult
+    /**
+     * @param list<string> $command
+     */
+    private function handleVolumeCommand(array $command): PlatformIoProcessResult
     {
+        $operation = $command[2] ?? null;
+
+        if ($operation === 'create') {
+            $volumeName = $command[3] ?? '';
+
+            if ($volumeName === '') {
+                return new PlatformIoProcessResult(
+                    1,
+                    '',
+                    'Docker volume name was not supplied.',
+                );
+            }
+
+            $this->createdVolumes[] = $volumeName;
+
+            return new PlatformIoProcessResult(
+                0,
+                $volumeName,
+            );
+        }
+
+        if ($operation === 'rm') {
+            $volumeName = $command[array_key_last($command)] ?? '';
+
+            $this->removedVolumes[] = $volumeName;
+
+            return new PlatformIoProcessResult(0);
+        }
+
+        return new PlatformIoProcessResult(
+            1,
+            '',
+            'Unexpected Docker volume command.',
+        );
+    }
+
+    /**
+     * @param list<string> $command
+     */
+    private function installPlatform(array $command): PlatformIoProcessResult
+    {
+        $mount = $this->findMount($command, 'type=bind,source=');
+
+        if ($mount === null) {
+            return new PlatformIoProcessResult(
+                1,
+                '',
+                'Platform installation bind mount was not supplied.',
+            );
+        }
+
+        $this->storageDirectory = $this->extractMountSource(
+            $mount,
+            'type=bind,source=',
+            ',target=/opt/platformio',
+        );
+
         $platformDirectory = $this->storageDirectory
             . DIRECTORY_SEPARATOR . 'espressif32';
 
@@ -311,8 +401,67 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
         return new PlatformIoProcessResult(0);
     }
 
-    private function installFramework(): PlatformIoProcessResult
+    /**
+     * @param list<string> $command
+     */
+    private function installFramework(array $command): PlatformIoProcessResult
     {
+        $mount = $this->findMount($command, 'type=volume,source=');
+
+        if ($mount === null) {
+            return new PlatformIoProcessResult(
+                1,
+                '',
+                'Framework installation must use a Docker-managed volume.',
+            );
+        }
+
+        return new PlatformIoProcessResult(0);
+    }
+
+    /**
+     * @param list<string> $command
+     */
+    private function isExportCommand(array $command): bool
+    {
+        $mounts = array_keys($command, '--mount', true);
+
+        if (count($mounts) !== 2) {
+            return false;
+        }
+
+        $mountArguments = [];
+
+        foreach ($mounts as $index) {
+            $mountArguments[] = $command[$index + 1] ?? '';
+        }
+
+        return count(array_filter(
+                $mountArguments,
+                static fn (string $mount): bool => str_starts_with(
+                    $mount,
+                    'type=volume,source=',
+                ),
+            )) === 1
+            && count(array_filter(
+                $mountArguments,
+                static fn (string $mount): bool => str_starts_with(
+                    $mount,
+                    'type=bind,source=',
+                ),
+            )) === 1;
+    }
+
+    private function exportFramework(): PlatformIoProcessResult
+    {
+        if ($this->storageDirectory === null) {
+            return new PlatformIoProcessResult(
+                1,
+                '',
+                'The host export directory is unknown.',
+            );
+        }
+
         $frameworkDirectory = $this->storageDirectory
             . DIRECTORY_SEPARATOR . 'framework-arduinoespressif32';
 
@@ -320,7 +469,7 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
             return new PlatformIoProcessResult(
                 1,
                 '',
-                'Unable to create fake framework package.',
+                'Unable to create exported fake framework package.',
             );
         }
 
@@ -333,5 +482,41 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
         );
 
         return new PlatformIoProcessResult(0);
+    }
+
+    /**
+     * @param list<string> $command
+     */
+    private function findMount(array $command, string $prefix): ?string
+    {
+        $mountIndex = array_search('--mount', $command, true);
+
+        if (!is_int($mountIndex)) {
+            return null;
+        }
+
+        $mount = $command[$mountIndex + 1] ?? null;
+
+        if (!is_string($mount) || !str_starts_with($mount, $prefix)) {
+            return null;
+        }
+
+        return $mount;
+    }
+
+    private function extractMountSource(
+        string $mount,
+        string $prefix,
+        string $suffix,
+    ): string {
+        if (!str_starts_with($mount, $prefix) || !str_ends_with($mount, $suffix)) {
+            throw new RuntimeException('The Docker mount argument is invalid.');
+        }
+
+        return substr(
+            $mount,
+            strlen($prefix),
+            -strlen($suffix),
+        );
     }
 }
