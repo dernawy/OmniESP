@@ -269,15 +269,135 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
     /**
      * Installs the framework package using the constraint declared by
      * the exact installed platform manifest.
+     *
+     * The package is unpacked inside a Docker-managed volume so that
+     * Docker Desktop does not perform thousands of random writes through
+     * the Windows/WSL2 bind-mounted filesystem.
+     *
+     * The completed package is exported to the temporary host directory
+     * for the existing PHP verification and discovery workflow.
+     *
      * @throws RandomException
      */
     private function installExactFrameworkPackage(string $storageDirectory, string $owner, string $packageName, string $versionConstraint,): void {
 
         if (str_contains($storageDirectory, ',')) {
-            throw new RuntimeException('The temporary PlatformIO path cannot contain commas.',);
+            throw new RuntimeException(
+                'The temporary PlatformIO path cannot contain commas.',
+            );
         }
 
+        $volumeName = 'omni-pio-framework-' . bin2hex(random_bytes(16));
         $containerName = 'omni-pio-framework-' . bin2hex(random_bytes(12));
+
+        $volumeCreated = false;
+
+        try {
+            $volumeResult = $this->processRunner->run(
+                [
+                    $this->dockerBinaryPath,
+                    'volume',
+                    'create',
+                    $volumeName,
+                ],
+                30,
+            );
+
+            if (!$volumeResult->isSuccessful()) {
+                throw new RuntimeException(
+                    'The temporary Docker volume for PlatformIO framework installation could not be created: '
+                    . trim($volumeResult->standardError . "\n" . $volumeResult->standardOutput),
+                );
+            }
+
+            $volumeCreated = true;
+
+            if (trim($volumeResult->standardOutput) !== $volumeName) {
+                throw new RuntimeException(
+                    'Docker returned an unexpected temporary PlatformIO volume name.',
+                );
+            }
+
+            $command = [
+                $this->dockerBinaryPath,
+                'run',
+                '--rm',
+                '--name',
+                $containerName,
+                '--network',
+                'bridge',
+                '--cpus',
+                (string) $this->cpuLimit,
+                '--memory',
+                $this->memoryLimit,
+                '--pids-limit',
+                (string) $this->processLimit,
+                '--mount',
+                'type=volume,source=' . $volumeName . ',target=/opt/platformio',
+                '--env',
+                'HOME=/opt/platformio',
+                '--env',
+                'PLATFORMIO_CORE_DIR=/opt/platformio',
+                $this->image,
+                'pio',
+                'pkg',
+                'install',
+                '--global',
+                '--tool',
+                $owner . '/' . $packageName . '@' . $versionConstraint,
+                '--storage-dir',
+                '/opt/platformio',
+                '--skip-dependencies',
+            ];
+
+            try {
+                $result = $this->processRunner->run(
+                    $command,
+                    $this->installationTimeoutSeconds,
+                );
+            } catch (Throwable $exception) {
+                $this->removeContainer($containerName);
+
+                throw $exception;
+            }
+
+            if (!$result->isSuccessful()) {
+                $this->removeContainer($containerName);
+
+                $details = trim(
+                    $result->standardError . "\n" . $result->standardOutput,
+                );
+
+                throw new RuntimeException(
+                    'PlatformIO Core framework package installation failed: '
+                    . $details,
+                );
+            }
+
+            $this->exportFrameworkVolume(
+                $volumeName,
+                $storageDirectory,
+            );
+        } finally {
+            if ($volumeCreated) {
+                $this->removeTemporaryVolume($volumeName);
+            }
+        }
+    }
+
+    /**
+     * Exports the completed Docker-managed PlatformIO storage volume
+     * into the temporary host directory.
+     *
+     * Package installation and unpacking happen inside Docker's native
+     * volume storage. The Windows bind mount is used only for the final
+     * sequential export.
+     */
+    private function exportFrameworkVolume(
+        string $volumeName,
+        string $storageDirectory,
+    ): void {
+        $containerName = 'omni-pio-export-' . bin2hex(random_bytes(12));
 
         $command = [
             $this->dockerBinaryPath,
@@ -286,47 +406,63 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
             '--name',
             $containerName,
             '--network',
-            'bridge',
-            '--cpus',
-            (string) $this->cpuLimit,
-            '--memory',
-            $this->memoryLimit,
-            '--pids-limit',
-            (string) $this->processLimit,
+            'none',
             '--mount',
-            'type=bind,source=' . $storageDirectory . ',target=/opt/platformio',
-            '--env',
-            'HOME=/opt/platformio',
-            '--env',
-            'PLATFORMIO_CORE_DIR=/opt/platformio',
+            'type=volume,source=' . $volumeName . ',target=/source,readonly',
+            '--mount',
+            'type=bind,source=' . $storageDirectory . ',target=/export',
             $this->image,
-            'pio',
-            'pkg',
-            'install',
-            '--global',
-            '--tool',
-            $owner . '/' . $packageName . '@' . $versionConstraint,
-            '--storage-dir',
-            '/opt/platformio',
-            '--skip-dependencies',
+            'python',
+            '-c',
+            'import shutil; shutil.copytree("/source", "/export", dirs_exist_ok=True, symlinks=False)',
         ];
 
         try {
-            $result = $this->processRunner->run($command, $this->installationTimeoutSeconds,);
-        }
-        catch (Throwable $exception) {
-
+            $result = $this->processRunner->run($command, 900);
+        } catch (Throwable $exception) {
             $this->removeContainer($containerName);
 
-            throw $exception;
+            throw new RuntimeException(
+                'The installed PlatformIO framework package could not be exported from temporary Docker storage.',
+                0,
+                $exception,
+            );
         }
 
         if (!$result->isSuccessful()) {
             $this->removeContainer($containerName);
 
-            $details = trim($result->standardError . "\n" . $result->standardOutput,);
+            $details = trim(
+                $result->standardError . "\n" . $result->standardOutput,
+            );
 
-            throw new RuntimeException('PlatformIO Core framework package installation failed: ' . $details,);
+            throw new RuntimeException(
+                'The installed PlatformIO framework package could not be exported: '
+                . $details,
+            );
+        }
+    }
+
+    /**
+     * Removes the isolated Docker volume without masking an earlier
+     * installation or export exception.
+     */
+    private function removeTemporaryVolume(string $volumeName): void
+    {
+        try {
+            $this->processRunner->run(
+                [
+                    $this->dockerBinaryPath,
+                    'volume',
+                    'rm',
+                    '--force',
+                    $volumeName,
+                ],
+                30,
+            );
+        } catch (Throwable) {
+            // Preserve the original operation result.
+            // Docker volume cleanup failures should be visible in monitoring.
         }
     }
 
