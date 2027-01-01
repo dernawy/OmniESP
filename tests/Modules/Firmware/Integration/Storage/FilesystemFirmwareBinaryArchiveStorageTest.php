@@ -6,6 +6,7 @@ namespace App\Tests\Modules\Firmware\Integration\Storage;
 
 use App\Modules\Firmware\Infrastructure\Persistence\Storage\FilesystemFirmwareBinaryArchiveStorage;
 use PHPUnit\Framework\TestCase;
+use Random\RandomException;
 use RuntimeException;
 use Symfony\Component\Uid\Uuid;
 use ZipArchive;
@@ -16,6 +17,9 @@ final class FilesystemFirmwareBinaryArchiveStorageTest extends TestCase
 
     private FilesystemFirmwareBinaryArchiveStorage $storage;
 
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void
     {
         if (!class_exists(ZipArchive::class)) {
@@ -156,6 +160,57 @@ final class FilesystemFirmwareBinaryArchiveStorageTest extends TestCase
             $firmwareId,
             $this->generateEntries($artifacts),
         );
+    }
+
+    public function testItPublishesAndVerifiesMultipleArchivesWithoutLeavingTemporaryDirectories(): void
+    {
+        for ($index = 0; $index < 5; ++$index) {
+            $firmwareId = Uuid::v4()->toRfc4122();
+            $buildJobId = Uuid::v4()->toRfc4122();
+
+            $contents = sprintf(
+                'firmware-binary-content-%d',
+                $index,
+            );
+
+            $artifacts = [
+                $this->artifact(
+                    $buildJobId,
+                    sprintf('firmware-%02d.bin', $index),
+                    $contents,
+                    true,
+                ),
+            ];
+
+            $this->storage->store(
+                $firmwareId,
+                $this->generateEntries($artifacts),
+            );
+
+            self::assertTrue(
+                $this->storage->hasArchive($firmwareId),
+                sprintf('Archive %d must be published.', $index),
+            );
+
+            self::assertTrue(
+                $this->storage->matches(
+                    $firmwareId,
+                    $this->generateEntries($artifacts),
+                ),
+                sprintf('Archive %d must pass integrity verification.', $index),
+            );
+        }
+
+        foreach (scandir($this->directory) ?: [] as $entry) {
+            if (str_starts_with($entry, '.tmp-')) {
+                self::fail(
+                    sprintf(
+                        'Temporary archive directory "%s" was not cleaned up.',
+                        $entry,
+                    ),
+                );
+            }
+        }
     }
 
     public function testItRejectsAnArtifactWithAnInvalidChecksum(): void

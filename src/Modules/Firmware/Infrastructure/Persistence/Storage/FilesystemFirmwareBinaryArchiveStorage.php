@@ -6,6 +6,7 @@ namespace App\Modules\Firmware\Infrastructure\Persistence\Storage;
 
 use App\Modules\Firmware\Application\Contract\FirmwareBinaryArchiveStorageInterface;
 use FilesystemIterator;
+use Random\RandomException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;
@@ -20,6 +21,10 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         }
     }
 
+    /**
+     * @throws RandomException
+     * @throws \JsonException
+     */
     public function store(string $firmwareId, iterable $artifacts): void
     {
         $this->assertFirmwareId($firmwareId);
@@ -76,15 +81,8 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         $totalBinaryBytes = 0;
 
         try {
-            if (
-                $zip->open(
-                    $zipPath,
-                    ZipArchive::CREATE | ZipArchive::OVERWRITE,
-                ) !== true
-            ) {
-                throw new RuntimeException(
-                    'Unable to create the firmware binary ZIP.',
-                );
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE,) !== true) {
+                throw new RuntimeException('Unable to create the firmware binary ZIP.',);
             }
 
             $zipOpened = true;
@@ -95,69 +93,37 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                 ++$binaryCount;
 
                 if ($binaryCount > 1000) {
-                    throw new RuntimeException(
-                        'The firmware archive exceeds the 1,000 binary-file limit.',
-                    );
+                    throw new RuntimeException('The firmware archive exceeds the 1,000 binary-file limit.',);
                 }
 
                 if ($artifact['sizeBytes'] > 25 * 1024 * 1024) {
-                    throw new RuntimeException(
-                        'A binary artifact exceeds the 25 MB per-file archive limit.',
-                    );
+                    throw new RuntimeException('A binary artifact exceeds the 25 MB per-file archive limit.',);
                 }
 
-                if (
-                    $artifact['sizeBytes']
-                    > 100 * 1024 * 1024 - $totalBinaryBytes
-                ) {
-                    throw new RuntimeException(
-                        'The firmware archive exceeds the 100 MB total binary limit.',
-                    );
+                if ($artifact['sizeBytes'] > 100 * 1024 * 1024 - $totalBinaryBytes) {
+                    throw new RuntimeException('The firmware archive exceeds the 100 MB total binary limit.',);
                 }
 
                 $contents = $artifact['contents'];
                 $checksum = hash('sha256', $contents);
                 $size = strlen($contents);
 
-                if (
-                    $size !== $artifact['sizeBytes']
-                    || !hash_equals(
-                        strtolower($artifact['sha256']),
-                        $checksum,
-                    )
-                ) {
-                    throw new RuntimeException(
-                        sprintf(
-                            'Binary artifact "%s" failed archive integrity verification.',
-                            $artifact['fileName'],
-                        ),
-                    );
+                if ($size !== $artifact['sizeBytes'] || !hash_equals(strtolower($artifact['sha256']), $checksum,)) {
+                    throw new RuntimeException(sprintf('Binary artifact "%s" failed archive integrity verification.', $artifact['fileName'],),);
                 }
 
-                $entryName = sprintf(
-                    'builds/%s/%04d-%s',
-                    strtolower($artifact['buildJobId']),
-                    $index,
-                    $artifact['fileName'],
-                );
+                $entryName = sprintf('builds/%s/%04d-%s', strtolower($artifact['buildJobId']), $index, $artifact['fileName'],);
 
                 if (isset($entryNames[$entryName])) {
-                    throw new RuntimeException(
-                        'Duplicate binary archive entry detected.',
-                    );
+                    throw new RuntimeException('Duplicate binary archive entry detected.',);
                 }
 
                 if (!$zip->addFromString($entryName, $contents)) {
-                    throw new RuntimeException(
-                        'Unable to add a binary artifact to the ZIP.',
-                    );
+                    throw new RuntimeException('Unable to add a binary artifact to the ZIP.',);
                 }
 
                 // Retain metadata only. Do not retain binary contents.
-                $zipEntries[$entryName] = [
-                    'sha256' => $checksum,
-                    'sizeBytes' => $size,
-                ];
+                $zipEntries[$entryName] = ['sha256' => $checksum, 'sizeBytes' => $size,];
 
                 $entryNames[$entryName] = true;
 
@@ -189,40 +155,28 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             }
 
             if ($binaryCount === 0) {
-                throw new RuntimeException(
-                    'There are no binary artifacts to archive.',
-                );
+                throw new RuntimeException('There are no binary artifacts to archive.',);
             }
 
             if (!$zip->close()) {
-                throw new RuntimeException(
-                    'Unable to finalize the firmware binary ZIP.',
-                );
+                throw new RuntimeException('Unable to finalize the firmware binary ZIP.',);
             }
 
             $zipOpened = false;
+            unset($zip);
 
             $this->verifyZip($zipPath, $zipEntries);
 
             if ($latestBinary !== null) {
-                $binaryPath = $temporaryDirectory
-                    . DIRECTORY_SEPARATOR
-                    . 'firmware.bin';
+                $binaryPath = $temporaryDirectory . DIRECTORY_SEPARATOR . 'firmware.bin';
 
                 $this->writeSecureFile($binaryPath, $latestBinary);
 
                 $storedChecksum = hash_file('sha256', $binaryPath);
                 $storedSize = filesize($binaryPath);
 
-                if (
-                    $storedChecksum === false
-                    || $storedSize === false
-                    || !hash_equals($latestBinaryChecksum, $storedChecksum)
-                    || $storedSize !== strlen($latestBinary)
-                ) {
-                    throw new RuntimeException(
-                        'The latest firmware binary failed verification.',
-                    );
+                if ($storedChecksum === false || $storedSize === false || !hash_equals($latestBinaryChecksum, $storedChecksum) || $storedSize !== strlen($latestBinary)) {
+                    throw new RuntimeException('The latest firmware binary failed verification.',);
                 }
             }
 
@@ -230,9 +184,7 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
             $zipSize = filesize($zipPath);
 
             if ($zipChecksum === false || $zipSize === false) {
-                throw new RuntimeException(
-                    'Unable to verify the completed firmware ZIP.',
-                );
+                throw new RuntimeException('Unable to verify the completed firmware ZIP.',);
             }
 
             $manifest = [
@@ -251,25 +203,14 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
                 ],
             ];
 
-            $manifestContents = json_encode(
-                $manifest,
-                JSON_THROW_ON_ERROR
-                | JSON_PRETTY_PRINT
-                | JSON_UNESCAPED_UNICODE
-                | JSON_UNESCAPED_SLASHES,
-            );
+            $manifestContents = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,);
 
-            $this->writeSecureFile(
-                $temporaryDirectory . DIRECTORY_SEPARATOR . 'manifest.json',
-                $manifestContents,
-            );
+            $this->writeSecureFile($temporaryDirectory . DIRECTORY_SEPARATOR . 'manifest.json', $manifestContents,);
 
-            if (!rename($temporaryDirectory, $destination)) {
-                throw new RuntimeException(
-                    'Unable to finalize the permanent firmware archive.',
-                );
-            }
-        } finally {
+            $this->publishTemporaryDirectory($temporaryDirectory, $destination,);
+
+        }
+        finally {
             if ($zipOpened) {
                 $zip->close();
             }
@@ -787,6 +728,55 @@ final readonly class FilesystemFirmwareBinaryArchiveStorage implements FirmwareB
         } finally {
             $zip->close();
         }
+    }
+
+    /**
+     * Publishes a fully verified archive with one atomic directory rename.
+     *
+     * Windows may temporarily deny directory renames while another
+     * process scans newly created files. Retry those transient failures
+     * without ever exposing a partially populated permanent archive.
+     */
+    private function publishTemporaryDirectory(
+        string $temporaryDirectory,
+        string $destination,
+    ): void {
+        $maximumAttempts = PHP_OS_FAMILY === 'Windows' ? 8 : 1;
+
+        for ($attempt = 0; $attempt < $maximumAttempts; ++$attempt) {
+            clearstatcache(true, $temporaryDirectory);
+            clearstatcache(true, $destination);
+
+            if (file_exists($destination) || is_link($destination)) {
+                throw new RuntimeException(
+                    'A firmware binary archive already exists.',
+                );
+            }
+
+            if (@rename($temporaryDirectory, $destination)) {
+                return;
+            }
+
+            if (
+                !is_dir($temporaryDirectory)
+                || is_link($temporaryDirectory)
+            ) {
+                break;
+            }
+
+            if ($attempt < $maximumAttempts - 1) {
+                $delayMicroseconds = min(
+                    1_000_000,
+                    100_000 * (2 ** $attempt),
+                );
+
+                usleep($delayMicroseconds);
+            }
+        }
+
+        throw new RuntimeException(
+            'Unable to finalize the permanent firmware archive.',
+        );
     }
 
     private function readManifest(string $directory): array
