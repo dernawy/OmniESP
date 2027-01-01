@@ -468,7 +468,7 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
                         or any(
                             not segment
                             or segment in (".", "..")
-                            or "\\" in segment
+                            or chr(92) in segment
                             or any(character in segment for character in '<>:"|?*')
                             or segment.endswith((".", " "))
                             or re.match(
