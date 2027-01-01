@@ -563,6 +563,35 @@ final class ProjectFirmwareControllerTest extends TestCase
         self::assertStringContainsString('role="status" aria-live="polite"', $form);
     }
 
+    public function testVisualPartitionEditorUsesTheEspIdfOtaDataSubtype(): void
+    {
+        $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))
+            ->getFileName();
+
+        self::assertIsString($controllerPath);
+
+        $javascriptPath = dirname($controllerPath, 6)
+            . '/assets/controllers/modules/firmware/partition-table-editor.js';
+
+        self::assertFileExists($javascriptPath);
+
+        $javascript = file_get_contents($javascriptPath);
+
+        self::assertIsString($javascript);
+
+        self::assertStringContainsString(
+            "['ota', 'OTA data']",
+            $javascript,
+            'The visual editor must use the ESP-IDF OTA data subtype.',
+        );
+
+        self::assertStringNotContainsString(
+            "['otadata', 'OTA data']",
+            $javascript,
+            'The partition name must never be offered as the OTA data subtype.',
+        );
+    }
+
     public function testPlatformBoardSelectorFindsPartitionControlsInItsOwningFirmwareForm(): void
     {
         $controllerPath = (new \ReflectionClass(ProjectFirmwareController::class))
@@ -595,7 +624,7 @@ final class ProjectFirmwareControllerTest extends TestCase
             self::assertSame(
                 1,
                 preg_match(
-                    "/firmwareForm\\?\\.querySelector\\(\\s*'\\[" . preg_quote($selector, '/') . "\\]'\\s*,?\\s*\\)/",
+                    "/firmwareForm\?\.querySelector\(\s*'\[" . preg_quote($selector, '/') . "]'\s*,?\s*\)/",
                     $javascript,
                 ),
                 sprintf(

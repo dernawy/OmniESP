@@ -159,6 +159,42 @@ final class FirmwarePartitionTableValidatorTest extends TestCase
         );
     }
 
+    public function testItAcceptsTheEspIdfOtaDataSubtype(): void
+    {
+        $result = $this->validator->validate(
+            "nvs,data,nvs,,20K,\n"
+            . "otadata,data,ota,,8K,\n"
+            . "ota_0,app,ota_0,,1M,\n"
+            . "ota_1,app,ota_1,,1M,\n",
+            4,
+        );
+
+        self::assertSame('otadata', $result['partitions'][1]['name']);
+        self::assertSame('data', $result['partitions'][1]['type']);
+        self::assertSame('ota', $result['partitions'][1]['subtype']);
+        self::assertSame(0x2000, $result['partitions'][1]['size']);
+
+        self::assertStringContainsString(
+            'otadata,data,ota,',
+            $result['normalizedCsv'],
+        );
+    }
+
+    public function testItRejectsTheOtaDataPartitionNameUsedAsItsSubtype(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Partition "otadata" on line 2 has an unsupported data subtype.',
+        );
+
+        $this->validator->validate(
+            "nvs,data,nvs,,20K,\n"
+            . "otadata,data,otadata,,8K,\n"
+            . "ota_0,app,ota_0,,1M,\n",
+            4,
+        );
+    }
+
     public function testItRejectsInvalidCsvColumnCounts(): void
     {
         $this->expectException(InvalidArgumentException::class);
