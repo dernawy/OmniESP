@@ -132,6 +132,21 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             $exportScript,
             'The exporter must report the actual file count when a safety limit is exceeded.',
         );
+        self::assertStringContainsString(
+            'entry_limit = 20000',
+            $exportScript,
+            'The exporter must allow up to 20,000 framework files.',
+        );
+
+        $installerReflection = new \ReflectionClass(
+            PlatformIoCorePackageInstaller::class,
+        );
+
+        self::assertSame(
+            20000,
+            $installerReflection->getConstant('MAX_PACKAGE_ENTRIES'),
+            'PHP archive verification must use the same 20,000-entry limit as the exporter.',
+        );
 
         self::assertStringContainsString(
             'uncompressed_bytes={total_bytes}/{byte_limit}',
