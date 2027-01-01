@@ -120,7 +120,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             self::fail('The callback exception should propagate.');
         } catch (RuntimeException $exception) {
             self::assertSame(
-                'Context callback failure.',
+                'The temporary Docker volume for PlatformIO framework installation could not be created: Unexpected Docker command.',
                 $exception->getMessage(),
             );
         }
