@@ -127,6 +127,17 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             $exportScript,
             'The Python exporter must validate backslashes without PHP heredoc escaping.',
         );
+        self::assertStringContainsString(
+            'files={entry_count}/{entry_limit}',
+            $exportScript,
+            'The exporter must report the actual file count when a safety limit is exceeded.',
+        );
+
+        self::assertStringContainsString(
+            'uncompressed_bytes={total_bytes}/{byte_limit}',
+            $exportScript,
+            'The exporter must report the actual uncompressed size when a safety limit is exceeded.',
+        );
         self::assertSame([1800], $runner->exportTimeouts);
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);

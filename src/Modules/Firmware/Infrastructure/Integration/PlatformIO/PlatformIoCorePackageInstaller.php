@@ -485,7 +485,11 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
                     total_bytes += metadata.st_size
 
                     if entry_count > entry_limit or total_bytes > byte_limit:
-                        raise RuntimeError("The framework package exceeds the export safety limits.")
+                        raise RuntimeError(
+                            "The framework package exceeds the export safety limits: "
+                            f"files={entry_count}/{entry_limit}, "
+                            f"uncompressed_bytes={total_bytes}/{byte_limit}."
+                        )
 
                     archive.write(path, archive_path_name)
 
