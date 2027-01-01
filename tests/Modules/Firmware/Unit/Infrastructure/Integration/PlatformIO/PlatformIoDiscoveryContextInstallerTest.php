@@ -7,6 +7,9 @@ namespace App\Tests\Modules\Firmware\Unit\Infrastructure\Integration\PlatformIO;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoCorePackageInstaller;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoProcessResult;
 use App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoProcessRunnerInterface;
+use Random\RandomException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -14,6 +17,10 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
 {
     private string $temporaryRoot;
 
+
+    /**
+     * @throws RandomException
+     */
     protected function setUp(): void
     {
         $this->temporaryRoot = sys_get_temp_dir()
@@ -29,6 +36,9 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
         $this->removeDirectory($this->temporaryRoot);
     }
 
+    /**
+     * @throws RandomException
+     */
     public function testItInstallsTheExactPlatformAndItsDeclaredFrameworkPackage(): void
     {
         $runner = new DiscoveryContextFakeProcessRunner();
@@ -99,11 +109,15 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
             'type=volume,source=',
             implode(' ', $runner->exportCommands[0]),
         );
-
         self::assertStringContainsString(
             'type=bind,source=',
             implode(' ', $runner->exportCommands[0]),
         );
+        self::assertStringContainsString(
+            'zipfile.ZipFile',
+            implode(' ', $runner->exportCommands[0]),
+        );
+        self::assertSame([1800], $runner->exportTimeouts);
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
     }
@@ -126,6 +140,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
                 'does not declare framework',
                 $exception->getMessage(),
             );
+        } catch (RandomException $e) {
         }
 
         self::assertCount(1, $runner->installationCommands);
@@ -153,6 +168,7 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
                 'Context callback failure.',
                 $exception->getMessage(),
             );
+        } catch (RandomException $e) {
         }
 
         self::assertDirectoryDoesNotExist($runner->storageDirectory);
@@ -180,15 +196,97 @@ final class PlatformIoDiscoveryContextInstallerTest extends TestCase
                 'framework identifier is invalid',
                 $exception->getMessage(),
             );
+        } catch (RandomException $e) {
         }
 
         self::assertSame([], $runner->installationCommands);
         self::assertSame([], $runner->createdVolumes);
     }
 
-    private function createInstaller(
-        DiscoveryContextFakeProcessRunner $runner,
-    ): PlatformIoCorePackageInstaller {
+    public function testItCleansUpWhenDockerCannotCreateTheFrameworkArchive(): void
+    {
+        $runner = new DiscoveryContextFakeProcessRunner(exportMode: 'failure');
+        $installer = $this->createInstaller($runner);
+
+        try {
+            $installer->withPlatformDiscoveryContext(
+                '7.1.2',
+                'arduino',
+                static fn ($context) => $context,
+            );
+
+            self::fail('A failed Docker archive command must be rejected.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString(
+                'could not be exported and verified',
+                $exception->getMessage(),
+            );
+        } catch (RandomException $e) {
+        }
+
+        self::assertSame($runner->createdVolumes, $runner->removedVolumes);
+        self::assertDirectoryDoesNotExist($runner->storageDirectory);
+    }
+
+    public function testItCleansUpTheTemporaryVolumeAndStorageWhenFrameworkExportTimesOut(): void
+    {
+        $runner = new DiscoveryContextFakeProcessRunner(exportMode: 'timeout');
+        $installer = $this->createInstaller($runner);
+
+        try {
+            $installer->withPlatformDiscoveryContext(
+                '7.1.2',
+                'arduino',
+                static fn ($context) => $context,
+            );
+
+            self::fail('A timed-out framework export must fail.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString(
+                'could not be exported and verified',
+                $exception->getMessage(),
+            );
+            self::assertInstanceOf(
+                ProcessTimedOutException::class,
+                $exception->getPrevious(),
+            );
+        }
+
+        self::assertSame($runner->createdVolumes, $runner->removedVolumes);
+        self::assertDirectoryDoesNotExist($runner->storageDirectory);
+    }
+
+    public function testItRejectsACorruptFrameworkArchiveAndCleansUpTemporaryResources(): void
+    {
+        $runner = new DiscoveryContextFakeProcessRunner(exportMode: 'corrupt');
+        $installer = $this->createInstaller($runner);
+
+        try {
+            $installer->withPlatformDiscoveryContext(
+                '7.1.2',
+                'arduino',
+                static fn ($context) => $context,
+            );
+
+            self::fail('A corrupt framework archive must be rejected.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString(
+                'could not be exported and verified',
+                $exception->getMessage(),
+            );
+            self::assertStringContainsString(
+                'valid ZIP archive',
+                $exception->getPrevious()?->getMessage() ?? '',
+            );
+        } catch (RandomException $e) {
+        }
+
+        self::assertSame($runner->createdVolumes, $runner->removedVolumes);
+        self::assertDirectoryDoesNotExist($runner->storageDirectory);
+    }
+
+    private function createInstaller(DiscoveryContextFakeProcessRunner $runner,): PlatformIoCorePackageInstaller {
+
         return new PlatformIoCorePackageInstaller(
             processRunner: $runner,
             dockerBinaryPath: 'docker',
@@ -238,6 +336,9 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
     /** @var list<list<string>> */
     public array $exportCommands = [];
 
+    /** @var list<int> */
+    public array $exportTimeouts = [];
+
     /** @var list<string> */
     public array $createdVolumes = [];
 
@@ -246,10 +347,16 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
 
     public ?string $storageDirectory = null;
 
-    public function run(
-        array $command,
-        int $timeoutSeconds,
-    ): PlatformIoProcessResult {
+    public function __construct(
+        private readonly string $exportMode = 'success',
+    ) {
+    }
+
+    /**
+     * @throws \JsonException
+     */
+    public function run(array $command, int $timeoutSeconds,): PlatformIoProcessResult {
+
         if (($command[1] ?? null) === 'volume') {
             return $this->handleVolumeCommand($command);
         }
@@ -282,8 +389,25 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
 
         if ($this->isExportCommand($command)) {
             $this->exportCommands[] = $command;
+            $this->exportTimeouts[] = $timeoutSeconds;
 
-            return $this->exportFramework();
+            if ($this->exportMode === 'timeout') {
+                throw new ProcessTimedOutException(
+                    new Process(['php', '-r', 'exit(0);']),
+                    ProcessTimedOutException::TYPE_GENERAL,
+                    (float) $timeoutSeconds,
+                );
+            }
+
+            if ($this->exportMode === 'failure') {
+                return new PlatformIoProcessResult(
+                    1,
+                    '',
+                    'Simulated framework archive export failure.',
+                );
+            }
+
+            return $this->exportFramework($command);
         }
 
         return new PlatformIoProcessResult(
@@ -452,7 +576,11 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
             )) === 1;
     }
 
-    private function exportFramework(): PlatformIoProcessResult
+    /**
+     * @param list<string> $command
+     * @throws \JsonException
+     */
+    private function exportFramework(array $command): PlatformIoProcessResult
     {
         if ($this->storageDirectory === null) {
             return new PlatformIoProcessResult(
@@ -462,24 +590,64 @@ final class DiscoveryContextFakeProcessRunner implements PlatformIoProcessRunner
             );
         }
 
-        $frameworkDirectory = $this->storageDirectory
-            . DIRECTORY_SEPARATOR . 'framework-arduinoespressif32';
+        $script = $command[array_key_last($command)] ?? '';
 
-        if (!mkdir($frameworkDirectory, 0700, true)) {
+        if (
+            !is_string($script)
+            || preg_match(
+                '~"/export/(\.framework-export-[a-f0-9]+\.zip)"~',
+                $script,
+                $matches,
+            ) !== 1
+        ) {
             return new PlatformIoProcessResult(
                 1,
                 '',
-                'Unable to create exported fake framework package.',
+                'The framework archive destination was not supplied.',
             );
         }
 
-        file_put_contents(
-            $frameworkDirectory . DIRECTORY_SEPARATOR . 'package.json',
+        $archivePath = $this->storageDirectory
+            . DIRECTORY_SEPARATOR
+            . $matches[1];
+
+        if ($this->exportMode === 'corrupt') {
+            file_put_contents($archivePath, 'This is not a ZIP archive.');
+
+            return new PlatformIoProcessResult(0);
+        }
+
+        $archive = new \ZipArchive();
+        $opened = $archive->open(
+            $archivePath,
+            \ZipArchive::CREATE | \ZipArchive::OVERWRITE,
+        );
+
+        if ($opened !== true) {
+            return new PlatformIoProcessResult(
+                1,
+                '',
+                'Unable to create the fake framework ZIP archive.',
+            );
+        }
+
+        $added = $archive->addFromString(
+            'framework-arduinoespressif32/package.json',
             json_encode([
                 'name' => 'framework-arduinoespressif32',
                 'version' => '4.20017.0',
             ], JSON_THROW_ON_ERROR),
         );
+
+        $closed = $archive->close();
+
+        if (!$added || !$closed) {
+            return new PlatformIoProcessResult(
+                1,
+                '',
+                'Unable to finish the fake framework ZIP archive.',
+            );
+        }
 
         return new PlatformIoProcessResult(0);
     }

@@ -409,19 +409,18 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
         path_limit = 512
 
         for current, directories, files in os.walk(root, topdown=True, followlinks=False):
-            for directory in directories:
-                path = os.path.join(current, directory)
-                if os.path.islink(path):
-                    raise RuntimeError("The PlatformIO volume contains a symbolic link.")
+            directories[:] = [
+                directory for directory in directories
+                if not os.path.islink(os.path.join(current, directory))
+            ]
 
             for filename in files:
-                path = os.path.join(current, filename)
-                metadata = os.lstat(path)
-
-                if not stat.S_ISREG(metadata.st_mode):
-                    raise RuntimeError("The PlatformIO volume contains an unsupported filesystem entry.")
-
                 if filename != "package.json":
+                    continue
+
+                path = os.path.join(current, filename)
+
+                if not stat.S_ISREG(os.lstat(path).st_mode):
                     continue
 
                 try:
@@ -432,6 +431,34 @@ final readonly class PlatformIoCorePackageInstaller implements PlatformIoCorePac
 
                 if isinstance(manifest, dict) and manifest.get("name") == expected_name:
                     matches.append(current)
+
+
+
+
+                for current, directories, files in os.walk(root, topdown=True, followlinks=False):
+                    for directory in directories:
+                        path = os.path.join(current, directory)
+                        if os.path.islink(path):
+                            raise RuntimeError("The PlatformIO volume contains a symbolic link.")
+
+                    for filename in files:
+                        path = os.path.join(current, filename)
+                        metadata = os.lstat(path)
+
+                        if not stat.S_ISREG(metadata.st_mode):
+                            raise RuntimeError("The PlatformIO volume contains an unsupported filesystem entry.")
+
+                        if filename != "package.json":
+                            continue
+
+                        try:
+                            with open(path, "r", encoding="utf-8") as manifest_file:
+                                manifest = json.load(manifest_file)
+                        except (OSError, ValueError):
+                            continue
+
+                        if isinstance(manifest, dict) and manifest.get("name") == expected_name:
+                            matches.append(current)
 
         if len(matches) != 1:
             raise RuntimeError("The exact installed PlatformIO framework package could not be identified uniquely.")
