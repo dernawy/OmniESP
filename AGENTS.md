@@ -1,4 +1,4 @@
-**Last updated: 2027-01-02 03:31 (Europe/Paris) --- AGENTS.md version 30**
+**Last updated: 2027-01-02 04:29 (Europe/Paris) --- AGENTS.md version 31**
 
 # OmniESP Project Instructions
 
@@ -1303,7 +1303,123 @@ These results establish automated service and HTTP coverage. They do not replace
     coding conventions.
 -   Do not split code across lines merely for presentation.
 
-## 16. Future Improvements
+## 16. Feature Selection and Conditional Generation Roadmap
+
+**Phase objective:** Ensure that firmware source generation is driven by the
+features explicitly selected and configured in an individual project. Feature
+Catalog activation makes a feature available for selection; it must never, by
+itself, cause that feature's source code, configuration, dependencies, or
+runtime to be generated for a project.
+
+### 16.1 Shared feature lifecycle and generation rules
+
+-   **Catalog availability:** An active Feature Catalog definition may be
+    offered to projects. Activation is an availability decision only.
+-   **Project selection:** A feature is part of a project's effective feature
+    set only after it has been explicitly selected and persisted in that
+    project's configuration, subject to the application's existing
+    compatibility and dependency rules.
+-   **Generation input:** Firmware generation must consume the immutable
+    project configuration snapshot. It must not enumerate all active catalog
+    definitions and treat them as selected.
+-   **Conditional output:** Generate a feature's source files, configuration,
+    includes, initialization, runtime, libraries, and build dependencies only
+    when that feature is present in the effective snapshot and the relevant
+    target supports it.
+-   **Removal:** When a feature is removed from project configuration, the
+    next generated revision must not retain that feature's generated output.
+    Previously generated immutable revisions and their artifacts remain
+    governed by the existing revision-retention rules.
+-   **Combination coverage:** Verify each feature independently, unrelated
+    feature combinations, supported combinations, and dependency/conflict
+    behavior. Do not generate one feature merely because another feature is
+    selected unless an explicit, validated dependency requires it.
+-   **Consistency:** The generated manifest, source tree, configuration,
+    selected-library set, and build inputs must agree with the effective
+    feature set captured in the same immutable snapshot.
+-   **No premature implementation:** Do not design or implement a feature
+    marked Planned until its design phase is explicitly started and approved.
+
+### 16.2 Implemented features — conditional-generation verification
+
+These features already have implementation work in the repository. The task
+here is to audit and prove that their output is conditional on project
+selection, not to rewrite working generators without evidence of a defect.
+
+-   **MP3 Player — Implemented / verification in progress.** Verify that
+    catalog activation alone does not generate MP3 Player output; explicit
+    project selection does. Cover its generated configuration, runtime,
+    controller integration, library requirements, manifest representation,
+    removal, and re-selection.
+-   **Network Connectivity — Implemented / verification pending.** Apply the
+    same selection-only rule. Audit every generator and integration that
+    contributes Network Connectivity output, including source files,
+    configuration, initialization, runtime, library/build dependencies, and
+    manifest entries. Add regression tests proving that catalog activation
+    without project selection produces no Network Connectivity output.
+-   **Cross-feature regression matrix — Planned within this verification
+    phase.** Test no selected features, unrelated features, each implemented
+    feature individually, supported combinations, feature removal, and
+    re-selection. Include generated-project integration coverage rather than
+    relying only on isolated generator unit tests.
+
+### 16.3 Planned features — design phases only
+
+These features are not implemented. Record them as future design work; do
+not represent them as available functionality or begin implementation during
+the conditional-generation verification phase.
+
+-   **Display Management — Planned / design not started.** In a separate
+    approved design phase, define supported display types and interfaces,
+    hardware/device configuration, resolution and orientation, buses and
+    pins, driver/library selection, rendering/runtime responsibilities,
+    configuration validation, compatibility/dependency rules, and generated
+    project structure. Implementation and tests follow only after design
+    approval.
+-   **Sensor Acquisition — Planned / design not started.** In a separate
+    approved design phase, define sensor/device models, supported interfaces
+    and buses, pin/address configuration, sampling and timing model,
+    calibration and units, data representation, runtime/API responsibilities,
+    driver/library selection, validation, compatibility/dependency rules,
+    and generated project structure. Implementation and tests follow only
+    after design approval.
+
+### 16.4 Roadmap order and completion gates
+
+1.  **Step 1 — Shared selection-to-snapshot audit.** Trace Feature Catalog
+    availability, persisted project selections, compatibility/dependency
+    handling, and immutable snapshot creation. Confirm that only the
+    project's effective selected feature set enters the snapshot.
+2.  **Step 2 — MP3 Player conditional-generation verification.** Add or
+    correct regression coverage across snapshot creation and the real
+    generation pipeline. Change production code only when the audit or tests
+    demonstrate a defect.
+3.  **Step 3 — Network Connectivity conditional-generation verification.**
+    Identify its exact existing implementation and apply the same end-to-end
+    selection matrix. Do not assume its generator structure matches MP3
+    Player.
+4.  **Step 4 — Shared feature regression matrix and manifest consistency.**
+    Verify selected combinations, removal/re-selection, generated files,
+    dependencies, and manifest/snapshot consistency for both implemented
+    features.
+5.  **Step 5 — Display Management design.** Start only as a separate task
+    after the user requests and approves its design scope.
+6.  **Step 6 — Sensor Acquisition design.** Start only as a separate task
+    after the user requests and approves its design scope.
+
+**Current focus:** Step 1, followed by Steps 2–4. Display Management and
+Sensor Acquisition remain future design work and are explicitly out of the
+current implementation scope.
+
+**Completion rule:** Do not mark the implemented-feature verification phase
+complete until the consolidated regression suite demonstrates that catalog
+activation alone generates neither MP3 Player nor Network Connectivity
+output, while explicit project selection generates the correct output and
+removal excludes it from the next revision. Do not mark either planned
+feature as implemented before its separate design and implementation phases
+are approved and completed.
+
+## 17. Future Improvements
 
 -   **Build section improvement — Planned / not yet scoped.** The
     Build section will be reviewed and improved in a future task. The
