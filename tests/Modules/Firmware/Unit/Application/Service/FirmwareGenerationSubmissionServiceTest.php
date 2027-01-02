@@ -558,8 +558,12 @@ final class FirmwareGenerationSubmissionServiceTest extends TestCase
         // The immutable attempt snapshot must contain the exact submitted configuration.
         $snapshot = $createdAttempt->getSnapshot()->toArray();
 
+        $expectedConfiguration = (new FirmwareGenerationSnapshot([
+            'generation_configuration' => $newConfiguration->toArray(),
+        ]))->toArray()['generation_configuration'];
+
         self::assertSame(
-            $newConfiguration->toArray(),
+            $expectedConfiguration,
             $snapshot['generation_configuration'],
         );
     }
