@@ -1,4 +1,4 @@
-**Last updated: 2027-01-02 01:59 (Europe/Paris) --- AGENTS.md version 29**
+**Last updated: 2027-01-02 03:31 (Europe/Paris) --- AGENTS.md version 30**
 
 # OmniESP Project Instructions
 
@@ -1302,3 +1302,13 @@ These results establish automated service and HTTP coverage. They do not replace
     preserves readability, correctness, and the project's existing
     coding conventions.
 -   Do not split code across lines merely for presentation.
+
+## 16. Future Improvements
+
+-   **Build section improvement — Planned / not yet scoped.** The
+    Build section will be reviewed and improved in a future task. The
+    scope, design, priorities, and implementation approach are not yet
+    defined; do not begin this work or make assumptions about the desired
+    changes until the user provides the next instructions. Preserve
+    existing Build and Firmware behavior, validation, security, and
+    regression coverage when this future work is scoped and approved.
