@@ -268,12 +268,25 @@ for (const editor of document.querySelectorAll('[data-partition-editor]')) {
     }
 
     function getRows() {
-        return Array.from(
-            rowsContainer.querySelectorAll('[data-partition-row]'),
-        );
+        return Array.from(rowsContainer.querySelectorAll('[data-partition-row]'),);
+    }
+
+    function updateNativeValidation() {
+        const visualEditorActive = modeSelect.value === 'visual';
+
+        for (const row of getRows()) {
+            for (const fieldName of ['name', 'type', 'subtype', 'size']) {
+                const field = row.querySelector(`[data-partition-field="${fieldName}"]`,);
+
+                if (field) {
+                    field.required = visualEditorActive;
+                }
+            }
+        }
     }
 
     function updatePartitionEditor() {
+        updateNativeValidation();
 
         const rows = getRows();
         const csv = serializePartitionRows(rows);
@@ -281,9 +294,7 @@ for (const editor of document.querySelectorAll('[data-partition-editor]')) {
         csvInput.value = csv;
 
         const complete = rows.length > 0 && rows.every((row) => {
-            const value = (field) => row.querySelector(
-                `[data-partition-field="${field}"]`,
-            ).value.trim();
+            const value = (field) => row.querySelector(`[data-partition-field="${field}"]`,).value.trim();
 
             const name = value('name');
             const type = value('type');
