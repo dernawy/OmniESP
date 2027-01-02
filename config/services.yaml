@@ -27,7 +27,7 @@ parameters:
     build_docker_process_limit: 512
 
     app.build.source_root: '%kernel.project_dir%/var/build-sources'
-    app.build.platformio_cache_root: '%kernel.project_dir%/var/build/platformio-cache'
+    build_platformio_cache_volume: 'omniesp-platformio-cache'
     app.build.platform_catalog_root: '%kernel.project_dir%/var/build/platform-catalog'
 
     app.build.recovery.stale_after_seconds: 900
@@ -268,7 +268,7 @@ services:
             $cpuLimit: '%env(default:build_docker_cpu_limit:float:BUILD_DOCKER_CPU_LIMIT)%'
             $memoryLimit: '%env(default:build_docker_memory_limit:BUILD_DOCKER_MEMORY_LIMIT)%'
             $processLimit: '%env(default:build_docker_process_limit:int:BUILD_DOCKER_PROCESS_LIMIT)%'
-            $cacheDirectory: '%app.build.platformio_cache_root%'
+            $cacheVolumeName: '%env(default:build_platformio_cache_volume:BUILD_PLATFORMIO_CACHE_VOLUME)%'
 
     App\Modules\Firmware\Infrastructure\Integration\PlatformIO\PlatformIoCorePackageInstaller:
         arguments:

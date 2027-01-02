@@ -24,18 +24,11 @@ use Throwable;
 final readonly class PlatformIoCompiler implements BuildCompilerInterface
 {
 
-    private string $cacheDirectory;
+    private string $cacheVolumeName;
 
-    public function __construct(
-        private string $dockerBinaryPath = 'docker',
-        private string $image = 'omniesp-platformio:latest',
-        private float $cpuLimit = 2.0,
-        private string $memoryLimit = '2g',
-        private int $processLimit = 512,
-        ?string $cacheDirectory = null,
-    ) {
+    public function __construct(private string $dockerBinaryPath = 'docker', private string $image = 'omniesp-platformio:latest', private float $cpuLimit = 2.0, private string $memoryLimit = '2g', private int $processLimit = 512, string $cacheVolumeName = 'omniesp-platformio-cache',) {
 
-        $this->cacheDirectory = $cacheDirectory !== null && trim($cacheDirectory) !== '' ? $cacheDirectory : sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'omniesp-platformio-cache';
+        $this->cacheVolumeName = trim($cacheVolumeName);
 
         if (trim($this->dockerBinaryPath) === '') {
             throw new RuntimeException('Docker executable path cannot be empty.');
@@ -57,8 +50,8 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
             throw new RuntimeException('Docker process limit must be between 32 and 65536.');
         }
 
-        if (str_contains($this->cacheDirectory, ',')) {
-            throw new RuntimeException('PlatformIO cache directory cannot contain commas.');
+        if (preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/D', $this->cacheVolumeName,) !== 1) {
+            throw new RuntimeException('PlatformIO Docker volume name is invalid.');
         }
     }
 
@@ -106,16 +99,6 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
             );
         }
 
-        $cacheDirectory = $this->prepareCacheDirectory();
-
-        if ($cacheDirectory === null) {
-            return BuildResult::failure(
-                exitCode: null,
-                durationMilliseconds: 0,
-                standardError: 'Unable to prepare the persistent PlatformIO cache directory.',
-            );
-        }
-
         $containerName = $this->createContainerName($request->buildJobId);
 
         $command = [
@@ -135,7 +118,7 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
             '--mount',
             'type=bind,source=' . $workspace . ',target=/workspace',
             '--mount',
-            'type=bind,source=' . $cacheDirectory . ',target=/opt/platformio',
+            'type=volume,source=' . $this->cacheVolumeName . ',target=/opt/platformio',
             '--workdir',
             '/workspace',
             '--env',
@@ -308,36 +291,6 @@ final readonly class PlatformIoCompiler implements BuildCompilerInterface
         }
 
         return null;
-    }
-
-    private function prepareCacheDirectory(): ?string
-    {
-        if (is_link($this->cacheDirectory)) {
-            return null;
-        }
-
-        if (!is_dir($this->cacheDirectory)) {
-            if (!@mkdir($this->cacheDirectory, 0700, true) && !is_dir($this->cacheDirectory)) {
-                return null;
-            }
-        }
-
-        if (is_link($this->cacheDirectory)) {
-            return null;
-        }
-
-        $realDirectory = realpath($this->cacheDirectory);
-
-        if (
-            $realDirectory === false
-            || !is_dir($realDirectory)
-            || !is_writable($realDirectory)
-            || str_contains($realDirectory, ',')
-        ) {
-            return null;
-        }
-
-        return $realDirectory;
     }
 
     /**

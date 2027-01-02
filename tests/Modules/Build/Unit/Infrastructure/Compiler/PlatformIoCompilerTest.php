@@ -97,6 +97,29 @@ final class PlatformIoCompilerTest extends TestCase
         new PlatformIoCompiler(processLimit: 1);
     }
 
+    public function testItRejectsAnInvalidDockerCacheVolumeName(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('PlatformIO Docker volume name is invalid.');
+
+        new PlatformIoCompiler(
+            cacheVolumeName: 'invalid;docker-volume',
+        );
+    }
+
+    public function testItAcceptsAValidDockerCacheVolumeName(): void
+    {
+        $compiler = new PlatformIoCompiler(
+            cacheVolumeName: 'omniesp-platformio-cache',
+        );
+
+        self::assertTrue(
+            $compiler->supports(
+                new BuildTarget('ESP32', 'esp32dev'),
+            ),
+        );
+    }
+
     /**
      * @throws RandomException
      */
