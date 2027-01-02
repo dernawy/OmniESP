@@ -1,4 +1,4 @@
-**Last updated: 2026-12-31 21:20 (Europe/Paris) --- AGENTS.md version 28**
+**Last updated: 2027-01-02 01:59 (Europe/Paris) --- AGENTS.md version 29**
 
 # OmniESP Project Instructions
 
@@ -187,25 +187,34 @@ success/failure, and build queue submission together.
 -   Keep the PlatformIO Docker image as the stable, isolated build
     runtime. Do not bake every ESP32 platform version, framework, or
     toolchain into the image.
--   Reuse the persistent host-side PlatformIO Core cache at
-    `%kernel.project_dir%/var/build/platformio-cache`. The build
-    container must mount this same directory at `/opt/platformio` and
-    set both `HOME=/opt/platformio` and
-    `PLATFORMIO_CORE_DIR=/opt/platformio`, so installed platforms and
-    packages survive container removal and can be reused by subsequent
-    build containers.
+-   Store the persistent PlatformIO Core build cache in the named Docker
+    volume configured by `BUILD_PLATFORMIO_CACHE_VOLUME`, defaulting to
+    `omniesp-platformio-cache`. Every firmware build container must mount
+    that same volume at `/opt/platformio` and set both
+    `HOME=/opt/platformio` and `PLATFORMIO_CORE_DIR=/opt/platformio`.
+    Do not use a Windows/host bind mount for the persistent build package
+    cache.
+-   Preserve the named build-cache volume across normal build-container
+    removal and recreation. Reuse installed exact platform versions,
+    frameworks, and toolchains. Never silently substitute another
+    platform or package version.
+-   The former host-side cache at
+    `%kernel.project_dir%/var/build/platformio-cache` is migration
+    material only. Do not mount it for builds after the named-volume
+    migration. Retain it until the named volume has been verified through
+    successful builds and subsequent cache reuse; remove it only through
+    an explicit maintenance operation.
 -   PlatformIO configuration discovery is not a firmware build and must
     not use direct PlatformIO Registry archive downloads. Use the existing
     isolated PlatformIO Docker runtime and PlatformIO Core to install the
     exact selected `platformio/espressif32@<version>` package into a
     dedicated temporary Core/package-storage directory on a cache miss.
-    Never mount or write to the persistent firmware-build cache for
+    Never mount or write to the persistent firmware-build volume for
     discovery.
 -   Store normalized PlatformIO discovery data in a dedicated persistent,
-    versioned directory shared by all users:
+    versioned host directory shared by all users:
     `var/build/platform-catalog/espressif32/<exact-version>/`.
-    Keep it independent of `var/build/platformio-cache`, which remains
-    reserved for actual firmware compilation and its PlatformIO packages.
+    Keep it independent of the named Docker build-cache volume.
 -   Cache verified platform metadata, board JSON definitions, supported
     framework metadata, and discovered default partition-table data.
     Key every entry by the exact platform identifier and version. Never
@@ -240,21 +249,18 @@ success/failure, and build queue submission together.
     dependencies in the discovery cache; retain only verified normalized
     discovery data.
 -   Install the exact platform version selected in the immutable firmware
-    configuration into the persistent build cache only when a firmware
-    compilation job requires it. Reuse an already installed exact version
-    and its dependencies. Never silently substitute another version.
--   Install the exact platform version selected in the immutable
-    firmware configuration only when a firmware compilation job
-    requires it. Reuse an already installed exact version and its
-    dependencies. Never silently substitute another platform version.
+    configuration into the persistent Docker build volume only when a
+    firmware compilation job requires it. Reuse an already installed exact
+    version and its dependencies. Never silently substitute another
+    version.
 -   Keep PlatformIO's package cache shared across build containers.
     Protect concurrent package installation and cache operations using
-    PlatformIO-supported locking/coordination; do not delete or prune
+    PlatformIO Core's package locking/coordination; do not delete or prune
     packages that an active build may be using.
 -   Report build preparation as distinct truthful stages: checking the
-    persistent cache, downloading the selected platform when missing,
-    installing platform/framework/toolchain dependencies, compiling,
-    and validating/storing the firmware artifacts.
+    persistent volume cache, downloading the selected platform when
+    missing, installing platform/framework/toolchain dependencies,
+    compiling, and validating/storing the firmware artifacts.
 -   Show the selected platform version and current package or operation
     in the build monitor when available. Use a determinate download
     percentage only when reliable byte-level progress is available.
@@ -264,7 +270,7 @@ success/failure, and build queue submission together.
 -   Keep download/dependency preparation progress separate from the
     approximate compilation progress. Do not report the build as
     complete until the firmware binary has been validated and stored.
--   Preserve the persistent cache across normal container lifecycle.
+-   Preserve the named Docker volume across normal container lifecycle.
     Any cache cleanup or pruning must be a controlled maintenance
     operation that checks active builds and never removes packages
     required by retained build inputs.
