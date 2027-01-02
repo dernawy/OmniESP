@@ -51,7 +51,7 @@ function createPartitionEditorRow(initial = {}, onUpdate = () => {}) {
     const name = partitionField('input', {
         type: 'text',
         maxlength: '16',
-        required: '',
+
         'aria-label': 'Partition name',
         'data-partition-field': 'name',
         value: initial.name ?? '',
@@ -60,7 +60,7 @@ function createPartitionEditorRow(initial = {}, onUpdate = () => {}) {
 
     const typeCell = document.createElement('td');
     const type = partitionField('select', {
-        required: '',
+
         'aria-label': 'Partition type',
         'data-partition-field': 'type',
     });
@@ -73,7 +73,7 @@ function createPartitionEditorRow(initial = {}, onUpdate = () => {}) {
 
     const subtypeCell = document.createElement('td');
     const subtype = partitionField('select', {
-        required: '',
+
         'aria-label': 'Partition subtype',
         'data-partition-field': 'subtype',
     });
@@ -107,7 +107,6 @@ function createPartitionEditorRow(initial = {}, onUpdate = () => {}) {
         type: 'number',
         min: '1',
         step: '1',
-        required: '',
         'aria-label': 'Partition size',
         'data-partition-field': 'size',
         value: initial.size ?? '',
